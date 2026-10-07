@@ -32,6 +32,7 @@ class DataExportPage extends ConsumerWidget {
                   .exportData(context);
             } catch (e) {
               print(e);
+              BotToast.showText(text: e.toString());
             }
           },
           () async {
@@ -52,6 +53,7 @@ class DataExportPage extends ConsumerWidget {
               await ref.read(bookTagStoreProvider.notifier).exportData(context);
             } catch (e) {
               print(e);
+              BotToast.showText(text: e.toString());
             }
           },
           () async {
@@ -73,6 +75,7 @@ class DataExportPage extends ConsumerWidget {
               await ref.read(historyProvider.notifier).exportData(context);
             } catch (e) {
               print(e);
+              BotToast.showText(text: e.toString());
             }
           },
           () async {
@@ -97,6 +100,7 @@ class DataExportPage extends ConsumerWidget {
                   .exportData(context);
             } catch (e) {
               print(e);
+              BotToast.showText(text: e.toString());
             }
           },
           () async {
@@ -118,6 +122,7 @@ class DataExportPage extends ConsumerWidget {
               await ref.read(muteStoreProvider.notifier).export(context);
             } catch (e) {
               print(e);
+              BotToast.showText(text: e.toString());
             }
           },
           () async {
