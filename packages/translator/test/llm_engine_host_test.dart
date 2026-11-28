@@ -112,6 +112,29 @@ void main() {
   });
 
   group('加载与自愈', () {
+    test('漫画预加载与正式推理共享权重，不额外生成 token', () async {
+      final engine = FakeEngine()..defaultResponse = 'ok';
+      final host = LlmEngineHost(
+        engineFactory: () => engine,
+        modelPathProvider: () => '/models/test.gguf',
+      );
+      addTearDown(host.shutdown);
+
+      final firstPreload = host.preload();
+      final secondPreload = host.preload();
+      final generation = host.generate('real prompt', maxTokens: 2);
+      await Future.wait([firstPreload, secondPreload]);
+      expect(await generation, 'ok');
+      await host.preload();
+      expect(engine.loadCount, 1);
+      expect(engine.prompts, ['real prompt']);
+
+      await host.unload();
+      await host.preload();
+      expect(engine.loadCount, 2);
+      expect(engine.prompts, ['real prompt']);
+    });
+
     test('模型未安装时抛 LlmModelNotReadyException', () async {
       final host = LlmEngineHost(
         engineFactory: FakeEngine.new,

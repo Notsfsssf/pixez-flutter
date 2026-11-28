@@ -21,6 +21,7 @@
 /// 位图取完字节后立即 dispose，不与 OCR / LLM 争大位图。
 library;
 
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -36,6 +37,7 @@ class DecodedImageResult {
   final int originalWidth;
   final int originalHeight;
   final OcrResolution resolution;
+  final bool usedFallback;
 
   const DecodedImageResult({
     required this.bytes,
@@ -44,37 +46,95 @@ class DecodedImageResult {
     required this.originalWidth,
     required this.originalHeight,
     required this.resolution,
+    this.usedFallback = false,
   });
 }
 
 class ImageDecodeService {
-  /// 下载 + 按档解码。
-  ///
-  /// 缩放比换算（scaleX = originalWidth / decodedWidth 等）由调用方用
-  /// [DecodedImageResult] 的尺寸与 RectMapper 完成。
+  final Future<File?> Function(String) _findCachedFile;
+  final Future<File> Function(String) _downloadFile;
+  final Duration _preferredDownloadWait;
+  final Duration _downloadTimeout;
+
+  ImageDecodeService({
+    Future<File?> Function(String)? findCachedFile,
+    Future<File> Function(String)? downloadFile,
+    Duration preferredDownloadWait = const Duration(seconds: 2),
+    Duration downloadTimeout = const Duration(seconds: 20),
+  }) : _findCachedFile = findCachedFile ?? _lookupPixivCache,
+       _downloadFile = downloadFile ?? _downloadPixivImage,
+       _preferredDownloadWait = preferredDownloadWait,
+       _downloadTimeout = downloadTimeout;
+
+  static Future<File?> _lookupPixivCache(String url) async =>
+      (await pixivCacheManager!.getFileFromCache(url))?.file;
+
+  static Future<File> _downloadPixivImage(String url) async =>
+      (await pixivCacheManager!.downloadFile(
+        url,
+        authHeaders: Hoster.header(url: url),
+      )).file;
+
+  Future<bool> hasCachedImage(String url) async {
+    try {
+      return await _findCachedFile(url) != null;
+    } on Exception {
+      return false;
+    }
+  }
+
+  /// 优先用清晰图，但已有同页缓存时不为下载清晰图长时间阻塞 OCR。
   Future<DecodedImageResult> decode(
     String url,
-    OcrResolution resolution,
-  ) async {
-    // 复用图片缓存管道（用法对齐 lib/clipboard_plugin.dart 的 _downloadImage）
-    final file =
-        await pixivCacheManager!.getFileFromCache(url) ??
-        await pixivCacheManager!.downloadFile(
+    OcrResolution resolution, {
+    List<String> cachedFallbackUrls = const [],
+  }) async {
+    final candidates = cachedFallbackUrls.toSet()
+      ..remove(url)
+      ..remove('');
+    var usedFallback = false;
+    Future<File?> findFallback() async {
+      for (final candidate in candidates) {
+        final file = await _findCachedFile(candidate);
+        if (file != null) {
+          usedFallback = true;
+          return file;
+        }
+      }
+      return null;
+    }
+
+    var file = await _findCachedFile(url);
+    if (file == null) {
+      try {
+        // 同一份共享下载，短等待点先复查缓存，没命中再等剩余时间。
+        final download = _downloadFile(
           url,
-          authHeaders: Hoster.header(url: url),
-        );
-    // readAsBytes 返回的是定长 Uint8List（本 SDK），对其 clear() 会抛
-    // 「Cannot remove from a fixed-length list」——曾让翻译在解码第一步
-    // 就失败。局部变量出作用域即由 GC 回收，无需手动清空。
-    final bytes = await file.file.readAsBytes();
-    return decodeBytes(bytes, resolution);
+        ).then<File>((file) => file).timeout(_downloadTimeout);
+        file = candidates.isEmpty
+            ? await download
+            : await download.timeout(
+                _preferredDownloadWait,
+                onTimeout: () async =>
+                    await _findCachedFile(url) ??
+                    await findFallback() ??
+                    await download,
+              );
+      } catch (_) {
+        file = await _findCachedFile(url) ?? await findFallback();
+        if (file == null) rethrow;
+      }
+    }
+    final bytes = await file.readAsBytes();
+    return decodeBytes(bytes, resolution, usedFallback: usedFallback);
   }
 
   /// 从字节按档解码。
   Future<DecodedImageResult> decodeBytes(
     Uint8List bytes,
-    OcrResolution resolution,
-  ) async {
+    OcrResolution resolution, {
+    bool usedFallback = false,
+  }) async {
     // 用 ImageDescriptor 链（buffer → descriptor → codec → frame）代替
     // instantiateImageCodecWithSize：各原生对象的生命周期边界明确，
     // 且原图尺寸直接来自 descriptor（不再依赖 getTargetSize 回调顺带记录）。
@@ -112,6 +172,7 @@ class ImageDecodeService {
           originalWidth: originalWidth,
           originalHeight: originalHeight,
           resolution: resolution,
+          usedFallback: usedFallback,
         );
       } finally {
         // 取完 PNG 立刻释放，不与 OCR / LLM 争大位图

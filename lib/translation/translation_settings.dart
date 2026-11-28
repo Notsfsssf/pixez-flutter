@@ -100,6 +100,8 @@ class TranslationSettings {
   static const String LLM_FLASH_ATTN_KEY =
       'translation_llm_flash_attn'; // bool 默认 false
   static const String LLM_CTX_KEY = 'translation_llm_ctx'; // int 0=默认 4096
+  static const String COMIC_MODEL_PREWARM_KEY =
+      'translation_comic_model_prewarm';
   static const String LLM_BENCH_SUMMARY_KEY =
       'translation_llm_bench_summary'; // String 上次扫描摘要
   // 译文文字大小档位（TranslationTextSize.index）。只影响显示、不参与推理，
@@ -132,6 +134,7 @@ class TranslationSettings {
   final Observable<int> _llmBatch = Observable(0);
   final Observable<bool> _llmFlashAttn = Observable(false);
   final Observable<int> _llmCtx = Observable(0);
+  final Observable<bool> _comicModelPrewarm = Observable(false);
   final Observable<String> _llmBenchSummary = Observable('');
   final Observable<int> _textSize = Observable(0);
 
@@ -169,6 +172,9 @@ class TranslationSettings {
   /// 上下文容量；0 = 默认（4096）。实验台可试 2048 以省内存。
   int get llmCtx => _llmCtx.value;
 
+  /// 在漫画解码、OCR 期间提前加载端侧模型；默认关闭。
+  bool get comicModelPrewarm => _comicModelPrewarm.value;
+
   /// 上次性能实验台摘要（人类可读，直接显示在设置页副标题）。
   String get llmBenchSummary => _llmBenchSummary.value;
 
@@ -205,6 +211,7 @@ class TranslationSettings {
     _llmBatch.value = prefs.getInt(LLM_BATCH_KEY) ?? 0;
     _llmFlashAttn.value = prefs.getBool(LLM_FLASH_ATTN_KEY) ?? false;
     _llmCtx.value = prefs.getInt(LLM_CTX_KEY) ?? 0;
+    _comicModelPrewarm.value = prefs.getBool(COMIC_MODEL_PREWARM_KEY) ?? false;
     _llmBenchSummary.value = prefs.getString(LLM_BENCH_SUMMARY_KEY) ?? '';
     _textSize.value = prefs.getInt(TEXT_SIZE_KEY) ?? 0;
   }
@@ -311,6 +318,11 @@ class TranslationSettings {
   Future<void> setLlmCtx(int v) async {
     await prefs.setInt(LLM_CTX_KEY, v);
     runInAction(() => _llmCtx.value = v);
+  }
+
+  Future<void> setComicModelPrewarm(bool v) async {
+    await prefs.setBool(COMIC_MODEL_PREWARM_KEY, v);
+    runInAction(() => _comicModelPrewarm.value = v);
   }
 
   Future<void> setLlmBenchSummary(String v) async {

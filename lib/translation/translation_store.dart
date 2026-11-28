@@ -22,6 +22,8 @@
 /// 原因见 translation_settings.dart 头注释）。
 library;
 
+import 'dart:async';
+
 import 'package:mobx/mobx.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:translator/translator.dart';
@@ -130,6 +132,7 @@ class ImageTranslationStore {
     reset();
     try {
       state = TranslatedImageState.decoding;
+      unawaited(pipeline.prewarmComicModel());
       final decoded = await pipeline.decodeService.decode(
         url,
         pipeline.settings.ocrResolutionIndex.toOcrResolution(),
@@ -149,7 +152,6 @@ class ImageTranslationStore {
       final request = await pipeline.buildRequest();
       final imageTranslator = await pipeline.imageTranslator;
 
-      state = TranslatedImageState.translating;
       final result = await imageTranslator.translate(
         image: DecodedImage(
           width: decoded.decodedWidth,
@@ -164,6 +166,7 @@ class ImageTranslationStore {
         // 目标可写，译文得以一段一段出现，而不是等整批译完一次性上屏。
         onBlocksReady: (ready) {
           runInAction(() {
+            _state.value = TranslatedImageState.translating;
             blocks.clear();
             for (final b in ready) {
               blocks.add(TranslatedBlockData(b, null));
@@ -221,6 +224,10 @@ class ImageTranslationStore {
 mixin TranslationPipeline {
   ImageDecodeService get decodeService;
   TranslationSettings get settings;
+
+  /// 按设置尽力预加载；调用方不等待，也不依赖预加载成功。
+  Future<void> prewarmComicModel();
+
   Future<TranslateRequest> buildRequest({List<String> currentPage});
   Future<ImageTranslator> get imageTranslator;
 }

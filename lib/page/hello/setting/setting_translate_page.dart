@@ -227,6 +227,18 @@ class _SettingTranslatePageState extends State<SettingTranslatePage> {
           ),
         ),
       ),
+      SwitchListTile(
+        secondary: const Icon(Icons.flash_on),
+        title: const Text('漫画首屏模型预热'),
+        subtitle: const Text('漫画翻译开始时，与图片解码、文字识别并行加载端侧模型，可能增加瞬时内存和耗电'),
+        value: s.comicModelPrewarm,
+        onChanged:
+            localUsable &&
+                kTranslatorLocalLlmEnabled &&
+                s.engine == TranslationEngineType.local
+            ? s.setComicModelPrewarm
+            : null,
+      ),
       ListTile(
         leading: const Icon(Icons.science_outlined),
         title: const Text('性能实验台'),

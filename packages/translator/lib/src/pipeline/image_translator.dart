@@ -20,6 +20,8 @@
 /// 覆盖层据此直接定位，与本次 OCR 使用的分辨率解耦。
 library;
 
+import 'dart:async';
+
 import '../geometry/rect_mapper.dart';
 import '../model/ocr_resolution.dart';
 import '../model/text_block.dart';
@@ -41,9 +43,16 @@ class ImageTranslationResult {
 /// 图片翻译器。
 class ImageTranslator {
   final OcrEngine ocrEngine;
-  final Translator translator;
+  final FutureOr<Translator> Function() _getTranslator;
 
-  ImageTranslator({required this.ocrEngine, required this.translator});
+  ImageTranslator({required this.ocrEngine, required Translator translator})
+    : _getTranslator = (() => translator);
+
+  /// 翻译后端仅在有文本要翻译时创建，不阻塞 OCR。
+  ImageTranslator.deferred({
+    required this.ocrEngine,
+    required Future<Translator> Function() buildTranslator,
+  }) : _getTranslator = buildTranslator;
 
   /// 计算解码目标尺寸：长边受 [resolution] 限制，另一维等比推导（取整）。
   ///
@@ -85,24 +94,52 @@ class ImageTranslator {
     void Function(List<TextBlock> blocks)? onBlocksReady,
     void Function(int index, String? text)? onBlockTranslated,
   }) async {
+    final blocks = await recognize(
+      image: image,
+      originalWidth: originalWidth,
+      originalHeight: originalHeight,
+      ocrOptions: ocrOptions,
+    );
+    if (blocks.isNotEmpty) onBlocksReady?.call(blocks);
+    return translateBlocks(
+      blocks,
+      request,
+      onBlockTranslated: onBlockTranslated,
+    );
+  }
+
+  /// 识别并换算到原图坐标，不等待翻译引擎推理。
+  Future<List<TextBlock>> recognize({
+    required DecodedImage image,
+    required int originalWidth,
+    required int originalHeight,
+    OcrOptions? ocrOptions,
+  }) async {
     final blocks = await ocrEngine.recognize(image, options: ocrOptions);
-    if (blocks.isEmpty) {
-      return const ImageTranslationResult([], []);
-    }
+    if (blocks.isEmpty) return blocks;
     final mapper = RectMapper.fromSizes(
       originalWidth: originalWidth,
       originalHeight: originalHeight,
       decodedWidth: image.width,
       decodedHeight: image.height,
     );
-    final originalBlocks = mapper.toOriginalBlocks(blocks);
-    onBlocksReady?.call(originalBlocks);
+    return mapper.toOriginalBlocks(blocks);
+  }
+
+  /// 翻译已经定位到原图坐标的文本块，不重复 OCR。
+  Future<ImageTranslationResult> translateBlocks(
+    List<TextBlock> blocks,
+    TranslateRequest request, {
+    void Function(int index, String? text)? onBlockTranslated,
+  }) async {
+    if (blocks.isEmpty) return const ImageTranslationResult([], []);
     final sources = blocks.map((b) => b.text).toList(growable: false);
+    final translator = await _getTranslator();
     final translations = await translator.translateBatchIncremental(
       sources,
       request,
       (index, text) => onBlockTranslated?.call(index, text),
     );
-    return ImageTranslationResult(originalBlocks, translations);
+    return ImageTranslationResult(blocks, translations);
   }
 }

@@ -114,6 +114,7 @@ class TranslationService with TranslationPipeline {
 
   final TranslationCache _cache = TranslationCache();
   LlmEngineHost? _host;
+  Future<void>? _hostReset;
   OcrEngine? _mlkitEngine;
 
   /// 译文文字缩放倍率（1.0 = 自适应原样）。
@@ -210,7 +211,7 @@ class TranslationService with TranslationPipeline {
   }
 
   /// 当前选择的翻译引擎。
-  Translator _buildTranslator() {
+  Future<Translator> _buildTranslator() async {
     final s = settings;
     if (s.engine == TranslationEngineType.cloud) {
       final baseUrl = normalizeCloudBaseUrl(s.cloudBaseUrl);
@@ -230,6 +231,10 @@ class TranslationService with TranslationPipeline {
         cache: _cache,
       );
     }
+    // 原生 shim 的状态进程共享；旧宿主可能还在完成后台预加载。
+    while (_hostReset != null) {
+      await _hostReset;
+    }
     return LocalLlamaTranslator(
       host: _ensureHost(),
       cache: _cache,
@@ -246,7 +251,11 @@ class TranslationService with TranslationPipeline {
   ///
   /// 上下文容量 / 线程数是宿主构建与 load 期参数，实验台点「应用」后必须
   /// 换掉宿主，否则新容量不会生效。云端引擎不受影响。
-  Future<void> resetHost() async {
+  Future<void> resetHost() => _hostReset ??= _resetHost().whenComplete(() {
+    _hostReset = null;
+  });
+
+  Future<void> _resetHost() async {
     final host = _host;
     _host = null;
     if (host == null) return;
@@ -260,13 +269,15 @@ class TranslationService with TranslationPipeline {
   /// 图片翻译管线（含当前 OCR 引擎与翻译引擎）。
   Future<ImageTranslator> get imageTranslator async {
     await ensureInitialized();
-    await _ensureCloudLocalNetworkPermission();
     final ocrEngine = settings.ocrEngine == OcrEngineType.paddle
         ? throw UnimplementedError('PP-OCRv5 引擎待接入（规格 D4：留接口后补）')
         : (_mlkitEngine ??= MlkitOcrEngine());
-    return ImageTranslator(
+    return ImageTranslator.deferred(
       ocrEngine: ocrEngine,
-      translator: _buildTranslator(),
+      buildTranslator: () async {
+        await _ensureCloudLocalNetworkPermission();
+        return _buildTranslator();
+      },
     );
   }
 
@@ -274,7 +285,7 @@ class TranslationService with TranslationPipeline {
   Future<TextTranslator> getTextTranslator() async {
     await ensureInitialized();
     await _ensureCloudLocalNetworkPermission();
-    return TextTranslator(translator: _buildTranslator());
+    return TextTranslator(translator: await _buildTranslator());
   }
 
   /// 云端接口是否指向局域网 / 本机。
@@ -354,6 +365,26 @@ class TranslationService with TranslationPipeline {
       );
     } finally {
       await translator.dispose();
+    }
+  }
+
+  /// 漫画入口调用：仅在启动一次实际图片翻译时提前加载，不等待也不中断 OCR。
+  @override
+  Future<void> prewarmComicModel() async {
+    final s = _settings;
+    if (s == null ||
+        !s.comicModelPrewarm ||
+        s.engine != TranslationEngineType.local ||
+        !kTranslatorLocalLlmEnabled ||
+        !kLocalLlmAbiSupported ||
+        _hostReset != null ||
+        !isModelFileInstalled) {
+      return;
+    }
+    try {
+      await _ensureHost().preload();
+    } catch (e) {
+      LPrinter.d('perf> comic model preload skipped: $e');
     }
   }
 

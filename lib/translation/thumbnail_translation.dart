@@ -32,7 +32,7 @@ import 'package:flutter/painting.dart' show Size;
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/translation/translation_service.dart';
 import 'package:pixez/translation/translation_store.dart'
-    show TranslatedBlockData;
+    show TranslatedBlockData, TranslationPipeline;
 import 'package:translator/translator.dart';
 
 /// 单张缩略图的翻译状态。
@@ -50,12 +50,14 @@ class ThumbTranslationEntry {
 
   /// state == error 时的原因（直接展示给用户，便于排障）。
   final String? error;
+  final bool retryWithPreferredImage;
 
   const ThumbTranslationEntry({
     required this.state,
     required this.blocks,
     required this.originalSize,
     this.error,
+    this.retryWithPreferredImage = false,
   });
 
   static const idle = ThumbTranslationEntry(
@@ -67,13 +69,23 @@ class ThumbTranslationEntry {
 
 /// 信息流就地翻译服务（进程内单例）。
 ///
-/// 只做三件事：按 URL 去重、跑一遍 OCR + 批量翻译、把结果按批通知 UI。
-/// 并发交给底层的 [LlmEngineHost] 串行队列，这里不额外加锁。
+/// 下载和 OCR 串行，最多提前准备一页，不必等上一页推理完成。
+/// 翻译仍逐页串行，避免同时发出多个端侧或云端批次。
 class ThumbnailTranslationService extends ChangeNotifier {
-  ThumbnailTranslationService._();
+  ThumbnailTranslationService._(this._loadPipeline);
+
+  @visibleForTesting
+  ThumbnailTranslationService.forPipeline(TranslationPipeline pipeline)
+    : this._(() async => pipeline);
 
   static final ThumbnailTranslationService instance =
-      ThumbnailTranslationService._();
+      ThumbnailTranslationService._(() async {
+        final service = TranslationService.instance;
+        await service.ensureInitialized();
+        return service;
+      });
+
+  final Future<TranslationPipeline> Function() _loadPipeline;
 
   /// 缓存上限：信息流可能滑过几百张，只保留最近若干张的译文。
   static const int _cacheLimit = 24;
@@ -81,13 +93,13 @@ class ThumbnailTranslationService extends ChangeNotifier {
   /// 插入顺序即 LRU 顺序（Dart 的 Map 是 LinkedHashMap）。
   final Map<String, ThumbTranslationEntry> _entries = {};
 
-  /// 进行中（含排队）的任务。value 的 Completer 让调用方 await 到自己这次。
-  final Map<String, Completer<void>> _inflight = {};
-
-  /// 待执行队列。端侧推理是同步 FFI、单 worker，并发发起只会互相抢模型，
-  /// 这里串行执行：多页漫画把「当前页」先入队、「预取页」后入队。
-  final List<String> _queue = [];
-  bool _pumping = false;
+  /// 按 URL 去重；分别通知调用方 OCR 已结束和翻译已结束。
+  final _inflight = <String, _ThumbnailJob>{};
+  final _queue = <String, _ThumbnailJob>{};
+  _ThumbnailJob? _preparing;
+  bool _translating = false;
+  _PreparedThumbnail? _ready;
+  int _nextJobId = 0;
 
   ThumbTranslationEntry entryFor(String url) {
     final entry = _entries[url];
@@ -108,66 +120,98 @@ class ThumbnailTranslationService extends ChangeNotifier {
   ///
   /// 已有结果时直接返回（由 UI 切换译文 / 原文）；进行中重复点击忽略。
   /// 返回的 Future 在这次任务真正跑完时结束（排在前面的任务会拖慢它）。
-  Future<void> translate(String url) {
-    if (_inflight.containsKey(url)) return _inflight[url]!.future;
+  Future<void> translate(
+    String url, {
+    List<String> cachedFallbackUrls = const [],
+    bool prefetch = false,
+  }) {
+    final running = _inflight[url];
+    if (running != null) {
+      if (!prefetch) {
+        running.prefetch = false;
+        running.discard = false;
+      }
+      return running.done.future;
+    }
     final cached = _entries[url];
     if (cached != null && cached.state == ThumbTranslationState.done) {
       return Future<void>.value();
     }
 
-    final completer = Completer<void>();
-    _inflight[url] = completer;
-    _queue.add(url);
+    final job = _ThumbnailJob(
+      ++_nextJobId,
+      prefetch,
+      url,
+      List.unmodifiable(cachedFallbackUrls),
+    );
+    _inflight[url] = _queue[url] = job;
     _pump();
-    return completer.future;
+    return job.done.future;
   }
 
-  /// 串行消费队列；同一时刻只有一个页面在跑 OCR + 推理。
-  Future<void> _pump() async {
-    if (_pumping) return;
-    _pumping = true;
-    try {
-      while (_queue.isNotEmpty) {
-        final url = _queue.removeAt(0);
-        final completer = _inflight[url];
-        if (completer == null) continue; // 排队期间被 forget 掉了
-        try {
-          await _run(url);
-        } finally {
-          _inflight.remove(url);
-          if (!completer.isCompleted) completer.complete();
-          notifyListeners();
-        }
-      }
-    } finally {
-      _pumping = false;
+  /// 若已入队，等到 OCR 结束（含空结果和错误），不等译文。
+  Future<void> whenRecognized(String url) =>
+      _inflight[url]?.recognized.future ?? Future<void>.value();
+
+  Future<bool> hasPreferredImageCached(String url) async =>
+      (await _loadPipeline()).decodeService.hasCachedImage(url);
+
+  void _pump() {
+    final ready = _ready;
+    if (!_translating && ready != null) {
+      _ready = null;
+      _translating = true;
+      unawaited(_runTranslation(ready));
+    }
+    if (_preparing == null && _ready == null && _queue.isNotEmpty) {
+      // 已进入视口的页面优先于纯预取。
+      final job = _queue.values.firstWhere(
+        (job) => !job.prefetch,
+        orElse: () => _queue.values.first,
+      );
+      _queue.remove(job.url);
+      _preparing = job;
+      unawaited(_prepare(job));
     }
   }
 
-  Future<void> _run(String url) async {
-    _put(
-      url,
-      ThumbTranslationEntry(
-        state: ThumbTranslationState.running,
-        blocks: const [],
-        originalSize: Size.zero,
-      ),
-    );
+  Future<void> _prepare(_ThumbnailJob job) async {
+    final timer = Stopwatch()..start();
     try {
-      final service = TranslationService.instance;
-      await service.ensureInitialized();
-      final resolution = OcrResolution
-          .values[service.settings.ocrResolutionIndex];
-      final decoded = await service.decodeService.decode(url, resolution);
-      final request = await service.buildRequest();
-      final translator = await service.imageTranslator;
-      final originalSize = Size(
+      _put(
+        job.url,
+        const ThumbTranslationEntry(
+          state: ThumbTranslationState.running,
+          blocks: [],
+          originalSize: Size.zero,
+        ),
+      );
+      final pipeline = await _loadPipeline();
+      unawaited(pipeline.prewarmComicModel());
+      LPrinter.d(
+        'perf> comic job=${job.id} fetch_decode start queueMs=${job.age.elapsedMilliseconds}',
+      );
+      final decoded = await pipeline.decodeService.decode(
+        job.url,
+        OcrResolution.values[pipeline.settings.ocrResolutionIndex],
+        cachedFallbackUrls: job.cachedFallbackUrls,
+      );
+      if (job.discard) {
+        _discardPrepared(job);
+        return;
+      }
+      LPrinter.d(
+        'perf> comic job=${job.id} fetch_decode end ms=${timer.elapsedMilliseconds}',
+      );
+      final request = await pipeline.buildRequest();
+      final translator = await pipeline.imageTranslator;
+      final size = Size(
         decoded.originalWidth.toDouble(),
         decoded.originalHeight.toDouble(),
       );
-      var current = const <TranslatedBlockData>[];
-
-      final result = await translator.translate(
+      timer.reset();
+      LPrinter.d('perf> comic job=${job.id} ocr start');
+      final blocks = await translator.recognize(
         image: DecodedImage(
           width: decoded.decodedWidth,
           height: decoded.decodedHeight,
@@ -176,77 +220,162 @@ class ThumbnailTranslationService extends ChangeNotifier {
         ),
         originalWidth: decoded.originalWidth,
         originalHeight: decoded.originalHeight,
-        request: request,
-        // OCR 完成先挂占位块（译文 null → 显示原文），随后每批译文
-        // 落到对应块上，卡片上就能看到译文一段段浮出来。
-        onBlocksReady: (ready) {
-          current = ready
-              .map((b) => TranslatedBlockData(b, null))
-              .toList(growable: false);
-          _put(
-            url,
-            ThumbTranslationEntry(
-              state: ThumbTranslationState.running,
-              blocks: current,
-              originalSize: originalSize,
-            ),
-          );
-        },
+      );
+      LPrinter.d(
+        'perf> comic job=${job.id} ocr end ms=${timer.elapsedMilliseconds} blocks=${blocks.length}',
+      );
+      if (job.discard) {
+        _discardPrepared(job);
+        return;
+      }
+      if (blocks.isEmpty) {
+        _put(
+          job.url,
+          ThumbTranslationEntry(
+            state: ThumbTranslationState.empty,
+            blocks: const [],
+            originalSize: size,
+            retryWithPreferredImage: decoded.usedFallback,
+          ),
+        );
+        _finish(job);
+        return;
+      }
+      // OCR 一结束就显示原文，即便译文仍在排队。
+      _put(
+        job.url,
+        ThumbTranslationEntry(
+          state: ThumbTranslationState.running,
+          blocks: [
+            for (final block in blocks) TranslatedBlockData(block, null),
+          ],
+          originalSize: size,
+        ),
+      );
+      _ready = _PreparedThumbnail(job, translator, request, blocks, size);
+      job.recognized.complete();
+    } catch (e, st) {
+      if (job.discard) {
+        _discardPrepared(job);
+      } else {
+        _fail(job, 'ocr', e, st);
+        _finish(job);
+      }
+    } finally {
+      _preparing = null;
+      _pump();
+    }
+  }
+
+  Future<void> _runTranslation(_PreparedThumbnail prepared) async {
+    final job = prepared.job;
+    final timer = Stopwatch()..start();
+    LPrinter.d('perf> comic job=${job.id} translate start');
+    try {
+      final blocks = prepared.blocks;
+      var current = [
+        for (final block in blocks) TranslatedBlockData(block, null),
+      ];
+      final result = await prepared.translator.translateBlocks(
+        blocks,
+        prepared.request,
         onBlockTranslated: (index, text) {
-          if (index < 0 || index >= current.length) return;
-          final next = List<TranslatedBlockData>.of(current);
-          next[index] = TranslatedBlockData(next[index].block, text);
-          current = next;
+          if (index < 0 || index >= blocks.length) return;
+          current = List<TranslatedBlockData>.of(current)
+            ..[index] = TranslatedBlockData(blocks[index], text);
           _put(
-            url,
+            job.url,
             ThumbTranslationEntry(
               state: ThumbTranslationState.running,
               blocks: current,
-              originalSize: originalSize,
+              originalSize: prepared.size,
             ),
           );
         },
       );
-
-      // 以管线最终结果为准（回调顺序与 blocks 一一对应，这里兜底对齐）。
-      if (result.blocks.isNotEmpty) {
-        current = [
-          for (var i = 0; i < result.blocks.length; i++)
-            TranslatedBlockData(result.blocks[i], result.translations[i]),
-        ];
-      }
       _put(
-        url,
+        job.url,
         ThumbTranslationEntry(
-          state: current.isEmpty
-              ? ThumbTranslationState.empty
-              : ThumbTranslationState.done,
-          blocks: current,
-          originalSize: originalSize,
+          state: ThumbTranslationState.done,
+          blocks: [
+            for (var i = 0; i < blocks.length; i++)
+              TranslatedBlockData(blocks[i], result.translations[i]),
+          ],
+          originalSize: prepared.size,
         ),
       );
     } catch (e, st) {
-      LPrinter.i('thumbnail translate failed: $e\n$st');
-      _put(
-        url,
-        ThumbTranslationEntry(
-          state: ThumbTranslationState.error,
-          blocks: const [],
-          originalSize: Size.zero,
-          error: '$e',
-        ),
+      _fail(job, 'translate', e, st);
+    } finally {
+      LPrinter.d(
+        'perf> comic job=${job.id} translate end ms=${timer.elapsedMilliseconds}',
       );
+      _finish(job);
+      _translating = false;
+      _pump();
     }
+  }
+
+  void _fail(_ThumbnailJob job, String phase, Object error, StackTrace stack) {
+    LPrinter.i('thumbnail job=${job.id} $phase failed: $error\n$stack');
+    _put(
+      job.url,
+      ThumbTranslationEntry(
+        state: ThumbTranslationState.error,
+        blocks: const [],
+        originalSize: Size.zero,
+        error: '$error',
+      ),
+    );
+  }
+
+  void _finish(_ThumbnailJob job) {
+    _inflight.remove(job.url);
+    if (!job.recognized.isCompleted) job.recognized.complete();
+    job.done.complete();
+    notifyListeners();
+  }
+
+  /// 滚出视口后丢弃过期预取；不取消已开始的原生 OCR 或翻译。
+  void cancelPrefetch(String url) {
+    final job = _inflight[url];
+    if (job == null || !job.prefetch) return;
+    _cancelPending(job);
+  }
+
+  /// 跳页时跳过未开始翻译的旧页；不打断正在进行的 OCR 或翻译。
+  void cancelPending(String url) {
+    final job = _inflight[url];
+    if (job != null) _cancelPending(job);
+  }
+
+  void _cancelPending(_ThumbnailJob job) {
+    if (_preparing == job) {
+      job.discard = true;
+      return;
+    }
+    if (_queue.remove(job.url) == null) {
+      if (_ready?.job != job) return;
+      _ready = null;
+    }
+    _discardPrepared(job);
+    _pump();
+  }
+
+  void _discardPrepared(_ThumbnailJob job) {
+    _entries.remove(job.url);
+    _finish(job);
   }
 
   /// 丢弃一张图的缓存（长按按钮「重译」用）。
   void forget(String url) {
     // 还在排队但没开跑：直接从队列摘掉并把等待者放行，避免白跑一次推理。
-    if (_queue.remove(url)) {
-      final pending = _inflight.remove(url);
-      if (pending != null && !pending.isCompleted) pending.complete();
-    }
+    final pending = _queue.remove(url);
     _entries.remove(url);
+    if (pending != null) {
+      _finish(pending);
+      return;
+    }
     notifyListeners();
   }
 
@@ -269,4 +398,34 @@ class ThumbnailTranslationService extends ChangeNotifier {
       overflow--;
     }
   }
+}
+
+class _ThumbnailJob {
+  final int id;
+  final String url;
+  final List<String> cachedFallbackUrls;
+  final age = Stopwatch()..start();
+  final recognized = Completer<void>();
+  final done = Completer<void>();
+
+  bool prefetch;
+  bool discard = false;
+
+  _ThumbnailJob(this.id, this.prefetch, this.url, this.cachedFallbackUrls);
+}
+
+class _PreparedThumbnail {
+  final _ThumbnailJob job;
+  final ImageTranslator translator;
+  final TranslateRequest request;
+  final List<TextBlock> blocks;
+  final Size size;
+
+  _PreparedThumbnail(
+    this.job,
+    this.translator,
+    this.request,
+    this.blocks,
+    this.size,
+  );
 }

@@ -53,23 +53,37 @@ class MlkitOcrEngine implements OcrEngine {
     DecodedImage image, {
     OcrOptions? options,
   }) async {
-    // ML Kit 识别在原生线程执行，不阻塞 Dart 主 Isolate。
+    final timer = Stopwatch()..start();
     final dir = await getTemporaryDirectory();
-    final tmpFile = File(
-      '${dir.path}/pixez_ocr_${DateTime.now().millisecondsSinceEpoch}.png',
-    );
-    await tmpFile.writeAsBytes(image.bytes, flush: true);
+    // 同时从看图页和漫画页识别时，每次调用有独立的临时路径。
+    final workDir = await dir.createTemp('pixez_ocr_');
+    final tmpFile = File('${workDir.path}/image.png');
     try {
+      // 只供同一设备马上读取，不需要强制刷盘。
+      await tmpFile.writeAsBytes(image.bytes);
       final inputImage = mlkit.InputImage.fromFilePath(tmpFile.path);
-      final result = await _recognizerFor(options).processImage(inputImage);
-      return _convert(result);
-    } finally {
-      if (tmpFile.existsSync()) {
-        try {
-          tmpFile.deleteSync();
-        } catch (e) {
-          debugPrint('mlkit tmp file delete failed: $e');
+      if (kDebugMode) {
+        debugPrint(
+          'perf> ocr mlkit start size=${image.width}x${image.height} '
+          'prepareMs=${timer.elapsedMilliseconds}',
+        );
+      }
+      final startedAt = timer.elapsedMilliseconds;
+      try {
+        final result = await _recognizerFor(options).processImage(inputImage);
+        return _convert(result);
+      } finally {
+        if (kDebugMode) {
+          debugPrint(
+            'perf> ocr mlkit end ms=${timer.elapsedMilliseconds - startedAt}',
+          );
         }
+      }
+    } finally {
+      try {
+        await workDir.delete(recursive: true);
+      } on FileSystemException catch (e) {
+        debugPrint('mlkit tmp file delete failed: $e');
       }
     }
   }
@@ -82,10 +96,9 @@ class MlkitOcrEngine implements OcrEngine {
       if (lines.isEmpty) continue;
       final text = lines.map((l) => l.text).join('\n');
       // ML Kit 给出按顺时针排列的四角点，天然覆盖旋转文本块。
-      final polygon =
-          block.cornerPoints
-              .map((p) => Offset2D(p.x.toDouble(), p.y.toDouble()))
-              .toList();
+      final polygon = block.cornerPoints
+          .map((p) => Offset2D(p.x.toDouble(), p.y.toDouble()))
+          .toList();
       if (polygon.length < 4) continue;
       final avgConfidence =
           lines

@@ -170,6 +170,12 @@ class LlmEngineHost {
     if (!_stateController.isClosed) _stateController.add(s);
   }
 
+  /// 提前加载权重（不生成 token）。与真实推理共享队列，避免重复加载。
+  Future<void> preload() => _queue.withSession(() async {
+    if (_loaded && _engine?.state == LlmEngineState.ready) return;
+    await _ensureLoaded();
+  });
+
   /// 预热：短句 + maxTokens=1（参考 PREWARM_SOURCE / PREWARM_PREDICT_LENGTH）。
   Future<void> prewarm({String source = 'こんにちは', int maxTokens = 1}) async {
     final startedAt = _clockMs();

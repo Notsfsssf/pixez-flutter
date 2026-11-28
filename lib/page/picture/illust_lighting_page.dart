@@ -152,9 +152,8 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
   Timer? _pageProbeTimer;
   bool _autoTranslate = false;
   bool _showOriginalAll = false;
-  bool _windowRunning = false;
   int? _focusPage;
-  int? _pendingFocus;
+  String? _prefetchUrl;
 
   @override
   void initState() {
@@ -182,7 +181,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
       _pageKeys.clear();
       _translationErrorNotified.clear();
       _focusPage = null;
-      _pendingFocus = null;
+      _cancelPrefetch();
       _showOriginalAll = false;
       if (_autoTranslate) _startPageProbe();
       LPrinter.d("state change");
@@ -224,6 +223,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
   @override
   void dispose() {
     _pageProbeTimer?.cancel();
+    _cancelPrefetch();
     _illustStore.dispose();
     _scrollController.dispose();
     _refreshController.dispose();
@@ -254,6 +254,15 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
       if (single != null && single.isNotEmpty) return single;
     }
     return '';
+  }
+
+  List<String> _translationCachedFallbacks(Illusts illust, int index) {
+    if (index >= 0 && index < illust.metaPages.length) {
+      final urls = illust.metaPages[index].imageUrls;
+      if (urls != null) return [urls.original, urls.medium];
+    }
+    if (index == 0) return [illust.imageUrls.large, illust.imageUrls.medium];
+    return const [];
   }
 
   GlobalKey _pageKey(int index) =>
@@ -297,7 +306,6 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
       if (enabled) {
         _showOriginalAll = false;
         _focusPage = null;
-        _pendingFocus = null;
       }
     });
     if (enabled) {
@@ -306,6 +314,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
     } else {
       _pageProbeTimer?.cancel();
       _pageProbeTimer = null;
+      _cancelPrefetch();
     }
   }
 
@@ -324,77 +333,104 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
   void _updateFocusPage() {
     if (!mounted || !_autoTranslate) return;
     final illust = _illustStore.illusts;
-    if (!_translationSupported(illust)) return;
+    if (illust == null || !_translationSupported(illust)) return;
     final index = _visiblePageIndex();
+    if (index == _focusPage) return;
+    final previous = _focusPage;
+    _focusPage = index;
     if (index == null) {
-      _focusPage = null;
+      _cancelPrefetch();
       return;
     }
-    if (index == _focusPage) return;
-    _focusPage = index;
-    _pendingFocus = index;
-    _runTranslateWindow();
+    if (previous != null) {
+      ThumbnailTranslationService.instance.cancelPending(
+        _translationUrlFor(illust, previous),
+      );
+    }
+    _cancelPrefetch(keep: _translationUrlFor(illust, index));
+    unawaited(_translateFocusedPage(illust, index));
   }
 
-  /// 串行窗口：先翻当前页，再预取下一页；期间用户滚走就丢弃旧页的预取。
-  Future<void> _runTranslateWindow() async {
-    if (_windowRunning) return;
-    _windowRunning = true;
-    try {
-      while (mounted && _autoTranslate && _pendingFocus != null) {
-        final target = _pendingFocus!;
-        _pendingFocus = null;
-        final illust = _illustStore.illusts;
-        if (!_translationSupported(illust)) break;
-        await _translatePage(illust!, target, reportError: true);
-        if (!mounted || !_autoTranslate) break;
-        // 期间用户已经滚到别的页：以新页为准，别再花时间预取旧页。
-        if (_pendingFocus != null) continue;
-        final next = target + 1;
-        if (next >= _translationPageCount(illust)) break;
-        // 当前页已离开视口（快速滑过），跳过预取。
-        if (_visiblePageIndex() != target) break;
-        await _translatePage(illust, next, reportError: false);
-        break;
-      }
-    } finally {
-      _windowRunning = false;
-      if (mounted && _autoTranslate && _pendingFocus != null) {
-        _runTranslateWindow();
-      }
+  void _cancelPrefetch({String? keep}) {
+    final url = _prefetchUrl;
+    _prefetchUrl = null;
+    if (url != null && url != keep) {
+      scheduleMicrotask(
+        () => ThumbnailTranslationService.instance.cancelPrefetch(url),
+      );
     }
+  }
+
+  /// 当前页 OCR 结束后预取下一页，不等当前页译完。
+  Future<void> _translateFocusedPage(Illusts illust, int index) async {
+    await _translatePage(illust, index);
+    if (!mounted ||
+        !_autoTranslate ||
+        widget.id != illust.id ||
+        _focusPage != index ||
+        _visiblePageIndex() != index) {
+      return;
+    }
+    final next = index + 1;
+    if (next >= _translationPageCount(illust)) return;
+    _prefetchUrl = _translationUrlFor(illust, next);
+    unawaited(_translatePage(illust, next, prefetch: true));
   }
 
   Future<void> _translatePage(
     Illusts illust,
     int index, {
-    required bool reportError,
+    bool prefetch = false,
   }) async {
     final url = _translationUrlFor(illust, index);
     if (url.isEmpty) return;
     final service = ThumbnailTranslationService.instance;
     final entry = service.entryFor(url);
-    if (entry.state == ThumbTranslationState.done ||
-        entry.state == ThumbTranslationState.empty ||
-        entry.state == ThumbTranslationState.running ||
-        service.isRunning(url)) {
-      return;
-    }
-    await service.translate(url);
-    if (!mounted) return;
-    final after = service.entryFor(url);
-    if (after.state == ThumbTranslationState.error) {
-      if (reportError && _translationErrorNotified.add(index)) {
-        final reason = after.error ?? '';
-        BotToast.showText(
-          text:
-              '第 ${index + 1} 页翻译失败'
-              '${reason.isEmpty ? '' : '：${reason.length > 120 ? reason.substring(0, 120) : reason}'}',
-        );
+    if (entry.state == ThumbTranslationState.done) return;
+    if (entry.state == ThumbTranslationState.empty) {
+      // 预览图可能漏字；高清图后来进缓存时，重新进入这一页可以再识别。
+      if (prefetch ||
+          !entry.retryWithPreferredImage ||
+          !await service.hasPreferredImageCached(url)) {
+        return;
       }
-    } else {
-      _translationErrorNotified.remove(index);
+      if (!mounted ||
+          !_autoTranslate ||
+          _focusPage != index ||
+          widget.id != illust.id) {
+        return;
+      }
     }
+    final translation = service.translate(
+      url,
+      cachedFallbackUrls: _translationCachedFallbacks(illust, index),
+      prefetch: prefetch,
+    );
+    if (!prefetch) {
+      unawaited(
+        translation.then((_) {
+          if (!mounted ||
+              !_autoTranslate ||
+              widget.id != illust.id ||
+              _focusPage != index) {
+            return;
+          }
+          final after = service.entryFor(url);
+          if (after.state != ThumbTranslationState.error) {
+            _translationErrorNotified.remove(index);
+            return;
+          }
+          if (!_translationErrorNotified.add(index)) return;
+          final reason = after.error ?? '';
+          BotToast.showText(
+            text:
+                '第 ${index + 1} 页翻译失败'
+                '${reason.isEmpty ? '' : '：${reason.length > 120 ? reason.substring(0, 120) : reason}'}',
+          );
+        }),
+      );
+    }
+    await service.whenRecognized(url);
   }
 
   bool _hasAnyBlocks(Illusts illust) {
