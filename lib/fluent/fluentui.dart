@@ -14,7 +14,7 @@ import 'package:pixez/fluent/page/splash/splash_page.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/src/generated/i18n/app_localizations.dart';
 import 'package:pixez/win32_plugin.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart';
 
 WindowEffect? _effect = null;
 

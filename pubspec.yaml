@@ -27,18 +27,14 @@ dependencies:
   crypto: ^3.0.7
   path_provider: ^2.1.6
   shared_preferences: ^2.5.5
-  # 2.5.0 uses Pigeon JNI. R8 renames Kotlin coroutine classes in release
-  # builds and SharedPreferences.getAll throws NoSuchMethodError.
-  # https://github.com/flutter/flutter/issues/194649
-  shared_preferences_android: ">=2.4.28 <2.5.0"
   share_plus: ^13.3.1
   permission_handler: ^13.0.2
   archive: ^4.0.9
   url_launcher: ^6.3.3
   bot_toast: ^4.1.3
   package_info_plus: ^10.2.0
-  mobx: ^2.3.3+2
-  flutter_mobx: ^2.2.1+1
+  mobx: ^2.7.0
+  flutter_mobx: ^2.4.0
   in_app_purchase: ^3.3.0
   flutter_widget_from_html: ^0.17.4
   device_info_plus: ^13.3.0
@@ -47,10 +43,10 @@ dependencies:
   cached_network_image: ^4.0.4
   flutter_cache_manager: ^3.4.5
   waterfall_flow: ^3.1.1
-  animations: ^2.1.0
+  animations: ^3.0.0
   font_awesome_flutter: ^11.0.0
   json_annotation: ^4.9.0
-  badges: ^3.1.2
+  badges: ^4.0.1
   image_picker: ^1.2.3
   intl: any
   quiver: ^3.2.2
@@ -64,13 +60,13 @@ dependencies:
   fluent_ui: ^4.15.1
   # Desktop Support
   flutter_acrylic: ^1.1.4
-  window_manager: ^0.5.1
-  tray_manager: ^0.7.0
+  window_manager: ^0.7.1
+  tray_manager: ^0.9.1
   rhttp:
     path: ./plugins/rhttp/rhttp
   dio_compatibility_layer: ^0.1.1
   flutter_cache_manager_dio: ^4.0.0
-  file_picker: ^13.1.0
+  file_picker: ^13.4.1
   flutter_riverpod: ^3.0.3
   riverpod_annotation: ^4.0.0
   freezed_annotation: ^3.1.0
@@ -87,12 +83,16 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  mobx_codegen: ^2.6.1
+  # 2.8.1 is not on pub.dev yet. It restores analyzer 14 and always
+  # applies the first write of a nullable late observable.
+  mobx_codegen:
+    git:
+      url: https://github.com/mobxjs/mobx.dart.git
+      ref: 4fe5e0f93ead0d2d0c385ec826d152c5e7165c68
+      path: mobx_codegen
   json_serializable: ^6.8.0
   msix: ^3.16.9
-  # analyzer 14 pulls build_runner 2.16+, which needs build 5. mobx_codegen cannot use that.
-  analyzer: ">=13.3.0 <14.0.0"
-  build_runner: ^2.12.0
+  build_runner: ^2.16.0
   riverpod_generator: ^4.0.0+1
   riverpod_lint: ^3.2.0
   freezed: ^4.0.0
