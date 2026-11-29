@@ -7,17 +7,8 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  flutter:
-    sdk: flutter
-
-dev_dependencies:
-  pigeon: 30.0.4
-
-flutter:
-  plugin:
-    platforms:
-      android:
-        package: com.perol.pixez.gif
-        pluginClass: PixezGifPlugin
-      ios:
-        pluginClass: PixezGifPlugin
+  code_assets: ^2.2.0
+  ffi: ^2.2.0
+  hooks: ^2.2.0
+  image: ^4.13.1
+  native_toolchain_c: ^0.19.6

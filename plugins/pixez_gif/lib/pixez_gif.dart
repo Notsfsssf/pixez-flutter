@@ -1,1 +1,1 @@
-export 'src/messages.g.dart';
+export 'src/ffi_encoder.dart' show encodeGifFrames;

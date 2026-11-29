@@ -19,7 +19,37 @@ struct DocumentHandler: DocumentApi {
         return true
     }
 
-    func saveFromPath(sourcePath: String, name: String, saveMode: Int64, clearOld: Bool) async -> Bool { false }
+    func saveFromPath(sourcePath: String, name: String, saveMode: Int64, clearOld: Bool) async -> Bool {
+        if permissionStatus() != true {
+            guard await requestPermission() == true else { return false }
+        }
+
+        let albumName = name.contains("sanity") ? "pxez_sanity" : "pxez"
+        let library = PHPhotoLibrary.shared()
+        do {
+            if Self.findAlbum(name: albumName) == nil {
+                try await library.performChanges {
+                    PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: albumName)
+                }
+            }
+            guard let album = Self.findAlbum(name: albumName) else { return false }
+            let fileURL = URL(fileURLWithPath: sourcePath)
+            guard FileManager.default.isReadableFile(atPath: fileURL.path) else { return false }
+
+            try await library.performChanges {
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = (name as NSString).lastPathComponent
+                let asset = PHAssetCreationRequest.forAsset()
+                asset.addResource(with: .photo, fileURL: fileURL, options: options)
+                if let placeholder = asset.placeholderForCreatedAsset {
+                    PHAssetCollectionChangeRequest(for: album)?.addAssets([placeholder] as NSArray)
+                }
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
     func openSave(data: FlutterStandardTypedData, name: String) async -> Bool { false }
     func exist(name: String, saveMode: Int64) async -> Bool { false }
     func getPath(saveMode: Int64) async -> String? { nil }

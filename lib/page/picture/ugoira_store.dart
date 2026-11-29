@@ -55,8 +55,6 @@ abstract class _UgoiraStoreBase with Store {
   @observable
   bool isEncoding = false;
 
-  static final _gifApi = GifApi();
-
   List<FileSystemEntity> drawPool = [];
   UgoiraMetadataResponse? ugoiraMetadataResponse;
 
@@ -103,7 +101,8 @@ abstract class _UgoiraStoreBase with Store {
   @action
   Future<void> encodeGif(Illusts illusts) async {
     if (isEncoding) return;
-    if (drawPool.isEmpty || ugoiraMetadataResponse == null) {
+    final frames = ugoiraMetadataResponse?.ugoiraMetadata.frames;
+    if (drawPool.isEmpty || frames == null || frames.isEmpty) {
       BotToast.showText(text: "not ready");
       return;
     }
@@ -111,20 +110,43 @@ abstract class _UgoiraStoreBase with Store {
       isEncoding = true;
       final gifName = await buildSaveFileName(illusts, 0, ".gif");
       BotToast.showText(text: "[Encoding] $gifName");
-      final frames = ugoiraMetadataResponse!.ugoiraMetadata.frames;
-      final gifPath = await _gifApi.encodeGif(
-        drawPool.first.parent.path,
-        frames.first.delay,
-        frames.map((frame) => frame.delay).toList(),
-      );
-      if (gifPath != null) {
-        final targetName = applySingleFolder(illusts, gifName);
-        await DocumentPlugin.saveFromPath(gifPath, targetName);
+      final frameDelays = frames.map((frame) => frame.delay).toList();
+      final targetName = applySingleFolder(illusts, gifName);
+      final files = {
+        for (final file in drawPool.whereType<File>())
+          file.uri.pathSegments.last: file.path,
+      };
+      final framePaths = [
+        for (final frame in frames)
+          files[frame.file] ??
+              (throw FileSystemException('GIF frame not found', frame.file)),
+      ];
+      final tempDir = await (await getTemporaryDirectory()).createTemp('gif_');
+      final gifFile = File.fromUri(tempDir.uri.resolve('encoded.gif'));
+      final bool? saved;
+      try {
+        await encodeGifFrames(
+          framePaths: framePaths,
+          frameDelays: frameDelays,
+          outputPath: gifFile.path,
+        );
+        saved = Platform.isWindows
+            ? await DocumentPlugin.save(await gifFile.readAsBytes(), targetName)
+            : await DocumentPlugin.saveFromPath(gifFile.path, targetName);
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+      if (saved != true) {
+        BotToast.showText(text: "encode failed: could not save GIF");
+        return;
       }
       BotToast.showText(text: "[GifSaved] $gifName");
       await _autoBookmarkAfterSave(illusts);
     } on PlatformException catch (e) {
       BotToast.showText(text: "encode failed: ${e.message ?? e.toString()}");
+    } catch (e) {
+      LPrinter.d(e);
+      BotToast.showText(text: "encode failed: $e");
     } finally {
       isEncoding = false;
     }
