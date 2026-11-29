@@ -21,6 +21,44 @@
 /// `sourceLang` / `targetLang` / `localLlmMaxNewTokens` / `retryFailedTranslation`。
 library;
 
+
+import 'package:dio/dio.dart';
+
+/// 页面或任务独占的取消信号；不关闭共享翻译引擎。
+class TranslationCancellation {
+  final networkToken = CancelToken();
+  final _listeners = <void Function()>{};
+
+  bool get isCancelled => networkToken.isCancelled;
+
+  void cancel() {
+    if (isCancelled) return;
+    networkToken.cancel();
+    final listeners = _listeners.toList();
+    _listeners.clear();
+    for (final listener in listeners) {
+      listener();
+    }
+  }
+
+  /// 注册一个同步回调，并返回取消注册的函数。
+  void Function() onCancel(void Function() listener) {
+    if (isCancelled) {
+      listener();
+    } else {
+      _listeners.add(listener);
+    }
+    return () => _listeners.remove(listener);
+  }
+
+  void check() {
+    if (isCancelled) throw const TranslationCancelled();
+  }
+}
+
+class TranslationCancelled implements Exception {
+  const TranslationCancelled();
+}
 /// 同页其它文本块的翻译对（参考：RuntimeDialogueTurn）。
 class RuntimeDialogueTurn {
   final String source;
@@ -99,6 +137,21 @@ class TranslateRequest {
   /// 是否启用译文缓存（开发者选项可禁用，规格 §6.5）。
   final bool useCache;
 
+  final TranslationCancellation? cancellation;
+
+  void checkCancellation() => cancellation?.check();
+
+  TranslateRequest withCancellation(TranslationCancellation signal) =>
+      TranslateRequest(
+        sourceLang: sourceLang,
+        targetLang: targetLang,
+        maxNewTokens: maxNewTokens,
+        systemPrompt: systemPrompt,
+        context: context,
+        retryFailedTranslation: retryFailedTranslation,
+        useCache: useCache,
+        cancellation: signal,
+      );
   const TranslateRequest({
     this.sourceLang = 'auto',
     this.targetLang = 'auto',
@@ -107,6 +160,7 @@ class TranslateRequest {
     this.context = const RuntimePromptContext(),
     this.retryFailedTranslation = true,
     this.useCache = true,
+    this.cancellation,
   });
 }
 

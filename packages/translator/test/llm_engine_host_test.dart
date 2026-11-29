@@ -22,6 +22,7 @@ import 'dart:async';
 
 import 'package:test/test.dart';
 import 'package:translator/src/engine/llm_engine_host.dart';
+import 'package:translator/src/model/translate_request.dart';
 
 import 'fake_engine.dart';
 
@@ -280,6 +281,40 @@ void main() {
       await host.shutdown();
     });
   });
+
+  test('取消中的批次继续占用串行槽，队列中取消的请求不会进入引擎', () async {
+    final engine = _HeldBatchEngine()..defaultResponse = 'OK';
+    final host = LlmEngineHost(
+      engineFactory: () => engine,
+      modelPathProvider: () => 'model.gguf',
+    );
+    final active = TranslationCancellation();
+    final waiting = TranslationCancellation();
+    final first = expectLater(
+      host.generateBatch(['active'], maxTokens: 1, cancellation: active),
+      throwsA(isA<TranslationCancelled>()),
+    );
+    final skipped = expectLater(
+      host.generate('skipped', maxTokens: 1, cancellation: waiting),
+      throwsA(isA<TranslationCancelled>()),
+    );
+    final next = host.generate('next', maxTokens: 1);
+    try {
+      expect(await engine.started.future, same(active));
+      waiting.cancel();
+      active.cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(engine.prompts, isEmpty);
+    } finally {
+      engine.release.complete();
+      await first;
+      await skipped;
+      expect(await next, 'OK');
+      await host.shutdown();
+    }
+    expect(engine.prompts, ['next']);
+    expect(engine.loadCount, 1);
+  });
 }
 
 /// 按线程数差异化推进虚拟时钟的测试引擎（benchmark 测速用）。
@@ -291,9 +326,14 @@ class _TimedEngine extends FakeEngine {
   Stream<String> generateStream(
     String prompt, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) async* {
     final cost = perTokenMs?.call() ?? 0;
-    await for (final token in super.generateStream(prompt, maxTokens: maxTokens)) {
+    await for (final token in super.generateStream(
+      prompt,
+      maxTokens: maxTokens,
+      cancellation: cancellation,
+    )) {
       fakeNowAdvance(cost);
       yield token;
     }
@@ -312,6 +352,7 @@ class _FailingLoadEngine extends FakeEngine {
     required int contextSize,
     int? threads,
     bool flashAttn = false,
+    TranslationCancellation? cancellation,
   }) async {
     if (failLoad) {
       state = LlmEngineState.error;
@@ -322,6 +363,27 @@ class _FailingLoadEngine extends FakeEngine {
       contextSize: contextSize,
       threads: threads,
       flashAttn: flashAttn,
+      cancellation: cancellation,
+    );
+  }
+}
+
+class _HeldBatchEngine extends FakeEngine {
+  final started = Completer<TranslationCancellation?>();
+  final release = Completer<void>();
+
+  @override
+  Future<List<String>> generateBatch(
+    List<String> prompts, {
+    required int maxTokens,
+    TranslationCancellation? cancellation,
+  }) async {
+    started.complete(cancellation);
+    await release.future;
+    return super.generateBatch(
+      prompts,
+      maxTokens: maxTokens,
+      cancellation: cancellation,
     );
   }
 }

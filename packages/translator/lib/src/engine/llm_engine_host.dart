@@ -34,6 +34,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
+import '../model/translate_request.dart';
 import 'inference_queue.dart';
 
 /// 引擎加载状态（对齐参考 InferenceEngine.State 的可观测子集）。
@@ -64,10 +65,15 @@ abstract class LlmGenerationEngine {
     required int contextSize,
     int? threads,
     bool flashAttn = false,
+    TranslationCancellation? cancellation,
   });
 
   /// 逐 token 生成；实现方不得阻塞调用方 Isolate。
-  Stream<String> generateStream(String prompt, {required int maxTokens});
+  Stream<String> generateStream(
+    String prompt, {
+    required int maxTokens,
+    TranslationCancellation? cancellation,
+  });
 
   /// 多 prompt 批量生成（一次生成完整输出，不流式）。
   ///
@@ -78,11 +84,15 @@ abstract class LlmGenerationEngine {
   Future<List<String>> generateBatch(
     List<String> prompts, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) async {
     final outputs = <String>[];
     for (final prompt in prompts) {
       final buffer = StringBuffer();
-      await for (final token in generateStream(prompt, maxTokens: maxTokens)) {
+      cancellation?.check();
+      await for (final token in generateStream(
+        prompt, maxTokens: maxTokens, cancellation: cancellation,
+      )) {
         buffer.write(token);
       }
       outputs.add(buffer.toString().trim());
@@ -130,6 +140,7 @@ class LlmEngineHost {
   final InferenceQueue _queue = InferenceQueue();
   LlmGenerationEngine? _engine;
   bool _loaded = false;
+  Future<void>? _shutdownFuture;
   int _lastUseAt = 0;
   Timer? _idleTimer;
   final StreamController<LlmEngineState> _stateController =
@@ -171,33 +182,47 @@ class LlmEngineHost {
   }
 
   /// 提前加载权重（不生成 token）。与真实推理共享队列，避免重复加载。
-  Future<void> preload() => _queue.withSession(() async {
-    if (_loaded && _engine?.state == LlmEngineState.ready) return;
-    await _ensureLoaded();
-  });
+  Future<void> preload({TranslationCancellation? cancellation}) =>
+      _queue.withSession(() async {
+        await _ensureLoaded(cancellation);
+      });
 
   /// 预热：短句 + maxTokens=1（参考 PREWARM_SOURCE / PREWARM_PREDICT_LENGTH）。
-  Future<void> prewarm({String source = 'こんにちは', int maxTokens = 1}) async {
+  Future<void> prewarm({
+    String source = 'こんにちは',
+    int maxTokens = 1,
+    TranslationCancellation? cancellation,
+  }) async {
     final startedAt = _clockMs();
     await _queue.withSession(() async {
-      final engine = await _ensureLoaded();
-      await engine.generateStream(source, maxTokens: maxTokens).drain<void>();
+      final engine = await _ensureLoaded(cancellation);
+      cancellation?.check();
+      await engine.generateStream(
+        source, maxTokens: maxTokens, cancellation: cancellation,
+      ).drain<void>();
       touchInternal();
       _log('perf> llm prewarm completed ms=${_clockMs() - startedAt}');
     });
   }
 
   /// 非流式生成：聚合全部 token 后返回；空输出返回 null。
-  Future<String?> generate(String prompt, {required int maxTokens}) {
+  Future<String?> generate(
+    String prompt, {
+    required int maxTokens,
+    TranslationCancellation? cancellation,
+  }) {
     return _queue.withSession(() async {
-      final engine = await _ensureLoaded();
+      final engine = await _ensureLoaded(cancellation);
+      cancellation?.check();
       final buffer = StringBuffer();
       await for (final token in engine.generateStream(
         prompt,
         maxTokens: maxTokens,
+        cancellation: cancellation,
       )) {
         buffer.write(token);
       }
+      cancellation?.check();
       touchInternal();
       final text = buffer.toString().trim();
       return text.isEmpty ? null : text;
@@ -210,11 +235,16 @@ class LlmEngineHost {
   Future<List<String>> generateBatch(
     List<String> prompts, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) {
     return _queue.withSession(() async {
-      final engine = await _ensureLoaded();
+      final engine = await _ensureLoaded(cancellation);
+      cancellation?.check();
       final startedAt = _clockMs();
-      final outputs = await engine.generateBatch(prompts, maxTokens: maxTokens);
+      final outputs = await engine.generateBatch(
+        prompts, maxTokens: maxTokens, cancellation: cancellation,
+      );
+      cancellation?.check();
       touchInternal();
       _log('perf> llm native batch generate count=${prompts.length} '
           'maxTokens=$maxTokens totalMs=${_clockMs() - startedAt}');
@@ -223,30 +253,37 @@ class LlmEngineHost {
   }
 
   /// 流式生成：逐 token 发射（推理经队列串行执行）。
-  Stream<String> generateStream(String prompt, {required int maxTokens}) {
+  Stream<String> generateStream(
+    String prompt, {
+    required int maxTokens,
+    TranslationCancellation? cancellation,
+  }) {
+    final signal = TranslationCancellation();
     late StreamController<String> controller;
     controller = StreamController<String>(
       onListen: () async {
+        final remove = cancellation?.onCancel(signal.cancel);
         try {
           await _queue.withSession(() async {
-            final engine = await _ensureLoaded();
+            final engine = await _ensureLoaded(signal);
+            signal.check();
             await for (final token in engine.generateStream(
-              prompt,
-              maxTokens: maxTokens,
+              prompt, maxTokens: maxTokens, cancellation: signal,
             )) {
-              if (controller.isClosed) return;
-              controller.add(token);
+              // 继续等到原生调用退出，再将共享推理队列交给下一个任务。
+              if (!signal.isCancelled) controller.add(token);
             }
+            signal.check();
             touchInternal();
           });
-          await controller.close();
-        } catch (e) {
-          if (!controller.isClosed) {
-            controller.addError(e);
-            await controller.close();
-          }
+        } catch (e, st) {
+          if (controller.hasListener) controller.addError(e, st);
+        } finally {
+          remove?.call();
+          unawaited(controller.close());
         }
       },
+      onCancel: signal.cancel,
     );
     return controller.stream;
   }
@@ -257,6 +294,7 @@ class LlmEngineHost {
   }
 
   void touchInternal() {
+    if (_shutdownFuture != null) return;
     _lastUseAt = _clockMs();
     scheduleIdleUnload();
   }
@@ -265,11 +303,7 @@ class LlmEngineHost {
   void scheduleIdleUnload() {
     _idleTimer?.cancel();
     _idleTimer = Timer(idleTimeout, () {
-      final idle = _clockMs() - _lastUseAt;
-      if (idle >= idleTimeout.inMilliseconds) {
-        _log('perf> llm idle ${idle}ms, unloading');
-        unload();
-      }
+      unawaited(_unload(onlyIfIdle: true));
     });
   }
 
@@ -278,7 +312,13 @@ class LlmEngineHost {
   /// 注意：全部公开入口（generate / generateStream / prewarm / unload）都经
   /// [InferenceQueue] 串行进入，这里直接执行；若再嵌套排队会与外层 session
   /// 互相等待而死锁（参考实现的 initLock 在 lifecycle gate 之内，同理）。
-  Future<LlmGenerationEngine> _ensureLoaded() async {
+  Future<LlmGenerationEngine> _ensureLoaded([
+    TranslationCancellation? cancellation,
+  ]) async {
+    cancellation?.check();
+    if (_shutdownFuture != null) {
+      throw LlmModelNotReadyException('推理宿主已关闭');
+    }
     if (_loaded && _engine != null && _engine!.state != LlmEngineState.error) {
       touchInternal();
       return _engine!;
@@ -310,12 +350,17 @@ class LlmEngineHost {
     final startedAt = _clockMs();
     final effectiveContext = _contextOverride ?? contextSize;
     try {
+      cancellation?.check();
       await engine.loadModel(
         modelPath,
         contextSize: effectiveContext,
         threads: _threadsOverride ?? _threadsProvider?.call(),
         flashAttn: _flashOverride ?? _flashAttnProvider?.call() ?? false,
+        cancellation: cancellation,
       );
+    } on TranslationCancelled {
+      _emit(LlmEngineState.unloaded);
+      rethrow;
     } catch (e) {
       _emit(LlmEngineState.error);
       throw LlmModelNotReadyException('模型加载失败（可能损坏、量化格式不支持或内存不足）：$e');
@@ -332,8 +377,15 @@ class LlmEngineHost {
   }
 
   /// 主动卸载模型权重；engine 实例保留以便下次 load（参考 unload）。
-  Future<void> unload() async {
+  Future<void> unload() => _unload();
+
+  Future<void> _unload({bool onlyIfIdle = false}) async {
     await _queue.withSession(() async {
+      if (onlyIfIdle) {
+        final idle = _clockMs() - _lastUseAt;
+        if (idle < idleTimeout.inMilliseconds) return;
+        _log('perf> llm idle ${idle}ms, unloading');
+      }
       final engine = _engine;
       if (engine == null || !_loaded) return;
       try {
@@ -349,7 +401,11 @@ class LlmEngineHost {
   }
 
   /// 彻底关闭宿主（进程退出 / 用户关闭功能时）。
-  Future<void> shutdown() async {
+  Future<void> shutdown() => _shutdownFuture ??= _shutdown();
+
+  Future<void> _shutdown() async {
+    _idleTimer?.cancel();
+    _idleTimer = null;
     await unload();
     await _stateController.close();
   }

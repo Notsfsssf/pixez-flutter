@@ -95,6 +95,72 @@ void main() {
     expect(service.entryFor('6').state, ThumbTranslationState.done);
     expect(pipeline.events, ['ocr:4', 'ocr:5', 'ocr:6', 'translate:6']);
   });
+
+  test('退页后取消运行中及已识别的任务，不发布迟到结果', () async {
+    final owner = Object();
+    final active = service.translate('1', owner: owner);
+    final ready = service.translate('2', owner: owner, prefetch: true);
+    try {
+      await service.whenRecognized('2').timeout(_deadline);
+      service.cancelOwner(owner);
+      await Future.wait([active, ready]).timeout(_deadline);
+      expect(pipeline.firstCancellation?.isCancelled, isTrue);
+      expect(service.entryFor('1').state, ThumbTranslationState.idle);
+      expect(service.entryFor('2').state, ThumbTranslationState.idle);
+    } finally {
+      pipeline.firstTranslation.complete();
+    }
+    await service.translate('3', owner: Object()).timeout(_deadline);
+    expect(pipeline.events, ['ocr:1', 'translate:1', 'ocr:2', 'ocr:3', 'translate:3']);
+    expect(service.entryFor('1').state, ThumbTranslationState.idle);
+  });
+
+  test('同一张图被另一页面请求时，只退出一页不会取消共享任务', () async {
+    final leaving = Object();
+    final staying = Object();
+    final active = service.translate('1', owner: leaving);
+    expect(service.translate('1', owner: staying), same(active));
+    try {
+      await service.whenRecognized('1').timeout(_deadline);
+      service.cancelOwner(leaving);
+    } finally {
+      pipeline.firstTranslation.complete();
+    }
+    await active.timeout(_deadline);
+    expect(pipeline.firstCancellation?.isCancelled, isFalse);
+    expect(service.entryFor('1').state, ThumbTranslationState.done);
+  });
+
+  test('退页时如果 OCR 已送出，识别返回后不启动翻译', () async {
+    final owner = Object();
+    final ocr = service.translate('7', owner: owner);
+    await pipeline.ocrStarted.future.timeout(_deadline);
+    try {
+      service.cancelOwner(owner);
+      await ocr.timeout(_deadline);
+      expect(pipeline.ocrCancellation?.isCancelled, isTrue);
+      expect(service.entryFor('7').state, ThumbTranslationState.idle);
+    } finally {
+      pipeline.ocrRelease.complete();
+    }
+    await service.translate('8').timeout(_deadline);
+    expect(pipeline.events, ['ocr:7', 'ocr:8', 'translate:8']);
+  });
+
+  test('滑离后识别尚未返回，滑回可以复用同一请求', () async {
+    final owner = Object();
+    final first = service.translate('7', owner: owner);
+    await pipeline.ocrStarted.future.timeout(_deadline);
+    try {
+      service.cancelPending('7', owner: owner);
+      expect(service.translate('7', owner: owner), same(first));
+      expect(pipeline.ocrCancellation?.isCancelled, isFalse);
+    } finally {
+      pipeline.ocrRelease.complete();
+    }
+    await first.timeout(_deadline);
+    expect(pipeline.events, ['ocr:7', 'translate:7']);
+  });
 }
 
 class _Pipeline with TranslationPipeline {
@@ -102,6 +168,10 @@ class _Pipeline with TranslationPipeline {
   final TranslationSettings settings;
   final events = <String>[];
   final firstTranslation = Completer<void>();
+  TranslationCancellation? firstCancellation;
+  final ocrStarted = Completer<void>();
+  final ocrRelease = Completer<void>();
+  TranslationCancellation? ocrCancellation;
 
   _Pipeline(this.settings);
 
@@ -109,7 +179,7 @@ class _Pipeline with TranslationPipeline {
   final ImageDecodeService decodeService = _Decoder();
 
   @override
-  Future<void> prewarmComicModel() async {}
+  Future<void> prewarmComicModel({TranslationCancellation? cancellation}) async {}
 
   @override
   Future<TranslateRequest> buildRequest({
@@ -118,8 +188,8 @@ class _Pipeline with TranslationPipeline {
 
   @override
   Future<ImageTranslator> get imageTranslator async => ImageTranslator.deferred(
-    ocrEngine: _Ocr(events),
-    buildTranslator: () async => _Translator(events, firstTranslation.future),
+    ocrEngine: _Ocr(this),
+    buildTranslator: () async => _Translator(this),
   );
 }
 
@@ -129,6 +199,7 @@ class _Decoder extends ImageDecodeService {
     String url,
     OcrResolution resolution, {
     List<String> cachedFallbackUrls = const [],
+    TranslationCancellation? cancellation,
   }) async => DecodedImageResult(
     bytes: Uint8List.fromList([int.parse(url)]),
     decodedWidth: 10,
@@ -140,17 +211,23 @@ class _Decoder extends ImageDecodeService {
 }
 
 class _Ocr implements OcrEngine {
-  final List<String> events;
+  final _Pipeline pipeline;
 
-  _Ocr(this.events);
+  _Ocr(this.pipeline);
 
   @override
   Future<List<TextBlock>> recognize(
     DecodedImage image, {
     OcrOptions? options,
+    TranslationCancellation? cancellation,
   }) async {
     final id = image.bytes.single;
-    events.add('ocr:$id');
+    pipeline.events.add('ocr:$id');
+    if (id == 7) {
+      pipeline.ocrCancellation = cancellation;
+      pipeline.ocrStarted.complete();
+      await pipeline.ocrRelease.future;
+    }
     if (id == 4) throw StateError('测试识别错误');
     if (id == 5) return [];
     return [
@@ -173,10 +250,9 @@ class _Ocr implements OcrEngine {
 }
 
 class _Translator implements Translator {
-  final List<String> events;
-  final Future<void> firstTranslation;
+  final _Pipeline pipeline;
 
-  _Translator(this.events, this.firstTranslation);
+  _Translator(this.pipeline);
 
   @override
   Future<List<String?>> translateBatchIncremental(
@@ -185,8 +261,11 @@ class _Translator implements Translator {
     void Function(int index, String? text) onUpdate,
   ) async {
     final id = sources.single;
-    events.add('translate:$id');
-    if (id == '1') await firstTranslation;
+    pipeline.events.add('translate:$id');
+    if (id == '1') {
+      pipeline.firstCancellation = request.cancellation;
+      await pipeline.firstTranslation.future;
+    }
     final result = '译文 $id';
     onUpdate(0, result);
     return [result];

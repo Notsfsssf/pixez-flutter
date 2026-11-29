@@ -279,6 +279,7 @@ class OpenAiCompatibleTranslator implements Translator {
 
   @override
   Future<String?> translate(String source, TranslateRequest request) async {
+    request.checkCancellation();
     if (source.trim().isEmpty) return null;
     final userPrompt = buildUserPrompt(source, request);
     try {
@@ -298,6 +299,7 @@ class OpenAiCompatibleTranslator implements Translator {
           ? null
           : _validatedOrNull(source, retried, recoveryPrompt);
     } catch (e) {
+      request.checkCancellation();
       throw _mapError(e);
     }
   }
@@ -310,8 +312,10 @@ class OpenAiCompatibleTranslator implements Translator {
     final response = await dio.post<Map<String, dynamic>>(
       '/chat/completions',
       data: _body(userPrompt, request, stream: false),
+      cancelToken: request.cancellation?.networkToken,
       options: Options(headers: _headers(), responseType: ResponseType.json),
     );
+    request.checkCancellation();
     final data = response.data;
     if (data == null) return null;
     final choices = data['choices'];
@@ -331,6 +335,7 @@ class OpenAiCompatibleTranslator implements Translator {
     String source,
     TranslateRequest request,
   ) async* {
+    request.checkCancellation();
     if (source.trim().isEmpty) return;
     final userPrompt = buildUserPrompt(source, request);
 
@@ -339,6 +344,7 @@ class OpenAiCompatibleTranslator implements Translator {
       final response = await dio.post<ResponseBody>(
         '/chat/completions',
         data: _body(userPrompt, request, stream: true),
+        cancelToken: request.cancellation?.networkToken,
         options: Options(
           headers: _headers(),
           responseType: ResponseType.stream,
@@ -376,6 +382,7 @@ class OpenAiCompatibleTranslator implements Translator {
         if (done) break;
       }
 
+      request.checkCancellation();
       final generated = buffer.toString().trim();
       if (generated.isEmpty) return;
       final validated = _validatedOrNull(source, generated, userPrompt);
@@ -398,11 +405,13 @@ class OpenAiCompatibleTranslator implements Translator {
       )) {
         retryBuffer.write(piece);
       }
+      request.checkCancellation();
       final retried = retryBuffer.toString().trim();
       if (retried.isEmpty) return;
       final retryValidated = _validatedOrNull(source, retried, recoveryPrompt);
       if (retryValidated != null) yield retryValidated;
     } catch (e) {
+      request.checkCancellation();
       throw _mapError(e);
     }
   }
@@ -415,6 +424,7 @@ class OpenAiCompatibleTranslator implements Translator {
     final response = await dio.post<ResponseBody>(
       '/chat/completions',
       data: _body(userPrompt, request, stream: true),
+      cancelToken: request.cancellation?.networkToken,
       options: Options(headers: _headers(), responseType: ResponseType.stream),
     );
     final body = response.data;
@@ -453,6 +463,7 @@ class OpenAiCompatibleTranslator implements Translator {
   ) async {
     final results = List<String?>.filled(sources.length, null);
     for (var index = 0; index < sources.length; index++) {
+      request.checkCancellation();
       final source = sources[index];
       if (source.trim().isEmpty) {
         onUpdate(index, null);
@@ -463,6 +474,7 @@ class OpenAiCompatibleTranslator implements Translator {
       } on TranslationException {
         results[index] = null; // 单段失败不中断后续（规格 §4.1）
       }
+      request.checkCancellation();
       onUpdate(index, results[index]);
     }
     return results;

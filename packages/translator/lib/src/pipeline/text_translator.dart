@@ -44,6 +44,7 @@ class TextTranslator {
   }) async {
     final results = List<String?>.filled(paragraphs.length, null);
     for (var index = 0; index < paragraphs.length; index++) {
+      baseRequest.checkCancellation();
       // 用户关掉翻译开关就停：整章几十段，没必跑完再丢。
       if (isCancelled?.call() ?? false) break;
       final paragraph = paragraphs[index];
@@ -59,6 +60,7 @@ class TextTranslator {
         systemPrompt: baseRequest.systemPrompt,
         retryFailedTranslation: baseRequest.retryFailedTranslation,
         useCache: baseRequest.useCache,
+        cancellation: baseRequest.cancellation,
         context: RuntimePromptContext(
           currentApplication: baseRequest.context.currentApplication,
           glossary: baseRequest.context.glossary,
@@ -75,6 +77,7 @@ class TextTranslator {
       final translatedPieces = <String>[];
       var failedPieces = 0;
       for (final piece in pieces) {
+        request.checkCancellation();
         if (isCancelled?.call() ?? false) break;
         String? translated;
         try {
@@ -83,10 +86,14 @@ class TextTranslator {
           // 不必依赖各家 OpenAI 兼容服务对 stream:true 的支持——
           // 自建 llama.cpp server / 旧版 vLLM 对 stream 直接 400。
           translated = await translator.translate(piece, request);
+        } on TranslationCancelled {
+          rethrow;
         } catch (_) {
           // 单块失败不能中断整段，更不能中断整章。
           translated = null;
         }
+        request.checkCancellation();
+        if (isCancelled?.call() ?? false) return results;
         if (translated == null || translated.isEmpty) {
           failedPieces++;
           // 失败块保留原文，避免整段凭空消失。

@@ -144,6 +144,7 @@ class LocalLlamaTranslator implements Translator {
 
   @override
   Future<String?> translate(String source, TranslateRequest request) async {
+    request.checkCancellation();
     if (source.trim().isEmpty) return null;
     final userPrompt = buildUserPrompt(source, request);
     final key = _cacheKey(source, request, userPrompt);
@@ -159,6 +160,7 @@ class LocalLlamaTranslator implements Translator {
     final generated = await host.generate(
       userPrompt,
       maxTokens: request.maxNewTokens,
+      cancellation: request.cancellation,
     );
     final resolved = await validateAndRecoverOutput(
       source: source,
@@ -166,6 +168,7 @@ class LocalLlamaTranslator implements Translator {
       generated: generated,
       request: request,
     );
+    request.checkCancellation();
     if (resolved.text != null && resolved.cacheable) {
       cache.put(key, resolved.text!, request);
     }
@@ -177,6 +180,7 @@ class LocalLlamaTranslator implements Translator {
     String source,
     TranslateRequest request,
   ) async* {
+    request.checkCancellation();
     if (source.trim().isEmpty) return;
     final userPrompt = buildUserPrompt(source, request);
     final key = _cacheKey(source, request, userPrompt);
@@ -193,6 +197,7 @@ class LocalLlamaTranslator implements Translator {
     await for (final token in host.generateStream(
       userPrompt,
       maxTokens: request.maxNewTokens,
+      cancellation: request.cancellation,
     )) {
       buffer.write(token);
     }
@@ -203,6 +208,7 @@ class LocalLlamaTranslator implements Translator {
       generated: generated.isEmpty ? null : generated,
       request: request,
     );
+    request.checkCancellation();
     if (resolved.text != null) yield resolved.text!;
     if (resolved.text != null && resolved.cacheable) {
       cache.put(key, resolved.text!, request);
@@ -221,11 +227,13 @@ class LocalLlamaTranslator implements Translator {
     TranslateRequest request,
     void Function(int index, String? text) onUpdate,
   ) async {
+    request.checkCancellation();
     if (sources.isEmpty) return const [];
 
     final results = List<String?>.filled(sources.length, null);
     final emitted = List<bool>.filled(sources.length, false);
     void publish(int index, String? text) {
+      request.checkCancellation();
       if (index < 0 || index >= results.length || emitted[index]) return;
       emitted[index] = true;
       onUpdate(index, text);
@@ -299,7 +307,10 @@ class LocalLlamaTranslator implements Translator {
         outputs = await host.generateBatch(
           group.map((e) => e.individualPrompt).toList(),
           maxTokens: batchMaxTokens,
+          cancellation: request.cancellation,
         );
+      } on TranslationCancelled {
+        rethrow;
       } catch (e) {
         _log(
           'perf> llm native batch failed fallback=serial '
@@ -333,6 +344,7 @@ class LocalLlamaTranslator implements Translator {
           final translated = await host.generate(
             item.individualPrompt,
             maxTokens: batchMaxTokens,
+            cancellation: request.cancellation,
           );
           _log(
             'perf> llm serial done ms='
@@ -610,6 +622,7 @@ class LocalLlamaTranslator implements Translator {
     final rawRecovered = await host.generate(
       recoveryPrompt,
       maxTokens: request.maxNewTokens,
+      cancellation: request.cancellation,
     );
     if (rawRecovered == null) {
       return _terminalFallback(rejection, source, 'recovery-empty');

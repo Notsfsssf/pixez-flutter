@@ -28,6 +28,7 @@ import 'package:pixez/er/leader.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/translation/translation_service.dart';
+import 'package:translator/translator.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/models/comment_response.dart';
 import 'package:pixez/network/api_client.dart';
@@ -71,6 +72,7 @@ class _CommentPageState extends State<CommentPage> {
   /// 「原文」切换集合。
   final Map<int, String?> _commentTranslations = {};
   final Set<int> _showOriginalComments = {};
+  final _commentTasks = <int, TranslationCancellation>{};
 
   Future<void> _toggleCommentTranslation(Comment comment) async {
     final id = comment.id;
@@ -82,18 +84,24 @@ class _CommentPageState extends State<CommentPage> {
       return;
     }
     if (!_commentTranslations.containsKey(id)) {
+      if (_commentTasks.containsKey(id)) return;
+      final cancellation = TranslationCancellation();
+      _commentTasks[id] = cancellation;
       try {
         final translator =
             await TranslationService.instance.getTextTranslator();
-        final request = await TranslationService.instance.buildRequest();
+        final request = (await TranslationService.instance.buildRequest())
+            .withCancellation(cancellation);
         final result =
             await translator.translateText(comment.comment ?? '', request);
-        if (!mounted) return;
+        if (!mounted || cancellation.isCancelled) return;
         setState(() => _commentTranslations[id] = result);
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted || cancellation.isCancelled) return;
         BotToast.showText(text: e.toString());
         return;
+      } finally {
+        _commentTasks.remove(id);
       }
     }
     setState(() => _showOriginalComments.remove(id));
@@ -127,6 +135,9 @@ class _CommentPageState extends State<CommentPage> {
 
   @override
   void dispose() {
+    for (final cancellation in _commentTasks.values) {
+      cancellation.cancel();
+    }
     _editController.dispose();
     easyRefreshController.dispose();
     _focusNode.dispose();

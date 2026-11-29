@@ -23,6 +23,7 @@ library;
 import 'dart:typed_data';
 
 import '../model/text_block.dart';
+import '../model/translate_request.dart';
 
 /// 解码后的位图数据，交由 [OcrEngine] 识别。
 class DecodedImage {
@@ -61,7 +62,11 @@ abstract class OcrEngine {
   /// 在已解码的位图上识别文本。实现方必须保证不阻塞 Dart 主 Isolate。
   ///
   /// 返回的 TextBlock 坐标系 = [image] 的像素坐标系。
-  Future<List<TextBlock>> recognize(DecodedImage image, {OcrOptions? options});
+  Future<List<TextBlock>> recognize(
+    DecodedImage image, {
+    OcrOptions? options,
+    TranslationCancellation? cancellation,
+  });
 
   /// 释放引擎持有的原生资源；之后实例不可再用。
   Future<void> close();

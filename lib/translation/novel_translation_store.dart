@@ -19,8 +19,10 @@
 /// 会话级内存缓存。
 library;
 
+import 'dart:async';
 import 'package:mobx/mobx.dart';
 import 'package:pixez/er/lprinter.dart';
+import 'package:translator/translator.dart';
 
 import 'translation_service.dart';
 
@@ -49,8 +51,15 @@ class NovelTranslationStore {
 
   /// 会话级内存缓存 key：novelId|spanIndex|targetLang。
   final Map<String, String> _memoryCache = {};
+  TranslationCancellation? _active;
+
+  void dispose() {
+    _active?.cancel();
+    _active = null;
+  }
 
   void resetFor(int novelId) {
+    dispose();
     runInAction(() {
       enabled.value = false;
       translating.value = false;
@@ -72,7 +81,12 @@ class NovelTranslationStore {
   Future<void> toggle(List<(int spanIndex, String text)> paragraphs) async {
     final next = !enabled.value;
     runInAction(() => enabled.value = next);
-    if (!next) return;
+    if (!next) {
+      _active?.cancel();
+      _active = null;
+      runInAction(() => translating.value = false);
+      return;
+    }
     await translateAll(paragraphs);
   }
 
@@ -88,7 +102,8 @@ class NovelTranslationStore {
       return;
     }
     final service = TranslationService.instance;
-    await service.ensureInitialized();
+    final cancellation = TranslationCancellation();
+    _active = cancellation;
     runInAction(() {
       translating.value = true;
       translatedCount.value = 0;
@@ -98,16 +113,19 @@ class NovelTranslationStore {
     // 段落是流式发射的：同一段会回调多次，只在首次拿到非空译文时计数。
     final counted = <int>{};
     try {
+      await service.ensureInitialized();
+      cancellation.check();
+      unawaited(service.prewarm(cancellation: cancellation));
       final texts = paragraphs.map((p) => p.$2).toList(growable: false);
       final translator = await service.getTextTranslator();
-      final request = await service.buildRequest();
+      final request = (await service.buildRequest()).withCancellation(cancellation);
       // 逐段翻译：onParagraph 每译完一段回调一次（规格 §8.2）
       await translator.translateParagraphs(
         texts,
         request,
-        // 关掉开关就停止后续段落（已译出的保留）。
-        isCancelled: () => !enabled.value,
+        isCancelled: () => cancellation.isCancelled,
         onParagraph: (index, text) {
+          if (cancellation.isCancelled) return;
           runInAction(() {
             translations[paragraphs[index].$1] = text;
             if (text != null && text.isNotEmpty) {
@@ -120,6 +138,7 @@ class NovelTranslationStore {
           });
         },
       );
+      cancellation.check();
       if (counted.isEmpty) {
         runInAction(() {
           lastError.value = '这一段没有译出内容：请检查端侧模型是否可用，'
@@ -127,10 +146,14 @@ class NovelTranslationStore {
         });
       }
     } catch (e) {
+      if (cancellation.isCancelled) return;
       LPrinter.d('novel translate failed: $e');
       runInAction(() => lastError.value = '翻译失败：$e');
     } finally {
-      runInAction(() => translating.value = false);
+      if (identical(_active, cancellation)) {
+        _active = null;
+        runInAction(() => translating.value = false);
+      }
     }
   }
 

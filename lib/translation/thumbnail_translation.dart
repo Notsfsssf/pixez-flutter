@@ -97,7 +97,7 @@ class ThumbnailTranslationService extends ChangeNotifier {
   final _inflight = <String, _ThumbnailJob>{};
   final _queue = <String, _ThumbnailJob>{};
   _ThumbnailJob? _preparing;
-  bool _translating = false;
+  _ThumbnailJob? _translating;
   _PreparedThumbnail? _ready;
   int _nextJobId = 0;
 
@@ -124,13 +124,11 @@ class ThumbnailTranslationService extends ChangeNotifier {
     String url, {
     List<String> cachedFallbackUrls = const [],
     bool prefetch = false,
+    Object? owner,
   }) {
     final running = _inflight[url];
     if (running != null) {
-      if (!prefetch) {
-        running.prefetch = false;
-        running.discard = false;
-      }
+      running.addOwner(owner, prefetch);
       return running.done.future;
     }
     final cached = _entries[url];
@@ -140,10 +138,9 @@ class ThumbnailTranslationService extends ChangeNotifier {
 
     final job = _ThumbnailJob(
       ++_nextJobId,
-      prefetch,
       url,
       List.unmodifiable(cachedFallbackUrls),
-    );
+    )..addOwner(owner, prefetch);
     _inflight[url] = _queue[url] = job;
     _pump();
     return job.done.future;
@@ -158,9 +155,9 @@ class ThumbnailTranslationService extends ChangeNotifier {
 
   void _pump() {
     final ready = _ready;
-    if (!_translating && ready != null) {
+    if (_translating == null && ready != null) {
       _ready = null;
-      _translating = true;
+      _translating = ready.job;
       unawaited(_runTranslation(ready));
     }
     if (_preparing == null && _ready == null && _queue.isNotEmpty) {
@@ -187,7 +184,8 @@ class ThumbnailTranslationService extends ChangeNotifier {
         ),
       );
       final pipeline = await _loadPipeline();
-      unawaited(pipeline.prewarmComicModel());
+      job.cancellation.check();
+      unawaited(pipeline.prewarmComicModel(cancellation: job.prewarmCancellation));
       LPrinter.d(
         'perf> comic job=${job.id} fetch_decode start queueMs=${job.age.elapsedMilliseconds}',
       );
@@ -195,23 +193,24 @@ class ThumbnailTranslationService extends ChangeNotifier {
         job.url,
         OcrResolution.values[pipeline.settings.ocrResolutionIndex],
         cachedFallbackUrls: job.cachedFallbackUrls,
+        cancellation: job.cancellation,
       );
-      if (job.discard) {
-        _discardPrepared(job);
-        return;
-      }
+      job.cancellation.check();
       LPrinter.d(
         'perf> comic job=${job.id} fetch_decode end ms=${timer.elapsedMilliseconds}',
       );
       final request = await pipeline.buildRequest();
       final translator = await pipeline.imageTranslator;
+      job.cancellation.check();
       final size = Size(
         decoded.originalWidth.toDouble(),
         decoded.originalHeight.toDouble(),
       );
       timer.reset();
       LPrinter.d('perf> comic job=${job.id} ocr start');
+      job.ocrRunning = true;
       final blocks = await translator.recognize(
+        cancellation: job.cancellation,
         image: DecodedImage(
           width: decoded.decodedWidth,
           height: decoded.decodedHeight,
@@ -221,11 +220,13 @@ class ThumbnailTranslationService extends ChangeNotifier {
         originalWidth: decoded.originalWidth,
         originalHeight: decoded.originalHeight,
       );
+      job.ocrRunning = false;
       LPrinter.d(
         'perf> comic job=${job.id} ocr end ms=${timer.elapsedMilliseconds} blocks=${blocks.length}',
       );
-      if (job.discard) {
-        _discardPrepared(job);
+      job.cancellation.check();
+      if (job.owners.isEmpty) {
+        _cancelJob(job);
         return;
       }
       if (blocks.isEmpty) {
@@ -252,14 +253,19 @@ class ThumbnailTranslationService extends ChangeNotifier {
           originalSize: size,
         ),
       );
-      _ready = _PreparedThumbnail(job, translator, request, blocks, size);
+      job.cancellation.check();
+      _ready = _PreparedThumbnail(
+        job, translator, request.withCancellation(job.cancellation), blocks, size,
+      );
       job.recognized.complete();
     } catch (e, st) {
-      if (job.discard) {
-        _discardPrepared(job);
-      } else {
-        _fail(job, 'ocr', e, st);
-        _finish(job);
+      if (!job.cancellation.isCancelled) {
+        if (job.owners.isEmpty) {
+          _cancelJob(job);
+        } else {
+          _fail(job, 'ocr', e, st);
+          _finish(job);
+        }
       }
     } finally {
       _preparing = null;
@@ -272,6 +278,7 @@ class ThumbnailTranslationService extends ChangeNotifier {
     final timer = Stopwatch()..start();
     LPrinter.d('perf> comic job=${job.id} translate start');
     try {
+      job.cancellation.check();
       final blocks = prepared.blocks;
       var current = [
         for (final block in blocks) TranslatedBlockData(block, null),
@@ -293,6 +300,7 @@ class ThumbnailTranslationService extends ChangeNotifier {
           );
         },
       );
+      job.cancellation.check();
       _put(
         job.url,
         ThumbTranslationEntry(
@@ -305,13 +313,13 @@ class ThumbnailTranslationService extends ChangeNotifier {
         ),
       );
     } catch (e, st) {
-      _fail(job, 'translate', e, st);
+      if (!job.cancellation.isCancelled) _fail(job, 'translate', e, st);
     } finally {
       LPrinter.d(
         'perf> comic job=${job.id} translate end ms=${timer.elapsedMilliseconds}',
       );
       _finish(job);
-      _translating = false;
+      _translating = null;
       _pump();
     }
   }
@@ -329,42 +337,60 @@ class ThumbnailTranslationService extends ChangeNotifier {
     );
   }
 
-  void _finish(_ThumbnailJob job) {
+  void _finish(_ThumbnailJob job, {bool cancelled = false}) {
+    if (!identical(_inflight[job.url], job)) return;
     _inflight.remove(job.url);
     if (!job.recognized.isCompleted) job.recognized.complete();
     job.done.complete();
+    if (cancelled) job.cancellation.cancel();
+    job.prewarmCancellation.cancel();
     notifyListeners();
   }
 
-  /// 滚出视口后丢弃过期预取；不取消已开始的原生 OCR 或翻译。
-  void cancelPrefetch(String url) {
+  /// 滚出视口后释放本页面的过期预取，不影响其他页面。
+  void cancelPrefetch(String url, {Object? owner}) {
     final job = _inflight[url];
-    if (job == null || !job.prefetch) return;
-    _cancelPending(job);
+    if (job == null || job.owners[owner] != true) return;
+    _releasePending(job, owner);
   }
 
-  /// 跳页时跳过未开始翻译的旧页；不打断正在进行的 OCR 或翻译。
-  void cancelPending(String url) {
+  /// 跳页时跳过未开始翻译的旧页；已开始的仍由页面持有，直到完成或退页。
+  void cancelPending(String url, {Object? owner}) {
     final job = _inflight[url];
-    if (job != null) _cancelPending(job);
+    if (job != null) _releasePending(job, owner);
   }
 
-  void _cancelPending(_ThumbnailJob job) {
-    if (_preparing == job) {
-      job.discard = true;
+  void _releasePending(_ThumbnailJob job, Object? owner) {
+    if (identical(_translating, job)) return;
+    if (job.owners.remove(owner) == null) return;
+    if (job.ocrRunning) {
+      // 原生 OCR 无法撤回；允许快速滑回时复用这次识别。
+      job.suspendedOwners.add(owner);
       return;
     }
-    if (_queue.remove(job.url) == null) {
-      if (_ready?.job != job) return;
-      _ready = null;
+    if (job.owners.isEmpty) {
+      _cancelJob(job);
+      _pump();
     }
-    _discardPrepared(job);
+  }
+
+  /// 退出页面时释放该页面的排队、预取和正在运行的任务，不清除已完成缓存。
+  void cancelOwner(Object owner) {
+    for (final job in _inflight.values.toList()) {
+      final owned = job.owners.remove(owner) != null;
+      final suspended = job.suspendedOwners.remove(owner);
+      if ((owned || suspended) && job.owners.isEmpty) _cancelJob(job);
+    }
     _pump();
   }
 
-  void _discardPrepared(_ThumbnailJob job) {
+  void _cancelJob(_ThumbnailJob job) {
+    if (!identical(_inflight[job.url], job)) return;
+    _queue.remove(job.url);
+    if (identical(_ready?.job, job)) _ready = null;
     _entries.remove(job.url);
-    _finish(job);
+    // 先释放 UI 等待；串行工作槽等已发出的原生调用实际返回才可复用。
+    _finish(job, cancelled: true);
   }
 
   /// 丢弃一张图的缓存（长按按钮「重译」用）。
@@ -408,10 +434,19 @@ class _ThumbnailJob {
   final recognized = Completer<void>();
   final done = Completer<void>();
 
-  bool prefetch;
-  bool discard = false;
+  final cancellation = TranslationCancellation();
+  final prewarmCancellation = TranslationCancellation();
+  final owners = <Object?, bool>{};
+  final suspendedOwners = <Object?>{};
+  bool ocrRunning = false;
+  bool get prefetch => owners.values.every((prefetch) => prefetch);
 
-  _ThumbnailJob(this.id, this.prefetch, this.url, this.cachedFallbackUrls);
+  void addOwner(Object? owner, bool prefetch) {
+    suspendedOwners.remove(owner);
+    owners[owner] = (owners[owner] ?? true) && prefetch;
+  }
+
+  _ThumbnailJob(this.id, this.url, this.cachedFallbackUrls);
 }
 
 class _PreparedThumbnail {

@@ -57,11 +57,20 @@ class LlamaFfiEngine implements LlmGenerationEngine {
   @override
   LlmEngineState get state => _state;
 
-  Isolate? _isolate;
+  Completer<void>? _workerExit;
   SendPort? _workerPort;
   StreamSubscription<dynamic>? _workerSub;
+  static int _requestId = 0;
+  static final _cancelNative = LlamaFfiBindings().cancel;
+
+  static void _cancelRequest(int id) {
+    try {
+      _cancelNative(id);
+    } on ArgumentError {
+      // 缺失原生库时由 worker 报告加载失败；没有可运行的任务可取消。
+    }
+  }
   Completer<void>? _loadCompleter;
-  Completer<void>? _freeCompleter;
   Completer<List<String>>? _multiCompleter;
   StreamController<String>? _activeGen;
 
@@ -74,94 +83,109 @@ class LlamaFfiEngine implements LlmGenerationEngine {
     required int contextSize,
     int? threads,
     bool flashAttn = false,
+    TranslationCancellation? cancellation,
   }) async {
     await _shutdownWorker();
+    cancellation?.check();
+    final id = ++_requestId;
     _state = LlmEngineState.loading;
     _loadedContextSize = contextSize;
     final loaded = Completer<void>();
     _loadCompleter = loaded;
 
     final port = ReceivePort();
-    _workerSub = port.listen(_onWorkerMessage, onError: (Object e) {
-      _state = LlmEngineState.error;
-      if (!loaded.isCompleted) {
-        loaded.completeError(LlmModelNotReadyException('推理线程异常：$e'));
-      }
-    });
-    try {
-      _isolate = await Isolate.spawn(
-        _workerMain,
-        [port.sendPort, temperature, topP],
-        debugName: 'llama.cpp',
-      );
-    } catch (e) {
-      await _shutdownWorker();
-      _state = LlmEngineState.error;
-      throw LlmModelNotReadyException('无法启动推理线程：$e');
-    }
-    // worker 起来先回送自身端口，_onWorkerMessage 收到后自动发起 load。
+    final exit = Completer<void>();
+    _workerExit = exit;
+    _workerSub = port.listen(_onWorkerMessage);
     _pendingLoad = (
       path: modelPath,
       contextSize: contextSize,
       threads: threads ?? 0,
       flashAttn: flashAttn,
+      id: id,
     );
-    await loaded.future;
+    final remove = cancellation?.onCancel(() => _cancelRequest(id));
+    try {
+      try {
+        await Isolate.spawn(
+          _workerMain,
+          [port.sendPort, temperature, topP],
+          onError: port.sendPort,
+          onExit: port.sendPort,
+          debugName: 'llama.cpp',
+        );
+      } catch (e) {
+        exit.complete();
+        _state = LlmEngineState.error;
+        throw LlmModelNotReadyException('无法启动推理线程：$e');
+      }
+      await loaded.future;
+    } catch (_) {
+      await _shutdownWorker();
+      rethrow;
+    } finally {
+      remove?.call();
+    }
     _state = LlmEngineState.ready;
   }
 
-  ({String path, int contextSize, int threads, bool flashAttn})? _pendingLoad;
+  ({String path, int contextSize, int threads, bool flashAttn, int id})?
+      _pendingLoad;
 
   @override
-  Stream<String> generateStream(String prompt, {required int maxTokens}) {
+  Stream<String> generateStream(
+    String prompt, {
+    required int maxTokens,
+    TranslationCancellation? cancellation,
+  }) {
+    if (cancellation?.isCancelled ?? false) {
+      return Stream.error(const TranslationCancelled());
+    }
     if (_state != LlmEngineState.ready || _workerPort == null) {
       return Stream.error(
         LlmModelNotReadyException('模型未加载，无法生成'),
       );
     }
     final controller = StreamController<String>();
-    _activeGen = controller;
+    final id = ++_requestId;
+    void Function()? remove;
     controller.onListen = () {
-      _workerPort!.send(['gen', prompt, maxTokens]);
+      _activeGen = controller;
+      remove = cancellation?.onCancel(() => _cancelRequest(id));
+      _workerPort!.send(['gen', prompt, maxTokens, id]);
     };
     controller.onCancel = () {
-      // 消费方取消：通知 worker 停止（循环在每个 token 边界响应）。
-      _workerPort?.send(['stop']);
-      _activeGen = null;
+      remove?.call();
+      if (identical(_activeGen, controller)) _cancelRequest(id);
     };
     return controller.stream;
   }
 
-  /// 多序列批量生成：一次同步 FFI 调用在 native 侧并行推进全部序列
-  /// （共享前缀只 prefill 一次，生成阶段同批 decode，吞吐接近线性
-  /// 提升）。批内不逐 token 回主 isolate，因此取消粒度是「整批完成」。
+  /// 批量生成在同一次 FFI 调用内推进；取消经线程安全的原生信号传递。
   @override
   Future<List<String>> generateBatch(
     List<String> prompts, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) async {
     if (_state != LlmEngineState.ready || _workerPort == null) {
       throw LlmModelNotReadyException('模型未加载，无法生成');
     }
+    cancellation?.check();
     final done = Completer<List<String>>();
+    final id = ++_requestId;
     _multiCompleter = done;
-    _workerPort!.send(['genMulti', prompts, maxTokens]);
-    return done.future;
+    final remove = cancellation?.onCancel(() => _cancelRequest(id));
+    try {
+      _workerPort!.send(['genMulti', prompts, maxTokens, id]);
+      return await done.future;
+    } finally {
+      remove?.call();
+    }
   }
 
   @override
   Future<void> cleanUp() async {
-    if (_workerPort != null) {
-      final freed = Completer<void>();
-      _freeCompleter = freed;
-      _workerPort!.send(['free']);
-      // host 串行保证此时 worker 空闲；FFI 万一卡死则硬杀兜底。
-      try {
-        await freed.future.timeout(const Duration(seconds: 30));
-      } on TimeoutException {
-        await _shutdownWorker();
-      }
-    }
     await _shutdownWorker();
     _state = LlmEngineState.unloaded;
   }
@@ -169,6 +193,15 @@ class LlamaFfiEngine implements LlmGenerationEngine {
   // ---- 主 isolate 侧消息处理 ----
 
   void _onWorkerMessage(dynamic raw) {
+    if (raw == null) {
+      _workerPort = null;
+      _state = LlmEngineState.error;
+      _workerExit?.complete();
+      if (_loadCompleter != null || _multiCompleter != null || _activeGen != null) {
+        _failPending(LlmModelNotReadyException('推理线程意外退出'));
+      }
+      return;
+    }
     final msg = raw as List<Object>;
     switch (msg[0] as String) {
       case 'port':
@@ -182,6 +215,7 @@ class LlamaFfiEngine implements LlmGenerationEngine {
             pending.contextSize,
             pending.threads,
             pending.flashAttn ? 1 : 0,
+            pending.id,
           ]);
         }
         break;
@@ -190,6 +224,12 @@ class LlamaFfiEngine implements LlmGenerationEngine {
         _loadCompleter = null;
         break;
       case 'loadfail':
+        if (msg[1] == kLlamaCancelled) {
+          _loadCompleter?.completeError(const TranslationCancelled());
+          _loadCompleter = null;
+          _state = LlmEngineState.unloaded;
+          break;
+        }
         _loadCompleter?.completeError(
           LlmModelNotReadyException(
             '模型加载失败：文件损坏、量化不受支持或内存不足（code=${msg[1]}）',
@@ -206,7 +246,8 @@ class LlamaFfiEngine implements LlmGenerationEngine {
         _state = LlmEngineState.error;
         break;
       case 'tok':
-        _activeGen?.add(msg[1] as String);
+        final gen = _activeGen;
+        if (gen != null && gen.hasListener) gen.add(msg[1] as String);
         break;
       case 'done':
         _finishGen();
@@ -220,7 +261,9 @@ class LlamaFfiEngine implements LlmGenerationEngine {
         final c = _multiCompleter;
         _multiCompleter = null;
         c?.completeError(
-          LlmModelNotReadyException('批量推理失败（native code=${msg[1]}）'),
+          msg[1] == kLlamaCancelled
+              ? const TranslationCancelled()
+              : LlmModelNotReadyException('批量推理失败（native code=${msg[1]}）'),
         );
         break;
       case 'err':
@@ -233,10 +276,28 @@ class LlamaFfiEngine implements LlmGenerationEngine {
           gen.close();
         }
         break;
-      case 'freed':
-        _freeCompleter?.complete();
-        _freeCompleter = null;
+      case 'workerError':
+        _failPending(LlmModelNotReadyException('推理线程异常：${msg[1]}'));
         break;
+      default:
+        // Isolate.spawn 的 onError 使用同一个端口发送 [error, stack]。
+        _failPending(LlmModelNotReadyException('推理线程异常：${msg[0]}'));
+    }
+  }
+
+  void _failPending(Exception error) {
+    _state = LlmEngineState.error;
+    final load = _loadCompleter;
+    final batch = _multiCompleter;
+    final gen = _activeGen;
+    _loadCompleter = null;
+    _multiCompleter = null;
+    _activeGen = null;
+    load?.completeError(error);
+    batch?.completeError(error);
+    if (gen != null) {
+      if (gen.hasListener) gen.addError(error);
+      unawaited(gen.close());
     }
   }
 
@@ -248,6 +309,8 @@ class LlamaFfiEngine implements LlmGenerationEngine {
 
   Exception _translateGenError(Object code) {
     switch (code) {
+      case kLlamaCancelled:
+        return const TranslationCancelled();
       case -2:
         // 上下文容量用 load 时记录的真实值：数字写死会误导排障
         // （配置明明是 4096，报错却显示 2048）。
@@ -262,14 +325,15 @@ class LlamaFfiEngine implements LlmGenerationEngine {
   }
 
   Future<void> _shutdownWorker() async {
+    // 共享 C++ 状态只能在旧 worker 真正退出后交给下一个宿主。
+    _workerPort?.send(['free']);
+    await _workerExit?.future;
+    _workerExit = null;
     await _workerSub?.cancel();
     _workerSub = null;
-    _isolate?.kill(priority: Isolate.immediate);
-    _isolate = null;
     _workerPort = null;
     _activeGen = null;
     _loadCompleter = null;
-    _freeCompleter = null;
     _multiCompleter = null;
     _pendingLoad = null;
   }
@@ -294,7 +358,6 @@ void _workerMain(List<Object> args) {
   }
   final buf = calloc<Uint8>(_kPieceBufBytes);
   final multiOut = calloc<Uint8>(_kMultiOutBytes);
-  var stopRequested = false;
 
   port.listen((dynamic raw) {
     try {
@@ -307,19 +370,19 @@ void _workerMain(List<Object> args) {
             temp,
             topP,
             msg[3] as int,
-            flashAttn: (msg.length > 4 ? msg[4] : 0) != 0,
+            msg[5] as int,
+            flashAttn: (msg[4] as int) != 0,
           );
           mainPort.send(ok == 1 ? ['ready'] : ['loadfail', ok]);
           break;
         case 'gen':
-          stopRequested = false;
           _runGeneration(
             bindings: bindings,
             buf: buf,
             mainPort: mainPort,
             prompt: msg[1] as String,
             maxTokens: msg[2] as int,
-            isStopped: () => stopRequested,
+            requestId: msg[3] as int,
           );
           break;
         case 'genMulti':
@@ -332,6 +395,7 @@ void _workerMain(List<Object> args) {
               msg[2] as int,
               multiOut,
               _kMultiOutBytes,
+              msg[3] as int,
             );
             mainPort.send(['multiDone', outputs]);
           } on LlamaMultiGenerateException catch (e) {
@@ -340,33 +404,32 @@ void _workerMain(List<Object> args) {
             mainPort.send(['multiErr', '$e']);
           }
           break;
-        case 'stop':
-          stopRequested = true;
-          break;
         case 'free':
-          bindings.freeModel();
-          malloc.free(buf);
-          malloc.free(multiOut);
-          mainPort.send(['freed']);
-          port.close();
-          Isolate.exit();
+          try {
+            bindings.freeModel();
+          } finally {
+            malloc.free(buf);
+            malloc.free(multiOut);
+            port.close();
+          }
+          break;
       }
     } catch (e) {
-      mainPort.send(['err', '$e']);
+      mainPort.send(['workerError', '$e']);
     }
   });
 }
 
-/// 生成循环：FFI 逐 token 同步调用，token 间让出事件循环以响应 stop。
-Future<void> _runGeneration({
+/// 同步生成；主 isolate 通过原生取消标记在 token 边界打断。
+void _runGeneration({
   required LlamaFfiBindings bindings,
   required Pointer<Uint8> buf,
   required SendPort mainPort,
   required String prompt,
   required int maxTokens,
-  required bool Function() isStopped,
-}) async {
-  final rc = bindings.start(prompt);
+  required int requestId,
+}) {
+  final rc = bindings.start(prompt, requestId);
   if (rc != 0) {
     mainPort.send(['err', rc]);
     return;
@@ -376,8 +439,8 @@ Future<void> _runGeneration({
   final decoder = const Utf8Decoder(allowMalformed: true);
   final sink = decoder.startChunkedConversion(_StringBufferSink(out));
   var count = 0;
-  while (!isStopped() && count < maxTokens) {
-    final n = bindings.next(buf, _kPieceBufBytes);
+  while (count < maxTokens) {
+    final n = bindings.next(buf, _kPieceBufBytes, requestId);
     if (n == 0) break; // EOG：模型认为输出完整
     if (n < 0) {
       sink.close();
@@ -391,8 +454,6 @@ Future<void> _runGeneration({
       mainPort.send(['tok', text]);
     }
     count++;
-    // 关键：让出事件循环，'stop' 消息才有机会被 listen 回调处理。
-    await Future<void>.delayed(Duration.zero);
   }
   sink.close();
   final tail = out.toString();

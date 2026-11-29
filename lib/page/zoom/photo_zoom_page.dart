@@ -19,7 +19,7 @@ import 'package:pixez/translation/translation_store.dart';
 import 'package:pixez/translation/widgets/translation_overlay.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:path/path.dart';
+import 'package:path/path.dart' hide context;
 
 class PhotoZoomPage extends StatefulWidget {
   final int index;
@@ -43,6 +43,8 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
 
   /// 每页独立的图片翻译状态（规格 §8.1）。
   final Map<int, ImageTranslationStore> _translationStores = {};
+  ModalRoute<dynamic>? _translationRoute;
+  bool _translationRouteExited = false;
 
   bool get _translationAvailable => widget.illusts.type != 'ugoira';
 
@@ -105,10 +107,12 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
     String url,
     BuildContext context,
   ) async {
+    if (_translationRouteExited) return;
     final store = _storeFor(index);
     if (store.isWorking) return;
     final service = TranslationService.instance;
     await service.ensureInitialized();
+    if (!mounted || _translationRouteExited) return;
     final size = _originalSizeFor(index);
     await store.translateImage(
       url: url,
@@ -116,6 +120,7 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
       originalHeight: size.height.round(),
       pipeline: service,
     );
+    if (_translationRouteExited) return;
     if (store.noTextFound.value && mounted) {
       BotToast.showText(text: I18n.of(context).translation_no_text_found);
     } else if (store.state == TranslatedImageState.error && mounted) {
@@ -147,7 +152,28 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (identical(route, _translationRoute)) return;
+    _translationRoute = route;
+    route?.popped.then((_) {
+      if (!mounted || !identical(route, _translationRoute)) return;
+      _stopTranslationOnExit();
+    });
+  }
+
+  void _stopTranslationOnExit() {
+    if (_translationRouteExited) return;
+    _translationRouteExited = true;
+    for (final store in _translationStores.values) {
+      store.dispose();
+    }
+  }
+
+  @override
   void dispose() {
+    _stopTranslationOnExit();
     if (_fullScreen)
       SystemChrome.setEnabledSystemUIMode(
         SystemUiMode.manual,

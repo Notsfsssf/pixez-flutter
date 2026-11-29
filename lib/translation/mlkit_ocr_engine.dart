@@ -52,15 +52,20 @@ class MlkitOcrEngine implements OcrEngine {
   Future<List<TextBlock>> recognize(
     DecodedImage image, {
     OcrOptions? options,
+    TranslationCancellation? cancellation,
   }) async {
+    cancellation?.check();
     final timer = Stopwatch()..start();
     final dir = await getTemporaryDirectory();
+    cancellation?.check();
     // 同时从看图页和漫画页识别时，每次调用有独立的临时路径。
     final workDir = await dir.createTemp('pixez_ocr_');
     final tmpFile = File('${workDir.path}/image.png');
     try {
       // 只供同一设备马上读取，不需要强制刷盘。
+      cancellation?.check();
       await tmpFile.writeAsBytes(image.bytes);
+      cancellation?.check();
       final inputImage = mlkit.InputImage.fromFilePath(tmpFile.path);
       if (kDebugMode) {
         debugPrint(
@@ -71,6 +76,7 @@ class MlkitOcrEngine implements OcrEngine {
       final startedAt = timer.elapsedMilliseconds;
       try {
         final result = await _recognizerFor(options).processImage(inputImage);
+        cancellation?.check();
         return _convert(result);
       } finally {
         if (kDebugMode) {

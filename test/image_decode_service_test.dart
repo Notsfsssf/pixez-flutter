@@ -130,6 +130,30 @@ void main() {
       throwsA(same(reset)),
     );
   });
+
+  test('取消 OCR 等待后，共享下载仍可为图片浏览器完成', () async {
+    final download = Completer<File>();
+    final started = Completer<void>();
+    final service = ImageDecodeService(
+      findCachedFile: (_) async => null,
+      downloadFile: (_) {
+        started.complete();
+        return download.future;
+      },
+    );
+    final cancellation = TranslationCancellation();
+    final awaited = expectLater(
+      service.decode('url', OcrResolution.low, cancellation: cancellation),
+      throwsA(isA<TranslationCancelled>()),
+    );
+    await started.future;
+    cancellation.cancel();
+    await awaited.timeout(const Duration(seconds: 1));
+    expect(download.isCompleted, isFalse);
+    final sharedFile = File('image-browser-shared.png');
+    download.complete(sharedFile);
+    expect(await download.future, same(sharedFile));
+  });
 }
 
 Future<File> _image(Directory dir, String name, int size) async {

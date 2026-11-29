@@ -56,6 +56,7 @@ class IllustCard extends StatefulWidget {
 }
 
 class _IllustCardState extends State<IllustCard> {
+  static final _translationRoutes = Expando<bool>();
   late IllustStore store;
   late List<IllustStore>? iStores;
   late String tag;
@@ -379,7 +380,13 @@ class _IllustCardState extends State<IllustCard> {
                   if (entry.state == ThumbTranslationState.empty) {
                     service.forget(url);
                   }
-                  service.translate(url);
+                  final route = ModalRoute.of(context);
+                  // 卡片滚出屏幕时保留任务，只在承载它的页面退出时取消。
+                  if (route != null && _translationRoutes[route] != true) {
+                    _translationRoutes[route] = true;
+                    route.popped.then((_) => service.cancelOwner(route));
+                  }
+                  service.translate(url, owner: route);
                 },
           onLongPress: running
               ? null

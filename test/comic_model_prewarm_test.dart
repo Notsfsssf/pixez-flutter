@@ -45,7 +45,7 @@ class _Pipeline with TranslationPipeline {
   _Pipeline(this.settings);
 
   @override
-  Future<void> prewarmComicModel() {
+  Future<void> prewarmComicModel({TranslationCancellation? cancellation}) {
     events.add('preload');
     return preload.future;
   }
@@ -75,6 +75,7 @@ class _Decoder extends ImageDecodeService {
     String url,
     OcrResolution resolution, {
     List<String> cachedFallbackUrls = const [],
+    TranslationCancellation? cancellation,
   }) async {
     events.add('decode');
     return DecodedImageResult(
@@ -97,6 +98,7 @@ class _EmptyOcr implements OcrEngine {
   Future<List<TextBlock>> recognize(
     DecodedImage image, {
     OcrOptions? options,
+    TranslationCancellation? cancellation,
   }) async {
     events.add('ocr');
     return const [];

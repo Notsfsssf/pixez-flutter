@@ -21,6 +21,7 @@
 /// 位图取完字节后立即 dispose，不与 OCR / LLM 争大位图。
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -88,6 +89,7 @@ class ImageDecodeService {
     String url,
     OcrResolution resolution, {
     List<String> cachedFallbackUrls = const [],
+    TranslationCancellation? cancellation,
   }) async {
     final candidates = cachedFallbackUrls.toSet()
       ..remove(url)
@@ -95,6 +97,7 @@ class ImageDecodeService {
     var usedFallback = false;
     Future<File?> findFallback() async {
       for (final candidate in candidates) {
+        cancellation?.check();
         final file = await _findCachedFile(candidate);
         if (file != null) {
           usedFallback = true;
@@ -105,28 +108,51 @@ class ImageDecodeService {
     }
 
     var file = await _findCachedFile(url);
+    cancellation?.check();
     if (file == null) {
       try {
         // 同一份共享下载，短等待点先复查缓存，没命中再等剩余时间。
         final download = _downloadFile(
           url,
         ).then<File>((file) => file).timeout(_downloadTimeout);
-        file = candidates.isEmpty
-            ? await download
-            : await download.timeout(
+        final preferred = candidates.isEmpty
+            ? download
+            : download.timeout(
                 _preferredDownloadWait,
-                onTimeout: () async =>
-                    await _findCachedFile(url) ??
-                    await findFallback() ??
-                    await download,
+                onTimeout: () async {
+                  cancellation?.check();
+                  return await _findCachedFile(url) ??
+                      await findFallback() ??
+                      await download;
+                },
               );
+        final signal = cancellation;
+        if (signal == null) {
+          file = await preferred;
+        } else {
+          // 只结束翻译这边的等待，保留图片浏览器共享的下载。
+          final cancelled = Completer<File>();
+          final remove = signal.onCancel(
+            () => cancelled.completeError(const TranslationCancelled()),
+          );
+          try {
+            file = await Future.any([preferred, cancelled.future]);
+          } finally {
+            remove();
+          }
+        }
       } catch (_) {
+        cancellation?.check();
         file = await _findCachedFile(url) ?? await findFallback();
         if (file == null) rethrow;
       }
     }
+    cancellation?.check();
+    if (file == null) throw StateError('image file unavailable: $url');
     final bytes = await file.readAsBytes();
-    return decodeBytes(bytes, resolution, usedFallback: usedFallback);
+    cancellation?.check();
+    return decodeBytes(bytes, resolution, usedFallback: usedFallback,
+        cancellation: cancellation);
   }
 
   /// 从字节按档解码。
@@ -134,17 +160,21 @@ class ImageDecodeService {
     Uint8List bytes,
     OcrResolution resolution, {
     bool usedFallback = false,
+    TranslationCancellation? cancellation,
   }) async {
     // 用 ImageDescriptor 链（buffer → descriptor → codec → frame）代替
     // instantiateImageCodecWithSize：各原生对象的生命周期边界明确，
     // 且原图尺寸直接来自 descriptor（不再依赖 getTargetSize 回调顺带记录）。
     int originalWidth = 0;
     int originalHeight = 0;
+    cancellation?.check();
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
     try {
+      cancellation?.check();
       descriptor = await ui.ImageDescriptor.encoded(buffer);
+      cancellation?.check();
       originalWidth = descriptor.width;
       originalHeight = descriptor.height;
       final size = ImageTranslator.computeDecodeSize(
@@ -156,12 +186,15 @@ class ImageDecodeService {
         targetWidth: size.$1,
         targetHeight: size.$2,
       );
+      cancellation?.check();
       final frame = await codec.getNextFrame();
       final image = frame.image;
       try {
+        cancellation?.check();
         final decodedWidth = image.width;
         final decodedHeight = image.height;
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        cancellation?.check();
         if (png == null) {
           throw StateError('image decode failed: toByteData returned null');
         }

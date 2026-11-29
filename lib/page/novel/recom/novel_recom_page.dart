@@ -14,6 +14,7 @@
  *
  */
 
+import 'dart:async';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:pixez/component/pixez_default_header.dart';
@@ -49,7 +50,7 @@ class _NovelRecomPageState extends State<NovelRecomPage>
 
   /// 端侧模型一次只跑一个请求，多张卡同时点只会排队干等——一次一张，
   /// 已经在翻时给句提示，而不是让用户对着两个转圈发呆。
-  bool _cardTranslating = false;
+  TranslationCancellation? _cardTask;
 
   @override
   void initState() {
@@ -62,6 +63,7 @@ class _NovelRecomPageState extends State<NovelRecomPage>
 
   @override
   void dispose() {
+    _cardTask?.cancel();
     _easyRefreshController.dispose();
     super.dispose();
   }
@@ -139,19 +141,20 @@ class _NovelRecomPageState extends State<NovelRecomPage>
       });
       return;
     }
-    if (_cardTranslating) {
+    if (_cardTask != null) {
       BotToast.showText(text: '正在翻译上一张卡片，请稍候');
       return;
     }
+    final cancellation = TranslationCancellation();
+    _cardTask = cancellation;
     setState(() {
-      _cardTranslating = true;
       _cardTranslations[id] = const _CardTranslation(loading: true);
     });
     final service = TranslationService.instance;
-    service.prewarm(); // 端侧：先把权重热起来，第一张卡不至于干等加载
+    unawaited(service.prewarm(cancellation: cancellation));
     try {
       final translator = await service.getTextTranslator();
-      final request = await service.buildRequest();
+      final request = (await service.buildRequest()).withCancellation(cancellation);
       final titleSource = novel.title.trim();
       final captionSource = _captionPreview(novel.caption);
       final titleZh = titleSource.isEmpty
@@ -160,7 +163,7 @@ class _NovelRecomPageState extends State<NovelRecomPage>
       final captionZh = captionSource.isEmpty
           ? null
           : await translator.translateText(captionSource, request);
-      if (!mounted) return;
+      if (!mounted || cancellation.isCancelled) return;
       final result = _CardTranslation(title: titleZh, caption: captionZh);
       setState(() {
         _cardTranslations[id] = result;
@@ -169,12 +172,12 @@ class _NovelRecomPageState extends State<NovelRecomPage>
         BotToast.showText(text: I18n.of(context).translation_failed);
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || cancellation.isCancelled) return;
       // 失败要退回原文：留一张「点了没反应」的卡比报错更让人困惑。
       setState(() => _cardTranslations.remove(id));
       BotToast.showText(text: _friendlyError(e));
     } finally {
-      _cardTranslating = false;
+      _cardTask = null;
     }
   }
 

@@ -33,6 +33,7 @@ typedef _LoadNative = Int32 Function(
   Float,
   Int32,
   Int32,
+  Int32,
 );
 typedef _LoadDart = int Function(
   Pointer<Utf8>,
@@ -41,18 +42,22 @@ typedef _LoadDart = int Function(
   double,
   int,
   int,
+  int,
 );
 typedef _FreeNative = Void Function();
 typedef _FreeDart = void Function();
-typedef _StartNative = Int32 Function(Pointer<Utf8>);
-typedef _StartDart = int Function(Pointer<Utf8>);
-typedef _NextNative = Int32 Function(Pointer<Uint8>, Int32);
-typedef _NextDart = int Function(Pointer<Uint8>, int);
+typedef _CancelNative = Void Function(Int32);
+typedef _CancelDart = void Function(int);
+typedef _StartNative = Int32 Function(Pointer<Utf8>, Int32);
+typedef _StartDart = int Function(Pointer<Utf8>, int);
+typedef _NextNative = Int32 Function(Pointer<Uint8>, Int32, Int32);
+typedef _NextDart = int Function(Pointer<Uint8>, int, int);
 typedef _GenerateMultiNative = Int32 Function(
   Pointer<Pointer<Utf8>>,
   Int32,
   Int32,
   Pointer<Uint8>,
+  Int32,
   Int32,
 );
 typedef _GenerateMultiDart = int Function(
@@ -61,8 +66,11 @@ typedef _GenerateMultiDart = int Function(
   int,
   Pointer<Uint8>,
   int,
+  int,
 );
 
+// 与 llama_shim.cpp 的 kCancelled 对应。
+const int kLlamaCancelled = -7;
 /// 多序列批量输出的分隔符（ASCII Record Separator，译文不会出现）。
 const String kMultiOutputSeparator = '\x1E';
 
@@ -82,16 +90,18 @@ class LlamaFfiBindings {
   LlamaFfiBindings() : lib = DynamicLibrary.open('libllamashim.so');
 
   late final _LoadDart _load = lib
-      .lookupFunction<_LoadNative, _LoadDart>('llama_shim_load');
+      .lookupFunction<_LoadNative, _LoadDart>('llama_shim_load_v2');
   late final _FreeDart _free = lib
       .lookupFunction<_FreeNative, _FreeDart>('llama_shim_free');
+  late final _CancelDart cancel = lib
+      .lookupFunction<_CancelNative, _CancelDart>('llama_shim_cancel');
   late final _StartDart _start = lib
-      .lookupFunction<_StartNative, _StartDart>('llama_shim_start');
+      .lookupFunction<_StartNative, _StartDart>('llama_shim_start_v2');
   late final _NextDart _next = lib
-      .lookupFunction<_NextNative, _NextDart>('llama_shim_next');
+      .lookupFunction<_NextNative, _NextDart>('llama_shim_next_v2');
   late final _GenerateMultiDart _generateMulti = lib
       .lookupFunction<_GenerateMultiNative, _GenerateMultiDart>(
-        'llama_shim_generate_multi',
+        'llama_shim_generate_multi_v2',
       );
 
   /// 1 成功；0 失败（文件损坏 / 量化不支持 / 内存不足）。
@@ -103,12 +113,13 @@ class LlamaFfiBindings {
     int contextSize,
     double temp,
     double topP,
-    int threads, {
+    int threads,
+    int requestId, {
     bool flashAttn = false,
   }) {
     final p = path.toNativeUtf8();
     try {
-      return _load(p, contextSize, temp, topP, threads, flashAttn ? 1 : 0);
+      return _load(p, contextSize, temp, topP, threads, flashAttn ? 1 : 0, requestId);
     } finally {
       malloc.free(p);
     }
@@ -117,10 +128,10 @@ class LlamaFfiBindings {
   void freeModel() => _free();
 
   /// 0 成功；-1 未加载；-2 提示词超上下文；-3 解码失败。
-  int start(String prompt) {
+  int start(String prompt, int requestId) {
     final p = prompt.toNativeUtf8();
     try {
-      return _start(p);
+      return _start(p, requestId);
     } finally {
       malloc.free(p);
     }
@@ -128,7 +139,8 @@ class LlamaFfiBindings {
 
   /// 把下一个 token 的 UTF-8 字节写入 [buf]；返回字节数；0 = 生成结束；
   /// -1 未加载；-3 解码失败；-4 缓冲区不足。
-  int next(Pointer<Uint8> buf, int bufLen) => _next(buf, bufLen);
+  int next(Pointer<Uint8> buf, int bufLen, int requestId) =>
+      _next(buf, bufLen, requestId);
 
   /// 多序列批量生成（一次同步调用，native 侧共享前缀 + 并行 decode）。
   /// 返回按输入顺序的输出列表（可能含空串）；失败抛 [Exception]（携带
@@ -138,6 +150,7 @@ class LlamaFfiBindings {
     int maxTokens,
     Pointer<Uint8> outBuf,
     int outBufLen,
+    int requestId,
   ) {
     final arr = malloc<Pointer<Utf8>>(prompts.length);
     final owned = <Pointer<Utf8>>[];
@@ -147,7 +160,7 @@ class LlamaFfiBindings {
         owned.add(p);
         arr[i] = p;
       }
-      final rc = _generateMulti(arr, prompts.length, maxTokens, outBuf, outBufLen);
+      final rc = _generateMulti(arr, prompts.length, maxTokens, outBuf, outBufLen, requestId);
       if (rc < 0) {
         throw LlamaMultiGenerateException(rc);
       }

@@ -73,6 +73,12 @@ class ImageTranslationStore {
   /// PhotoView 的 childSize 与覆盖层必须同时切到真实像素：一边用元数据、
   /// 一边用真实尺寸时，译文块会整体偏移、字号也会算错。
   void Function()? onLayoutChanged;
+  TranslationCancellation? _active;
+
+  void dispose() {
+    onLayoutChanged = null;
+    _active?.cancel();
+  }
 
   TranslatedImageState get state => _state.value;
 
@@ -129,14 +135,21 @@ class ImageTranslationStore {
     required int originalHeight,
     required TranslationPipeline pipeline,
   }) async {
+    if (_active != null) return;
+    final cancellation = TranslationCancellation();
+    final prewarm = TranslationCancellation();
+    final unlinkPrewarm = cancellation.onCancel(prewarm.cancel);
+    _active = cancellation;
     reset();
     try {
       state = TranslatedImageState.decoding;
-      unawaited(pipeline.prewarmComicModel());
+      unawaited(pipeline.prewarmComicModel(cancellation: prewarm));
       final decoded = await pipeline.decodeService.decode(
         url,
         pipeline.settings.ocrResolutionIndex.toOcrResolution(),
+        cancellation: cancellation,
       );
+      cancellation.check();
       var sizeChanged = false;
       runInAction(() {
         // this. 前缀：字段被同名参数遮蔽，操作的是 Observable 字段。
@@ -161,7 +174,7 @@ class ImageTranslationStore {
         ),
         originalWidth: decoded.originalWidth,
         originalHeight: decoded.originalHeight,
-        request: request,
+        request: request.withCancellation(cancellation),
         // OCR 完成先挂占位块（译文 null）：后续 onBlockTranslated 才有
         // 目标可写，译文得以一段一段出现，而不是等整批译完一次性上屏。
         onBlocksReady: (ready) {
@@ -183,6 +196,7 @@ class ImageTranslationStore {
         },
       );
 
+      cancellation.check();
       // 识别结果为空 → 提示「未识别到文字」（规格 R3）
       if (result.blocks.isEmpty) {
         runInAction(() => noTextFound.value = true);
@@ -213,9 +227,15 @@ class ImageTranslationStore {
       });
       state = TranslatedImageState.done;
     } catch (e, st) {
+      if (cancellation.isCancelled) return;
       // 完整异常进 logcat（flutter tag）：toast 只显示固定文案，排障靠这里。
       LPrinter.i('translateImage failed: $e\n$st');
       setError(e.toString());
+    } finally {
+      // 空结果或异常也必须停掉可能仍在加载的预热。
+      unlinkPrewarm();
+      prewarm.cancel();
+      _active = null;
     }
   }
 }
@@ -226,7 +246,7 @@ mixin TranslationPipeline {
   TranslationSettings get settings;
 
   /// 按设置尽力预加载；调用方不等待，也不依赖预加载成功。
-  Future<void> prewarmComicModel();
+  Future<void> prewarmComicModel({TranslationCancellation? cancellation});
 
   Future<TranslateRequest> buildRequest({List<String> currentPage});
   Future<ImageTranslator> get imageTranslator;

@@ -80,6 +80,7 @@ class _UnavailableLocalEngine implements LlmGenerationEngine {
     required int contextSize,
     int? threads,
     bool flashAttn = false,
+    TranslationCancellation? cancellation,
   }) async {
     throw LlmModelNotReadyException(reason);
   }
@@ -88,6 +89,7 @@ class _UnavailableLocalEngine implements LlmGenerationEngine {
   Stream<String> generateStream(
     String prompt, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) async* {
     throw LlmModelNotReadyException(reason);
   }
@@ -96,6 +98,7 @@ class _UnavailableLocalEngine implements LlmGenerationEngine {
   Future<List<String>> generateBatch(
     List<String> prompts, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) async {
     throw LlmModelNotReadyException(reason);
   }
@@ -370,7 +373,7 @@ class TranslationService with TranslationPipeline {
 
   /// 漫画入口调用：仅在启动一次实际图片翻译时提前加载，不等待也不中断 OCR。
   @override
-  Future<void> prewarmComicModel() async {
+  Future<void> prewarmComicModel({TranslationCancellation? cancellation}) async {
     final s = _settings;
     if (s == null ||
         !s.comicModelPrewarm ||
@@ -382,23 +385,30 @@ class TranslationService with TranslationPipeline {
       return;
     }
     try {
-      await _ensureHost().preload();
+      cancellation?.check();
+      await _ensureHost().preload(cancellation: cancellation);
+    } on TranslationCancelled {
+      return;
     } catch (e) {
       LPrinter.d('perf> comic model preload skipped: $e');
     }
   }
 
   /// 进入翻译页时预热端侧引擎（仅当路由到端侧且模型已安装，规格 §7.2）。
-  Future<void> prewarm() async {
-    await ensureInitialized();
-    if (settings.engine != TranslationEngineType.local) return;
-    final decision = decidePrewarm(
-      routedToLocalModel: settings.engine == TranslationEngineType.local,
-      modelInstalled: isModelFileInstalled && kLocalLlmAbiSupported,
-    );
-    if (decision != PrewarmDecision.prewarm) return;
+  Future<void> prewarm({TranslationCancellation? cancellation}) async {
     try {
-      await _ensureHost().prewarm();
+      await ensureInitialized();
+      cancellation?.check();
+      if (settings.engine != TranslationEngineType.local) return;
+      final decision = decidePrewarm(
+        routedToLocalModel: settings.engine == TranslationEngineType.local,
+        modelInstalled: isModelFileInstalled && kLocalLlmAbiSupported,
+      );
+      if (decision != PrewarmDecision.prewarm) return;
+      if (_hostReset != null) return;
+      await _ensureHost().prewarm(cancellation: cancellation);
+    } on TranslationCancelled {
+      return;
     } catch (e) {
       LPrinter.d('perf> llm prewarm skipped: $e');
     }
@@ -444,6 +454,9 @@ class TranslationService with TranslationPipeline {
         faCandidates.length;
 
     final points = <LlmBenchPoint>[];
+    while (_hostReset != null) {
+      await _hostReset;
+    }
     final host = _ensureHost();
 
     Future<LlmBenchPoint> run(String stage, LlmTuning tuning) async {

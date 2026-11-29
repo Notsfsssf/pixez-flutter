@@ -94,12 +94,15 @@ class ImageTranslator {
     void Function(List<TextBlock> blocks)? onBlocksReady,
     void Function(int index, String? text)? onBlockTranslated,
   }) async {
+    request.checkCancellation();
     final blocks = await recognize(
       image: image,
       originalWidth: originalWidth,
       originalHeight: originalHeight,
       ocrOptions: ocrOptions,
+      cancellation: request.cancellation,
     );
+    request.checkCancellation();
     if (blocks.isNotEmpty) onBlocksReady?.call(blocks);
     return translateBlocks(
       blocks,
@@ -114,8 +117,15 @@ class ImageTranslator {
     required int originalWidth,
     required int originalHeight,
     OcrOptions? ocrOptions,
+    TranslationCancellation? cancellation,
   }) async {
-    final blocks = await ocrEngine.recognize(image, options: ocrOptions);
+    cancellation?.check();
+    final blocks = await ocrEngine.recognize(
+      image,
+      options: ocrOptions,
+      cancellation: cancellation,
+    );
+    cancellation?.check();
     if (blocks.isEmpty) return blocks;
     final mapper = RectMapper.fromSizes(
       originalWidth: originalWidth,
@@ -132,14 +142,21 @@ class ImageTranslator {
     TranslateRequest request, {
     void Function(int index, String? text)? onBlockTranslated,
   }) async {
+    request.checkCancellation();
     if (blocks.isEmpty) return const ImageTranslationResult([], []);
     final sources = blocks.map((b) => b.text).toList(growable: false);
     final translator = await _getTranslator();
+    request.checkCancellation();
     final translations = await translator.translateBatchIncremental(
       sources,
       request,
-      (index, text) => onBlockTranslated?.call(index, text),
+      (index, text) {
+        if (!(request.cancellation?.isCancelled ?? false)) {
+          onBlockTranslated?.call(index, text);
+        }
+      },
     );
+    request.checkCancellation();
     return ImageTranslationResult(blocks, translations);
   }
 }

@@ -154,6 +154,28 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
   bool _showOriginalAll = false;
   int? _focusPage;
   String? _prefetchUrl;
+  Object _translationOwner = Object();
+  ModalRoute<dynamic>? _translationRoute;
+  bool _translationRouteExited = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (identical(route, _translationRoute)) return;
+    _translationRoute = route;
+    route?.popped.then((_) {
+      if (!mounted || !identical(route, _translationRoute)) return;
+      _stopTranslationOnExit();
+    });
+  }
+
+  void _stopTranslationOnExit() {
+    if (_translationRouteExited) return;
+    _translationRouteExited = true;
+    _pageProbeTimer?.cancel();
+    _endTranslationScope();
+  }
 
   @override
   void initState() {
@@ -173,7 +195,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
   @override
   void didUpdateWidget(covariant IllustVerticalPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.store != widget.store) {
+    if (oldWidget.store != widget.store || oldWidget.id != widget.id) {
       _illustStore = widget.store ?? IllustStore(widget.id, null);
       _illustStore.fetch();
       _aboutStore = IllustAboutStore(widget.id, _refreshController);
@@ -181,7 +203,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
       _pageKeys.clear();
       _translationErrorNotified.clear();
       _focusPage = null;
-      _cancelPrefetch();
+      _endTranslationScope();
       _showOriginalAll = false;
       if (_autoTranslate) _startPageProbe();
       LPrinter.d("state change");
@@ -222,8 +244,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
 
   @override
   void dispose() {
-    _pageProbeTimer?.cancel();
-    _cancelPrefetch();
+    _stopTranslationOnExit();
     _illustStore.dispose();
     _scrollController.dispose();
     _refreshController.dispose();
@@ -314,7 +335,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
     } else {
       _pageProbeTimer?.cancel();
       _pageProbeTimer = null;
-      _cancelPrefetch();
+      _endTranslationScope();
     }
   }
 
@@ -331,7 +352,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
   }
 
   void _updateFocusPage() {
-    if (!mounted || !_autoTranslate) return;
+    if (!mounted || _translationRouteExited || !_autoTranslate) return;
     final illust = _illustStore.illusts;
     if (illust == null || !_translationSupported(illust)) return;
     final index = _visiblePageIndex();
@@ -345,26 +366,37 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
     if (previous != null) {
       ThumbnailTranslationService.instance.cancelPending(
         _translationUrlFor(illust, previous),
+        owner: _translationOwner,
       );
     }
     _cancelPrefetch(keep: _translationUrlFor(illust, index));
     unawaited(_translateFocusedPage(illust, index));
   }
 
+  void _endTranslationScope() {
+    final owner = _translationOwner;
+    _translationOwner = Object();
+    _prefetchUrl = null;
+    // ChangeNotifier 的监听者可能还处在本帧的销毁或重建过程中。
+    scheduleMicrotask(() => ThumbnailTranslationService.instance.cancelOwner(owner));
+  }
   void _cancelPrefetch({String? keep}) {
     final url = _prefetchUrl;
     _prefetchUrl = null;
     if (url != null && url != keep) {
+      final owner = _translationOwner;
       scheduleMicrotask(
-        () => ThumbnailTranslationService.instance.cancelPrefetch(url),
+        () => ThumbnailTranslationService.instance.cancelPrefetch(url, owner: owner),
       );
     }
   }
 
   /// 当前页 OCR 结束后预取下一页，不等当前页译完。
   Future<void> _translateFocusedPage(Illusts illust, int index) async {
+    final owner = _translationOwner;
     await _translatePage(illust, index);
     if (!mounted ||
+        !identical(owner, _translationOwner) ||
         !_autoTranslate ||
         widget.id != illust.id ||
         _focusPage != index ||
@@ -382,6 +414,8 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
     int index, {
     bool prefetch = false,
   }) async {
+    if (_translationRouteExited) return;
+    final owner = _translationOwner;
     final url = _translationUrlFor(illust, index);
     if (url.isEmpty) return;
     final service = ThumbnailTranslationService.instance;
@@ -395,6 +429,7 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
         return;
       }
       if (!mounted ||
+          !identical(owner, _translationOwner) ||
           !_autoTranslate ||
           _focusPage != index ||
           widget.id != illust.id) {
@@ -405,11 +440,13 @@ class _IllustVerticalPageState extends State<IllustVerticalPage>
       url,
       cachedFallbackUrls: _translationCachedFallbacks(illust, index),
       prefetch: prefetch,
+      owner: owner,
     );
     if (!prefetch) {
       unawaited(
         translation.then((_) {
           if (!mounted ||
+              !identical(owner, _translationOwner) ||
               !_autoTranslate ||
               widget.id != illust.id ||
               _focusPage != index) {

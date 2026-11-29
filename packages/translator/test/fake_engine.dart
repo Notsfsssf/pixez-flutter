@@ -20,6 +20,7 @@ library;
 import 'dart:async';
 
 import 'package:translator/src/engine/llm_engine_host.dart';
+import 'package:translator/src/model/translate_request.dart';
 
 /// 可脚本化的假推理引擎：按注册顺序弹出响应，记录全部调用。
 class FakeEngine implements LlmGenerationEngine {
@@ -57,6 +58,7 @@ class FakeEngine implements LlmGenerationEngine {
     required int contextSize,
     int? threads,
     bool flashAttn = false,
+    TranslationCancellation? cancellation,
   }) async {
     loadCount++;
     threadsSeen.add(threads);
@@ -69,6 +71,7 @@ class FakeEngine implements LlmGenerationEngine {
   Stream<String> generateStream(
     String prompt, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) async* {
     prompts.add(prompt);
     maxTokensSeen.add(maxTokens);
@@ -87,6 +90,7 @@ class FakeEngine implements LlmGenerationEngine {
   Future<List<String>> generateBatch(
     List<String> prompts, {
     required int maxTokens,
+    TranslationCancellation? cancellation,
   }) async {
     if (batchFailure != null) {
       throw batchFailure!;

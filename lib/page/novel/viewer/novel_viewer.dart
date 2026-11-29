@@ -44,7 +44,6 @@ import 'package:pixez/page/novel/viewer/novel_store.dart';
 import 'package:pixez/saf_plugin.dart';
 import 'package:pixez/supportor_plugin.dart';
 import 'package:pixez/translation/novel_translation_store.dart';
-import 'package:pixez/translation/translation_service.dart';
 import 'package:pixez/translation/widgets/text_translation_entry.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path/path.dart' as Path;
@@ -71,6 +70,22 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
 
   /// 小说段落翻译状态（规格 §8.2，不持久化）。
   final NovelTranslationStore _translationStore = NovelTranslationStore();
+  ModalRoute<dynamic>? _translationRoute;
+  bool _translationRouteExited = false;
+  int _translationToggle = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (identical(route, _translationRoute)) return;
+    _translationRoute = route;
+    route?.popped.then((_) {
+      if (!mounted || !identical(route, _translationRoute)) return;
+      _translationRouteExited = true;
+      _translationStore.dispose();
+    });
+  }
 
   /// normal 段落的 (spanIndex, text) 列表（其它类型跳过）。
   List<(int, String)> _translatableParagraphs() {
@@ -87,11 +102,14 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
   }
 
   Future<void> _toggleNovelTranslation() async {
-    if (_translationStore.translating.value) return;
+    if (_translationRouteExited) return;
+    final toggle = ++_translationToggle;
     final willEnable = !_translationStore.enabled.value;
-    TranslationService.instance.prewarm(); // 进入翻译时预热（规格 §8.2）
     await _translationStore.toggle(_translatableParagraphs());
-    if (!mounted || !willEnable) return;
+    if (!mounted || _translationRouteExited ||
+        toggle != _translationToggle || !willEnable) {
+      return;
+    }
     // 失败必须说出来：以前只写 log，用户看到的就是「转圈结束、正文没变」。
     final error = _translationStore.lastError.value;
     if (error != null) {
@@ -129,6 +147,7 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
 
   @override
   void dispose() {
+    _translationStore.dispose();
     _offsetDisposer?.call();
     if (_novelStore.positionBooked) {
       _novelStore.bookPosition(_localOffset);

@@ -10,6 +10,7 @@
 // 并发约束：宿主（translator 包 LlmEngineHost）保证请求串行进入，
 // 这里用单个全局状态即可，无锁。
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -29,6 +30,14 @@ namespace {
 constexpr int kMaxMultiSequences = 8;
 // 每次调用最多 8 个序列 + 1 个共享前缀序列。
 constexpr uint32_t kSeqMaxNeeded = kMaxMultiSequences + 1;
+
+// 主 isolate 只写请求编号，推理 isolate 独占模型和 KV。取消旧任务不影响下一个。
+constexpr int32_t kCancelled = -7;
+std::atomic<int32_t> g_cancelled_request{0};
+std::atomic<int32_t> g_active_decode{0};
+bool is_cancelled(int32_t request_id) {
+    return g_cancelled_request.load(std::memory_order_relaxed) == request_id;
+}
 
 // 对话/翻译模板的结束标记。llama_vocab_is_eog 只认 GGUF 里标成 eos/eot
 // 的 token；部分翻译模型把轮次结束符仅当普通特殊 token，判不出结束就会
@@ -77,6 +86,19 @@ struct ShimState {
 };
 ShimState g;
 
+int32_t decode_request(llama_batch batch, int32_t request_id, int32_t failure) {
+    if (is_cancelled(request_id)) return kCancelled;
+    g_active_decode.store(request_id, std::memory_order_relaxed);
+    const int rc = llama_decode(g.ctx, batch);
+    g_active_decode.store(0, std::memory_order_relaxed);
+    if (is_cancelled(request_id)) {
+        // 中途停止会保留已写入的块，下一次请求必须从干净的 KV 开始。
+        llama_memory_clear(llama_get_memory(g.ctx), false);
+        return kCancelled;
+    }
+    return rc == 0 ? 0 : failure;
+}
+
 // 手动向 batch 追加一个 token（llama.cpp 0.7.0 无 common_batch_add，
 // 这里按字段布局逐项填写；n_seq_max 恒为 1：每 token 只属于一个序列）。
 void batch_add(llama_batch &b, llama_token tok, llama_pos pos, llama_seq_id seq,
@@ -108,12 +130,11 @@ llama_sampler *new_sampler_chain() {
 
 extern "C" {
 
-// 前置声明：定义在下方，load 需要先调 free 清场。
-int32_t llama_shim_load(const char *path, int32_t n_ctx, float temp, float top_p,
-                        int32_t n_threads, int32_t flash_attn);
 void llama_shim_free(void);
-int32_t llama_shim_start(const char *prompt);
-int32_t llama_shim_next(char *buf, int32_t buf_len);
+
+void llama_shim_cancel(int32_t request_id) {
+    g_cancelled_request.store(request_id, std::memory_order_relaxed);
+}
 
 // 加载 GGUF 权重并创建推理上下文 + 采样链。
 // temp <= 0 → 贪心解码（翻译要稳定输出）；否则 top_p → temp 采样链。
@@ -123,8 +144,9 @@ int32_t llama_shim_next(char *buf, int32_t buf_len);
 // flash_attn != 0 → 启用 flash-attn（GPU 无关的 CPU 实现，仅当 ggml 在该
 // 量化/KV 类型下支持时可用）；0 → 关闭（默认，端侧短文本 decode 更快）。
 // 返回 1 成功；0 失败（文件损坏 / 量化不支持 / 内存不足）。
-int32_t llama_shim_load(const char *path, int32_t n_ctx, float temp, float top_p,
-                        int32_t n_threads, int32_t flash_attn) {
+int32_t llama_shim_load_v2(const char *path, int32_t n_ctx, float temp, float top_p,
+                        int32_t n_threads, int32_t flash_attn, int32_t request_id) {
+    if (is_cancelled(request_id)) return kCancelled;
     llama_shim_free();
     llama_backend_init();
 
@@ -132,7 +154,15 @@ int32_t llama_shim_load(const char *path, int32_t n_ctx, float temp, float top_p
     // 纯 CPU 推理：与 llama.cpp 服务端实测一致（-ngl 0 收益最大）。端侧
     // 虽有 GPU 后端，但集显与 CPU 共用内存总线，offload 反而互相抢带宽。
     mp.n_gpu_layers = 0;
+    mp.progress_callback = [](float, void *data) {
+        return !is_cancelled(*static_cast<int32_t *>(data));
+    };
+    mp.progress_callback_user_data = &request_id;
     g.model = llama_model_load_from_file(path, mp);
+    if (is_cancelled(request_id)) {
+        llama_shim_free();
+        return kCancelled;
+    }
     if (g.model == nullptr) {
         return 0;
     }
@@ -144,6 +174,10 @@ int32_t llama_shim_load(const char *path, int32_t n_ctx, float temp, float top_p
     // llama_shim_generate_multi）。单序列路径不受影响。
     cp.n_seq_max = kSeqMaxNeeded;
     cp.kv_unified = true;
+    cp.abort_callback = [](void *) {
+        const auto id = g_active_decode.load(std::memory_order_relaxed);
+        return id != 0 && is_cancelled(id);
+    };
     // 关闭 flash-attn：短文本翻译以 decode 为主，FA 的额外开销大于收益
     // （服务端同机型实测 -fa off 生成更快，仅超长 prompt 预处理略慢）。
     // 设置页「性能实验台」可在本机实测对比两种取值，此处按传入开关决定。
@@ -154,6 +188,10 @@ int32_t llama_shim_load(const char *path, int32_t n_ctx, float temp, float top_p
         cp.n_threads_batch = n_threads;
     }
     g.ctx = llama_init_from_model(g.model, cp);
+    if (is_cancelled(request_id)) {
+        llama_shim_free();
+        return kCancelled;
+    }
     if (g.ctx == nullptr) {
         llama_model_free(g.model);
         g.model = nullptr;
@@ -197,7 +235,8 @@ void llama_shim_free(void) {
 
 // 设置生成提示词：tokenize + 预填充（逐批 decode），同时重置采样器。
 // 返回 0 成功；-1 未加载模型；-2 提示词超出上下文容量；-3 解码失败。
-int32_t llama_shim_start(const char *prompt) {
+int32_t llama_shim_start_v2(const char *prompt, int32_t request_id) {
+    if (is_cancelled(request_id)) return kCancelled;
     if (g.ctx == nullptr || g.vocab == nullptr || g.smpl == nullptr) {
         return -1;
     }
@@ -240,10 +279,11 @@ int32_t llama_shim_start(const char *prompt) {
         llama_memory_seq_rm(mem, s, -1, -1);
     }
     for (int32_t i = 0; i < n_tok;) {
+        if (is_cancelled(request_id)) return kCancelled;
         const int32_t n_batch = (n_tok - i) < 256 ? (n_tok - i) : 256;
         llama_batch batch = llama_batch_get_one(tokens.data() + i, n_batch);
-        if (llama_decode(g.ctx, batch) != 0) {
-            return -3;
+        if (const int32_t rc = decode_request(batch, request_id, -3); rc != 0) {
+            return rc;
         }
         i += n_batch;
     }
@@ -255,7 +295,8 @@ int32_t llama_shim_start(const char *prompt) {
 // 并把该 token 喂回 KV cache 供下一轮采样。
 // 返回 piece 字节数；0 = 生成结束（EOG）；-1 未加载；-3 解码失败；
 // -4 缓冲区不足（调用方缓冲 >= 32 字节即不会发生）。
-int32_t llama_shim_next(char *buf, int32_t buf_len) {
+int32_t llama_shim_next_v2(char *buf, int32_t buf_len, int32_t request_id) {
+    if (is_cancelled(request_id)) return kCancelled;
     if (g.ctx == nullptr || g.smpl == nullptr || g.vocab == nullptr) {
         return -1;
     }
@@ -286,8 +327,8 @@ int32_t llama_shim_next(char *buf, int32_t buf_len) {
     }
     memcpy(buf, text.data(), text.size());
     llama_batch batch = llama_batch_get_one(&tok, 1);
-    if (llama_decode(g.ctx, batch) != 0) {
-        return -3;
+    if (const int32_t rc = decode_request(batch, request_id, -3); rc != 0) {
+        return rc;
     }
     return static_cast<int32_t>(text.size());
 }
@@ -306,8 +347,10 @@ int32_t llama_shim_next(char *buf, int32_t buf_len) {
 // -1 未加载 / -2 序列数超范围（1..8）/ -3 tokenize 或解码失败 /
 // -4 KV 或逻辑批容量不足（调用方可减批或回退逐段）/ -5 输出缓冲不足 /
 // -6 n_seq_max 不足（load 未启用多序列）。
-int32_t llama_shim_generate_multi(const char *const *prompts, int32_t n_prompts,
-                                 int32_t max_tokens, char *out_buf, int32_t out_buf_len) {
+int32_t llama_shim_generate_multi_v2(const char *const *prompts, int32_t n_prompts,
+                                 int32_t max_tokens, char *out_buf, int32_t out_buf_len,
+                                 int32_t request_id) {
+    if (is_cancelled(request_id)) return kCancelled;
     if (g.ctx == nullptr || g.vocab == nullptr) {
         return -1;
     }
@@ -322,6 +365,7 @@ int32_t llama_shim_generate_multi(const char *const *prompts, int32_t n_prompts,
     std::vector<std::vector<llama_token>> seq_tokens(n_prompts);
     int64_t decoded_prompt_tokens = 0;
     for (int32_t i = 0; i < n_prompts; i++) {
+        if (is_cancelled(request_id)) return kCancelled;
         const int32_t len = static_cast<int32_t>(strlen(prompts[i]));
         // 预查询所需 token 数：缓冲不足时 llama_tokenize 返回「负的所需
         // 数量」（见 llama_shim_start 同款注释，负值是正常契约）。
@@ -404,10 +448,8 @@ int32_t llama_shim_generate_multi(const char *const *prompts, int32_t n_prompts,
             for (size_t k = 0; k < shared; k++) {
                 batch_add(batch, seq_tokens[0][k], static_cast<llama_pos>(k), 0, false);
             }
-            if (llama_decode(g.ctx, batch) != 0) {
-                result = -31; // 共享前缀 decode 失败
-                break;
-            }
+            result = decode_request(batch, request_id, -31);
+            if (result != 0) break;
             for (int32_t i = 0; i < n_prompts; i++) {
                 llama_memory_seq_cp(mem, 0, static_cast<llama_seq_id>(i + 1), 0,
                                     static_cast<llama_pos>(shared));
@@ -434,10 +476,8 @@ int32_t llama_shim_generate_multi(const char *const *prompts, int32_t n_prompts,
                 batch_add(batch, toks[k], static_cast<llama_pos>(k), seq, last);
             }
         }
-        if (llama_decode(g.ctx, batch) != 0) {
-            result = -32; // 差异段 prefill decode 失败
-            break;
-        }
+        result = decode_request(batch, request_id, -32);
+        if (result != 0) break;
 
         // 生成循环：把每个未完成序列的下一个 token 放进同一 batch，
         // 一次 decode 推进全部序列，再逐序列采样（logits 下标 = 该 token
@@ -469,16 +509,15 @@ int32_t llama_shim_generate_multi(const char *const *prompts, int32_t n_prompts,
             batch_add(batch, tok, st[i].next_pos++, static_cast<llama_seq_id>(i + 1), true);
         };
 
+        if (is_cancelled(request_id)) { result = kCancelled; break; }
         result = 0;
         batch.n_tokens = 0;
         for (int32_t i = 0; i < n_prompts; i++) {
             sample_and_feed(i);
         }
         while (batch.n_tokens > 0) {
-            if (llama_decode(g.ctx, batch) != 0) {
-                result = -33; // 生成循环 decode 失败
-                break;
-            }
+            result = decode_request(batch, request_id, -33);
+            if (result != 0) break;
             batch.n_tokens = 0;
             for (int32_t i = 0; i < n_prompts; i++) {
                 if (!st[i].finished) {
@@ -490,6 +529,7 @@ int32_t llama_shim_generate_multi(const char *const *prompts, int32_t n_prompts,
             break;
         }
 
+        if (is_cancelled(request_id)) { result = kCancelled; break; }
         // 诊断：generated == max_tokens 说明没触发结束符（会显著拖慢批量）。
         SHIM_LOG("multi done n=%d shared=%zu maxTok=%d", n_prompts, shared, max_tokens);
         for (int32_t i = 0; i < n_prompts; i++) {

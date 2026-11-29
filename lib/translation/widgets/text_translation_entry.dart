@@ -67,13 +67,22 @@ class _TextTranslationEntryState extends State<TextTranslationEntry> {
   bool _showTranslation = false;
   bool _showOriginal = false;
   bool _loading = false;
+  TranslationCancellation? _active;
+
+  @override
+  void dispose() {
+    _active?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant TextTranslationEntry oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 详情页切作品时 State 会被复用：源变了必须丢掉旧译文，
     // 否则新作品下面挂着上一张的翻译。
-    if (oldWidget.source != widget.source) {
+    if (oldWidget.source != widget.source || oldWidget.cacheKey != widget.cacheKey) {
+      _active?.cancel();
+      _active = null;
       setState(() {
         _translated = null;
         _showTranslation = false;
@@ -119,10 +128,13 @@ class _TextTranslationEntryState extends State<TextTranslationEntry> {
       });
       return;
     }
+    final cancellation = TranslationCancellation();
+    _active = cancellation;
     try {
       final translator = await TranslationService.instance
           .getTextTranslator();
-      final request = await TranslationService.instance.buildRequest();
+      final request = (await TranslationService.instance.buildRequest())
+          .withCancellation(cancellation);
       final buffer = StringBuffer();
       var failed = 0;
       for (var i = 0; i < pieces.length; i++) {
@@ -135,7 +147,7 @@ class _TextTranslationEntryState extends State<TextTranslationEntry> {
           buffer.write(piece);
         }
         if (i < pieces.length - 1) buffer.write('\n');
-        if (!mounted) return;
+        if (!mounted || cancellation.isCancelled) return;
         setState(() {
           _translated = buffer.toString();
           _loading = i < pieces.length - 1;
@@ -145,9 +157,11 @@ class _TextTranslationEntryState extends State<TextTranslationEntry> {
         BotToast.showText(text: I18n.of(context).translation_failed);
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || cancellation.isCancelled) return;
       setState(() => _loading = false);
       BotToast.showText(text: _friendlyError(e));
+    } finally {
+      if (identical(_active, cancellation)) _active = null;
     }
   }
 
