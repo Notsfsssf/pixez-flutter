@@ -77,7 +77,9 @@ dependencies:
   freezed_annotation: ^3.1.0
   hooks_riverpod: ^3.0.3
   flutter_hooks: ^0.21.3+1
-  webview_flutter: ^4.14.1
+  webview_all: ^1.4.12
+  webview_all_linux: ^1.4.12
+  webview_all_windows: ^1.4.12
   # sqlite3: 3.1.6
   sqflite_common_ffi: ^2.4.2+1
   material_ui: ^1.7.0
@@ -160,11 +162,6 @@ msix_config:
   publisher: CN=Notsfsssf, C=CN
 
 dependency_overrides:
-  # Local fork of permission_handler_apple: strips CoreLocation/location
-  # permission support (avoids ITMS-90683) and resolves permission defines
-  # from Info.plist via Package.swift. See ios/permission_handler_apple_override/.
-  permission_handler_apple:
-    path: ios/permission_handler_apple_override
   wakelock_plus:
     path: ./plugins/wakelock_plus_stub
 
