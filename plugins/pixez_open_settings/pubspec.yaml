@@ -1,0 +1,21 @@
+name: pixez_open_settings
+description: Android system app settings for Pixez.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  pigeon: 30.0.4
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.perol.pixez.open_settings
+        pluginClass: PixezOpenSettingsPlugin

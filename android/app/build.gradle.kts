@@ -85,6 +85,7 @@ android {
         versionCode = 10010150
         versionName = "0.9.114 Simulacrum"
         buildConfigField("boolean", "IS_GOOGLEPLAY", isGooglePlay.toString())
+        manifestPlaceholders["pixezIsGooglePlay"] = isGooglePlay
         ndk {
             abiFilters.addAll(arrayOf("armeabi-v7a", "arm64-v8a", "x86_64"))
         }
@@ -152,7 +153,6 @@ flutter {
 }
 
 dependencies {
-    implementation(project(":androidndkgif"))
     implementation("androidx.core:core-remoteviews:1.1.0")
     implementation("androidx.annotation:annotation:1.9.1")
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
@@ -162,7 +162,5 @@ dependencies {
     implementation("io.coil-kt.coil3:coil:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
 //    implementation("androidx.webkit:webkit:1.4.0")
-    implementation("androidx.browser:browser:1.9.0")
     implementation("androidx.preference:preference-ktx:1.2.1")
-    implementation("androidx.documentfile:documentfile:1.1.0")
 }

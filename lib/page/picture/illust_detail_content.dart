@@ -18,7 +18,7 @@ import 'package:pixez/page/search/result_page.dart';
 import 'package:pixez/page/series/illust_series_page.dart';
 import 'package:pixez/page/user/user_store.dart';
 import 'package:pixez/page/user/users_page.dart';
-import 'package:pixez/supportor_plugin.dart';
+import 'package:pixez_text_processing/pixez_text_processing.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';

@@ -1,10 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/main.dart';
+import 'package:pixez_single_instance/pixez_single_instance.dart';
 
 class SingleInstancePlugin {
-  static final platform = const EventChannel("pixez/single_instance");
   static bool _isInitialized = false;
 
   // 这个函数是确保同一时间有且只有一个Pixez实例存在的
@@ -13,13 +12,11 @@ class SingleInstancePlugin {
   // 然后结束自己的进程
   static void initialize({Function()? callback}) {
     if (_isInitialized) throw Exception('ReInitialized');
-    platform.receiveBroadcastStream().listen(
-      (event) {
-        final args = event.toString().split('\n');
-        debugPrint("从另一实例接收到的参数: $args");
-        argsParser(args, callback: callback);
-      },
-    );
+    singleInstanceArguments.listen((event) {
+      final args = event.split('\n');
+      debugPrint("从另一实例接收到的参数: $args");
+      argsParser(args, callback: callback);
+    });
     _isInitialized = true;
   }
 

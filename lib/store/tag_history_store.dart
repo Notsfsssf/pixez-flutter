@@ -23,7 +23,7 @@ import 'package:pixez/constants.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/export_tag_history_data.dart';
 import 'package:pixez/models/tags.dart';
-import 'package:pixez/saf_plugin.dart';
+import 'package:pixez_saf/pixez_saf.dart';
 
 part 'tag_history_store.g.dart';
 

@@ -15,6 +15,7 @@
  */
 
 import 'dart:io';
+
 import 'package:archive/archive.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/services.dart';
@@ -28,9 +29,10 @@ import 'package:pixez/main.dart';
 import 'package:pixez/models/ugoira_metadata_response.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/document_plugin.dart';
-import 'package:pixez/saf_plugin.dart';
+import 'package:pixez_saf/pixez_saf.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_store.dart';
+import 'package:pixez_gif/pixez_gif.dart';
 import 'package:pixez/store/save_store.dart';
 
 part 'ugoira_store.g.dart';
@@ -53,7 +55,7 @@ abstract class _UgoiraStoreBase with Store {
   @observable
   bool isEncoding = false;
 
-  static const _platform = const MethodChannel('samples.flutter.dev/battery');
+  static final _gifApi = GifApi();
 
   List<FileSystemEntity> drawPool = [];
   UgoiraMetadataResponse? ugoiraMetadataResponse;
@@ -109,19 +111,18 @@ abstract class _UgoiraStoreBase with Store {
       isEncoding = true;
       final gifName = await buildSaveFileName(illusts, 0, ".gif");
       BotToast.showText(text: "[Encoding] $gifName");
-      final gifPath = await _platform.invokeMethod('getBatteryLevel', {
-        "path": drawPool.first.parent.path, // guarded by isEmpty check above
-        "delay": ugoiraMetadataResponse!.ugoiraMetadata.frames.first.delay,
-        "delay_array": ugoiraMetadataResponse!.ugoiraMetadata.frames
-            .map((e) => e.delay)
-            .toList(),
-      });
+      final frames = ugoiraMetadataResponse!.ugoiraMetadata.frames;
+      final gifPath = await _gifApi.encodeGif(
+        drawPool.first.parent.path,
+        frames.first.delay,
+        frames.map((frame) => frame.delay).toList(),
+      );
       if (gifPath != null) {
         final targetName = applySingleFolder(illusts, gifName);
         await DocumentPlugin.saveFromPath(gifPath, targetName);
-        BotToast.showText(text: "[GifSaved] $gifName");
-        await _autoBookmarkAfterSave(illusts);
       }
+      BotToast.showText(text: "[GifSaved] $gifName");
+      await _autoBookmarkAfterSave(illusts);
     } on PlatformException catch (e) {
       BotToast.showText(text: "encode failed: ${e.message ?? e.toString()}");
     } finally {

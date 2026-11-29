@@ -41,8 +41,8 @@ import 'package:pixez/page/novel/series/novel_series_page.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
 import 'package:pixez/page/novel/viewer/image_text.dart';
 import 'package:pixez/page/novel/viewer/novel_store.dart';
-import 'package:pixez/saf_plugin.dart';
-import 'package:pixez/supportor_plugin.dart';
+import 'package:pixez_saf/pixez_saf.dart';
+import 'package:pixez_text_processing/pixez_text_processing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path/path.dart' as Path;
 

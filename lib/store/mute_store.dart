@@ -27,7 +27,7 @@ import 'package:pixez/models/ban_illust_id.dart';
 import 'package:pixez/models/ban_tag.dart';
 import 'package:pixez/models/ban_user_id.dart';
 import 'package:pixez/models/comment_response.dart';
-import 'package:pixez/saf_plugin.dart';
+import 'package:pixez_saf/pixez_saf.dart';
 
 part 'mute_store.g.dart';
 

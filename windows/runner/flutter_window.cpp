@@ -1,5 +1,4 @@
 #include "flutter_window.h"
-#include "plugins_manager.h"
 
 #include <optional>
 
@@ -25,9 +24,8 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
-  RegisterPlugins(flutter_controller_->engine());
-  RegisterPixEzPlugins(flutter_controller_->engine(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  RegisterPlugins(flutter_controller_->engine());
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     // this->Show();
   });

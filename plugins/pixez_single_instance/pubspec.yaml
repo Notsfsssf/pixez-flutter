@@ -1,0 +1,19 @@
+name: pixez_single_instance
+description: Desktop single-instance argument delivery for Pixez.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      linux:
+        pluginClass: PixezSingleInstancePlugin
+      windows:
+        pluginClass: PixezSingleInstancePluginCApi

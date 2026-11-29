@@ -1,22 +1,15 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:pixez/models/illust.dart';
+import 'package:pixez_js_eval/pixez_js_eval.dart';
 
 class JSEvalPlugin {
-  static const platform = const MethodChannel('com.perol.dev/eval');
+  static final _api = JsEvalApi();
 
   static Future<String?> eval(
-      Illusts illusts, String func, int part, String memType) async {
-    final result = await platform.invokeMethod("eval", {
-      'json': jsonEncode(illusts.toJson()),
-      'func': func,
-      'part': part,
-      'mime': memType
-    });
-    if (result != null) {
-      return result;
-    }
-    return null;
-  }
+    Illusts illusts,
+    String func,
+    int part,
+    String memType,
+  ) => _api.eval(jsonEncode(illusts.toJson()), func, part, memType);
 }

@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixez/utils/webview.dart';
 import 'package:image/image.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pixez/custom_tab_plugin.dart';
+import 'package:pixez_custom_tab/pixez_custom_tab.dart';
 import 'package:pixez/er/leader.dart';
 
 class SauncenaoWebview extends StatefulWidget {

@@ -13,7 +13,7 @@ import 'package:pixez/constants.dart';
 import 'package:pixez/fluent/page/splash/splash_page.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/src/generated/i18n/app_localizations.dart';
-import 'package:pixez/win32_plugin.dart';
+import 'package:pixez_win32/pixez_win32.dart';
 import 'package:window_manager/legacy.dart';
 
 WindowEffect? _effect = null;

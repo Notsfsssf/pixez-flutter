@@ -7,7 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/illust_persist.dart';
-import 'package:pixez/saf_plugin.dart';
+import 'package:pixez_saf/pixez_saf.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'history_store.freezed.dart';

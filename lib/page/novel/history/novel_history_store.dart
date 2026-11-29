@@ -20,7 +20,7 @@ import 'package:mobx/mobx.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/novel_persist.dart';
 import 'package:pixez/models/novel_recom_response.dart';
-import 'package:pixez/saf_plugin.dart';
+import 'package:pixez_saf/pixez_saf.dart';
 
 part 'novel_history_store.g.dart';
 

@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:pixez/er/hoster.dart';
+import 'package:pixez_weiss/pixez_weiss.dart';
 
 class WeissPlugin {
-  static const platform = const MethodChannel('com.perol.dev/weiss');
+  static final _api = WeissApi();
 
   static Future<void> start() async {
     final map = Hoster.hardMap();
@@ -17,14 +17,14 @@ class WeissPlugin {
         data = json.encode(iMap);
       }
     } catch (e) {}
-    return await platform.invokeMethod("start", {"port": "9876", "map": data});
+    await _api.start('9876', data);
   }
 
   static Future<void> stop() async {
-    return await platform.invokeMethod("stop");
+    await _api.stop();
   }
 
   static Future<void> proxy() async {
-    return await platform.invokeMethod("proxy");
+    await _api.proxy();
   }
 }

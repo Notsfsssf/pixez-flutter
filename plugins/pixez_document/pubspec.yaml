@@ -1,0 +1,33 @@
+name: pixez_document
+description: Image and document storage for Pixez.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  pixez_paths:
+    path: ../pixez_paths
+
+dev_dependencies:
+  pigeon: 30.0.4
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.perol.pixez.document
+        pluginClass: PixezDocumentPlugin
+      ios:
+        pluginClass: PixezDocumentPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: PixezDocumentPlugin
+        sharedDarwinSource: true
+      linux:
+        pluginClass: PixezDocumentPlugin
+      windows:
+        pluginClass: PixezDocumentPluginCApi

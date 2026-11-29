@@ -32,7 +32,7 @@ import 'package:pixez/network/network_mode.dart';
 import 'package:pixez/network/oauth_client.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
 import 'package:pixez/page/about/languages.dart';
-import 'package:pixez/secure_plugin.dart';
+import 'package:pixez_secure/pixez_secure.dart';
 import 'package:pixez/store/welcome_page_type.dart';
 import 'package:pixez/utils/tray_manager_helper.dart';
 import 'package:shared_preferences/shared_preferences.dart';

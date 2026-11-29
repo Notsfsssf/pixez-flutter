@@ -18,7 +18,7 @@ import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:pixez/custom_tab_plugin.dart';
+import 'package:pixez_custom_tab/pixez_custom_tab.dart';
 import 'package:pixez/er/fluent_leader.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/page/login/token_page.dart';

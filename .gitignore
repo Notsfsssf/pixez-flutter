@@ -31,6 +31,8 @@
 /build/
 **/build/
 **/*.g.dart
+!plugins/pixez_*/lib/src/messages.g.dart
+/plugins/pixez_*/pubspec.lock
 **/*.freezed.dart
 /lib/generated/
 

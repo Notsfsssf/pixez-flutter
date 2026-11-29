@@ -1,0 +1,22 @@
+name: pixez_saf
+description: Android Storage Access Framework picker for Pixez.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^13.4.1
+
+dev_dependencies:
+  pigeon: 30.0.4
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.perol.pixez.saf
+        pluginClass: PixezSafPlugin

@@ -1,14 +1,12 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <pixez_single_instance/pixez_single_instance_plugin.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
-#include "plugins/single_instance_plugin.h"
-#include "plugins_manager.h"
-#include "utils.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -86,7 +84,6 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-  RegisterPixEzPlugins(view, window);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -115,10 +112,7 @@ static int my_application_command_line(GApplication* application,
     g_application_activate(application);
   }
 
-  if (argc > 1) {
-    std::string joined = Utils::FormatCommandLineArguments(argc, argv);
-    SingleInstance::SendArgs(joined.c_str());
-  }
+  pixez_single_instance_forward_arguments(argc, argv);
 
   g_strfreev(argv);
   return 0;

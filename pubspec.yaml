@@ -64,6 +64,36 @@ dependencies:
   tray_manager: ^0.9.1
   rhttp:
     path: ./plugins/rhttp/rhttp
+  pixez_app_widget:
+    path: plugins/pixez_app_widget
+  pixez_clipboard:
+    path: plugins/pixez_clipboard
+  pixez_custom_tab:
+    path: plugins/pixez_custom_tab
+  pixez_deep_link:
+    path: plugins/pixez_deep_link
+  pixez_document:
+    path: plugins/pixez_document
+  pixez_gif:
+    path: plugins/pixez_gif
+  pixez_js_eval:
+    path: plugins/pixez_js_eval
+  pixez_open_settings:
+    path: plugins/pixez_open_settings
+  pixez_paths:
+    path: plugins/pixez_paths
+  pixez_saf:
+    path: plugins/pixez_saf
+  pixez_secure:
+    path: plugins/pixez_secure
+  pixez_single_instance:
+    path: plugins/pixez_single_instance
+  pixez_text_processing:
+    path: plugins/pixez_text_processing
+  pixez_weiss:
+    path: plugins/pixez_weiss
+  pixez_win32:
+    path: plugins/pixez_win32
   dio_compatibility_layer: ^0.1.1
   flutter_cache_manager_dio: ^4.0.0
   file_picker: ^13.4.1

@@ -1326,6 +1326,111 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.15.0"
+  pixez_app_widget:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_app_widget"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_clipboard:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_clipboard"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_custom_tab:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_custom_tab"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_deep_link:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_deep_link"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_document:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_document"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_gif:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_gif"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_js_eval:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_js_eval"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_open_settings:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_open_settings"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_paths:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_paths"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_saf:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_saf"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_secure:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_secure"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_single_instance:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_single_instance"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_text_processing:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_text_processing"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_weiss:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_weiss"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pixez_win32:
+    dependency: "direct main"
+    description:
+      path: "plugins/pixez_win32"
+      relative: true
+    source: path
+    version: "0.1.0"
   platform:
     dependency: transitive
     description:

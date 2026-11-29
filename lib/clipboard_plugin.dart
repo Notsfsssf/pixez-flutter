@@ -10,13 +10,14 @@ import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
+import 'package:pixez_clipboard/pixez_clipboard.dart';
 
 class ClipboardPlugin {
   static final supported = Platform.isWindows || Platform.isLinux;
-  static const _platform = const MethodChannel('com.perol.dev/clipboard');
+  static final _api = ClipboardApi();
 
   static Future<void> copyImageFromByteArray(Uint8List data) =>
-      _platform.invokeMethod("copyImageFromByteArray", {"data": data});
+      _api.copyImageFromByteArray(data);
 
   static Future<void> copy(
     BuildContext context,
