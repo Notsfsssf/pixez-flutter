@@ -10,13 +10,34 @@ class PixezNetworkSettings {
   static const accountHost = 'accounts.pixiv.net';
   static const imageHost = 'i.pximg.net';
   static const imageStaticHost = 's.pximg.net';
+  static const defaultEchLookupUrl = 'https://223.5.5.5/resolve';
 
-  static r.ClientSettings? forHost(String host, NetworkMode mode) {
+  static bool isValidEchLookupUrl(String value) {
+    if (RegExp(r'\s').hasMatch(value)) return false;
+    try {
+      final url = Uri.parse(value);
+      return url.scheme == 'https' &&
+          url.host.isNotEmpty &&
+          url.port > 0 &&
+          url.port <= 65535 &&
+          url.userInfo.isEmpty &&
+          !url.hasFragment;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static r.ClientSettings? forHost(
+    String host,
+    NetworkMode mode, {
+    String? echLookupUrl,
+  }) {
     if (mode == NetworkMode.standard) return null;
     if (mode == NetworkMode.ech) {
       return r.ClientSettings(
         enableEch: true,
         requireEch: true,
+        echLookupUrl: echLookupUrl,
         tlsSettings: r.TlsSettings(
           verifyCertificates: true,
           rootCertSource: r.RootCertSource.webpki,

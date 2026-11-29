@@ -3,10 +3,9 @@ import 'dart:io';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/material.dart' show ColorScheme;
 import 'package:material_ui/material_ui.dart'
     as material_ui
-    show GlobalMaterialLocalizations, ThemeMode;
+    show ColorScheme, GlobalMaterialLocalizations, ThemeMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_acrylic/flutter_acrylic.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
@@ -82,8 +81,8 @@ Widget buildFluentUI(BuildContext context) {
     builder: (lightDynamic, darkDynamic) {
       return Observer(
         builder: (context) {
-          ColorScheme lightColorScheme;
-          ColorScheme darkColorScheme;
+          material_ui.ColorScheme lightColorScheme;
+          material_ui.ColorScheme darkColorScheme;
           if (userSetting.useDynamicColor &&
               lightDynamic != null &&
               darkDynamic != null) {
@@ -91,8 +90,10 @@ Widget buildFluentUI(BuildContext context) {
             darkColorScheme = darkDynamic.harmonized();
           } else {
             Color primary = userSetting.seedColor;
-            lightColorScheme = ColorScheme.fromSeed(seedColor: primary);
-            darkColorScheme = ColorScheme.fromSeed(
+            lightColorScheme = material_ui.ColorScheme.fromSeed(
+              seedColor: primary,
+            );
+            darkColorScheme = material_ui.ColorScheme.fromSeed(
               seedColor: primary,
               brightness: Brightness.dark,
             );

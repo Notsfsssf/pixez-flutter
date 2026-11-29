@@ -4,6 +4,7 @@ import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/network/network_mode.dart';
+import 'package:pixez/network/pixez_network_settings.dart';
 
 class NetworkPage extends StatefulWidget {
   final bool? automaticallyImplyLeading;
@@ -37,14 +38,92 @@ class _NetworkPageState extends State<NetworkPage> {
     return ScaffoldPage(
       header: PageHeader(title: Text(I18n.of(context).network)),
       content: Observer(
-        builder: (context) => Column(
+        builder: (context) => ListView(
           children: [
             ListTile(title: Text(I18n.of(context).network_tip)),
+            ListTile(
+              title: Text(I18n.of(context).ech_lookup_url),
+              subtitle: Text(
+                userSetting.echLookupUrl ??
+                    PixezNetworkSettings.defaultEchLookupUrl,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(FluentIcons.edit),
+              onPressed: _editEchLookupUrl,
+            ),
             _buildNetworkModeSetting(context),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _editEchLookupUrl() async {
+    final fieldKey = GlobalKey<FormFieldState<String>>();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        final labels = I18n.of(context);
+
+        void save() {
+          final field = fieldKey.currentState;
+          if (field != null && field.validate()) {
+            Navigator.of(context).pop(field.value?.trim() ?? '');
+          }
+        }
+
+        return ContentDialog(
+          title: Text(labels.ech_lookup_url),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(labels.ech_lookup_url_description),
+              const SizedBox(height: 8),
+              TextFormBox(
+                key: fieldKey,
+                initialValue: userSetting.echLookupUrl,
+                autofocus: true,
+                autocorrect: false,
+                keyboardType: TextInputType.url,
+                placeholder: PixezNetworkSettings.defaultEchLookupUrl,
+                onFieldSubmitted: (_) => save(),
+                validator: (value) {
+                  final url = (value ?? '').trim();
+                  if (url.isNotEmpty &&
+                      !PixezNetworkSettings.isValidEchLookupUrl(url)) {
+                    return labels.ech_lookup_url_invalid;
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+          actions: [
+            Button(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(labels.cancel),
+            ),
+            FilledButton(onPressed: save, child: Text(labels.save)),
+          ],
+        );
+      },
+    );
+    if (value == null) return;
+    try {
+      await userSetting.setEchLookupUrl(value);
+    } catch (_) {
+      if (!mounted) return;
+      final labels = I18n.of(context);
+      displayInfoBar(
+        context,
+        builder: (context, close) => InfoBar(
+          title: Text('${labels.ech_lookup_url} · ${labels.failed}'),
+          severity: InfoBarSeverity.error,
+        ),
+      );
+    }
   }
 
   Widget _buildNetworkModeSetting(BuildContext context) {

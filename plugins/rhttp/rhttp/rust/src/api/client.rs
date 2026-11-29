@@ -33,6 +33,7 @@ pub struct ClientSettings {
     pub throw_on_status_code: bool,
     pub enable_ech: bool,
     pub require_ech: bool,
+    pub ech_lookup_url: Option<String>,
     pub proxy_settings: Option<ProxySettings>,
     pub redirect_settings: Option<RedirectSettings>,
     pub tls_settings: Option<TlsSettings>,
@@ -135,6 +136,7 @@ impl Default for ClientSettings {
             throw_on_status_code: true,
             enable_ech: false,
             require_ech: false,
+            ech_lookup_url: None,
             proxy_settings: None,
             redirect_settings: None,
             tls_settings: None,
@@ -174,7 +176,7 @@ struct EchLookupResult {
     ttl: StdDuration,
 }
 
-struct ParsedAliDnsHttpsEch {
+struct ParsedHttpsEch {
     ech: Vec<u8>,
     ttl: StdDuration,
 }
@@ -285,7 +287,7 @@ fn create_client(settings: ClientSettings) -> Result<RequestClient, RhttpError> 
             .as_ref()
             .filter(|settings| settings.store_cookies)
             .map(|_| Arc::new(Jar::default())),
-        ech: Arc::new(EchTransport::new()?),
+        ech: Arc::new(EchTransport::new(settings.ech_lookup_url.as_deref())?),
         ech_clients: RwLock::new(HashMap::new()),
     });
 
@@ -752,16 +754,15 @@ impl Resolve for DynamicResolver {
 }
 
 struct EchTransport {
-    ech_endpoint: Url,
+    lookup_url: String,
     client: reqwest::Client,
 }
 
 impl EchTransport {
-    fn new() -> Result<Self, RhttpError> {
-        let ech_endpoint = Url::parse(ALIDNS_RESOLVE_ENDPOINT)
-            .map_err(|e| RhttpError::RhttpUnknownError(e.to_string()))?;
+    fn new(lookup_url: Option<&str>) -> Result<Self, RhttpError> {
         let client = reqwest::Client::builder()
             .no_proxy()
+            .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             // Use the bundled Mozilla (webpki) roots instead of the platform
             // verifier. AliDNS is signed by a public CA in that bundle, and this
@@ -772,7 +773,7 @@ impl EchTransport {
             .map_err(|e| RhttpError::RhttpUnknownError(e.to_string()))?;
 
         Ok(Self {
-            ech_endpoint,
+            lookup_url: lookup_url.unwrap_or(ALIDNS_RESOLVE_ENDPOINT).to_owned(),
             client,
         })
     }
@@ -780,40 +781,65 @@ impl EchTransport {
     async fn lookup_ech_config(&self, _host: &str) -> Result<EchLookupResult, RhttpError> {
         // pixiv's ECH front is served via cloudflare-ech.com; resolve the ECH
         // config from that bootstrap host regardless of the requested host.
-        let parsed = self.lookup_alidns_https_ech(ECH_BOOTSTRAP_HOST).await?;
+        let parsed = self.lookup_https_ech(ECH_BOOTSTRAP_HOST).await?;
         Ok(EchLookupResult {
             ech_config: Some(parsed.ech),
             ttl: parsed.ttl,
         })
     }
 
-    async fn lookup_alidns_https_ech(&self, host: &str) -> Result<ParsedAliDnsHttpsEch, RhttpError> {
-        let response = self
-            .client
-            .get(self.ech_endpoint.clone())
-            .query(&[("name", host), ("type", "HTTPS")])
-            .header("accept", "application/json")
-            .send()
-            .await
-            .map_err(|e| {
-                RhttpError::RhttpUnknownError(format!(
-                    "AliDNS ECH request failed: {}",
-                    full_error_chain(&e)
-                ))
-            })?;
+    fn lookup_request(&self, host: &str) -> Result<reqwest::RequestBuilder, RhttpError> {
+        let endpoint = Url::parse(&self.lookup_url).map_err(|error| {
+            RhttpError::RhttpUnknownError(format!("Invalid ECH lookup URL: {error}"))
+        })?;
+        if endpoint.scheme() != "https"
+            || endpoint.host().is_none()
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+            || endpoint.fragment().is_some()
+        {
+            return Err(RhttpError::RhttpUnknownError(
+                "Invalid ECH lookup URL".to_string(),
+            ));
+        }
+        let accept = if endpoint.as_str() == ALIDNS_RESOLVE_ENDPOINT {
+            "application/json"
+        } else {
+            "application/dns-json"
+        };
+        let mut url = endpoint.clone();
+        let custom_params = endpoint
+            .query_pairs()
+            .filter(|(key, _)| key != "name" && key != "type");
+        url.query_pairs_mut()
+            .clear()
+            .extend_pairs(custom_params)
+            .append_pair("name", host)
+            .append_pair("type", "HTTPS");
+        Ok(self.client.get(url).header("accept", accept))
+    }
+
+    async fn lookup_https_ech(&self, host: &str) -> Result<ParsedHttpsEch, RhttpError> {
+        let response = self.lookup_request(host)?.send().await.map_err(|error| {
+            RhttpError::RhttpUnknownError(format!(
+                "ECH request failed: {}",
+                full_error_chain(&error)
+            ))
+        })?;
 
         let status = response.status();
         if !status.is_success() {
             return Err(RhttpError::RhttpUnknownError(format!(
-                "AliDNS ECH query failed with status {status}"
+                "ECH query failed with status {status}"
             )));
         }
 
-        let body = response.bytes().await.map_err(|e| {
-            RhttpError::RhttpUnknownError(format!("AliDNS ECH body read failed: {e}"))
-        })?;
+        let body = response
+            .bytes()
+            .await
+            .map_err(|e| RhttpError::RhttpUnknownError(format!("ECH body read failed: {e}")))?;
 
-        parse_alidns_https_ech_response(body.as_ref())
+        parse_https_ech_response(body.as_ref())
     }
 }
 
@@ -827,19 +853,19 @@ fn full_error_chain(err: &(dyn std::error::Error + 'static)) -> String {
     parts.join(" -> ")
 }
 
-fn parse_alidns_https_ech_response(body: &[u8]) -> Result<ParsedAliDnsHttpsEch, RhttpError> {
+fn parse_https_ech_response(body: &[u8]) -> Result<ParsedHttpsEch, RhttpError> {
     let payload: Value = serde_json::from_slice(body)
-        .map_err(|e| RhttpError::RhttpUnknownError(format!("Invalid AliDNS ECH JSON: {e}")))?;
+        .map_err(|e| RhttpError::RhttpUnknownError(format!("Invalid ECH DNS JSON: {e}")))?;
 
     let status = payload
         .get("Status")
         .and_then(Value::as_u64)
         .ok_or_else(|| {
-            RhttpError::RhttpUnknownError("AliDNS ECH response missing Status".to_string())
+            RhttpError::RhttpUnknownError("ECH DNS response missing Status".to_string())
         })?;
     if status != 0 {
         return Err(RhttpError::RhttpUnknownError(format!(
-            "AliDNS ECH response returned status {status}"
+            "ECH DNS response returned status {status}"
         )));
     }
 
@@ -847,7 +873,7 @@ fn parse_alidns_https_ech_response(body: &[u8]) -> Result<ParsedAliDnsHttpsEch, 
         .get("Answer")
         .and_then(Value::as_array)
         .ok_or_else(|| {
-            RhttpError::RhttpUnknownError("AliDNS ECH response missing Answer".to_string())
+            RhttpError::RhttpUnknownError("ECH DNS response missing Answer".to_string())
         })?;
 
     for answer in answers {
@@ -857,30 +883,79 @@ fn parse_alidns_https_ech_response(body: &[u8]) -> Result<ParsedAliDnsHttpsEch, 
         let Some(data) = answer.get("data").and_then(Value::as_str) else {
             continue;
         };
-        let Some(encoded_ech) = extract_https_svc_param(data, "ech") else {
+        let Some(encoded_ech) = extract_ech_param(data) else {
             continue;
         };
 
         let ech = base64::engine::general_purpose::STANDARD
             .decode(encoded_ech)
-            .map_err(|e| RhttpError::RhttpUnknownError(format!("Invalid AliDNS ECH base64: {e}")))?;
-        return Ok(ParsedAliDnsHttpsEch {
+            .map_err(|e| RhttpError::RhttpUnknownError(format!("Invalid ECH base64: {e}")))?;
+        return Ok(ParsedHttpsEch {
             ech,
             ttl: StdDuration::from_secs(ttl),
         });
     }
 
     Err(RhttpError::RhttpUnknownError(
-        "AliDNS ECH response did not include an ech parameter".to_string(),
+        "ECH DNS response did not include an ech parameter".to_string(),
     ))
 }
 
-fn extract_https_svc_param<'a>(data: &'a str, key: &str) -> Option<&'a str> {
-    let prefix = format!("{key}=\"");
-    let start = data.find(prefix.as_str())? + prefix.len();
-    let tail = &data[start..];
-    let end = tail.find('"')?;
-    Some(&tail[..end])
+fn extract_ech_param(data: &str) -> Option<&str> {
+    let value = data
+        .split_ascii_whitespace()
+        .skip(2)
+        .find_map(|param| param.strip_prefix("ech="))?;
+    if let Some(quoted) = value.strip_prefix('"') {
+        return quoted.strip_suffix('"');
+    }
+    Some(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_default_and_custom_ech_queries() {
+        let default = EchTransport::new(None).unwrap();
+        let default_request = default
+            .lookup_request(ECH_BOOTSTRAP_HOST)
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(
+            default_request.url().as_str(),
+            "https://223.5.5.5/resolve?name=cloudflare-ech.com&type=HTTPS"
+        );
+        assert_eq!(default_request.headers()["accept"], "application/json");
+
+        let custom =
+            EchTransport::new(Some("https://resolver.example/dns-query?type=A&cd=1")).unwrap();
+        let custom_request = custom
+            .lookup_request(ECH_BOOTSTRAP_HOST)
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(
+            custom_request.url().as_str(),
+            "https://resolver.example/dns-query?cd=1&name=cloudflare-ech.com&type=HTTPS"
+        );
+        assert_eq!(custom_request.headers()["accept"], "application/dns-json");
+    }
+
+    #[test]
+    fn parses_quoted_and_unquoted_ech_records() {
+        for ech_param in ["ech=YQ==", "ech=\"YQ==\""] {
+            let response = serde_json::json!({
+                "Status": 0,
+                "Answer": [{"TTL": 300, "data": format!("1 . alpn=h3,h2 {ech_param}")}],
+            });
+            let parsed = parse_https_ech_response(response.to_string().as_bytes()).unwrap();
+            assert_eq!(parsed.ech, b"a");
+            assert_eq!(parsed.ttl, StdDuration::from_secs(300));
+        }
+    }
 }
 
 #[derive(Debug)]
