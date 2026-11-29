@@ -67,6 +67,7 @@ abstract class _UserSetting with Store {
   static const String OAUTH_NETWORK_MODE_KEY =
       "network_mode_oauth_secure_pixiv_net";
   static const String ECH_LOOKUP_URL_KEY = 'ech_lookup_url';
+  static const String PROXY_URL_KEY = 'proxy_url';
   static const String LEGACY_DISABLE_BYPASS_SNI_KEY = "disable_bypass_sni";
   static const String ISHELPLESSWAY_KEY = "is_helplessway";
   static const String THEME_MODE_KEY = "theme_mode";
@@ -166,6 +167,8 @@ abstract class _UserSetting with Store {
   NetworkMode oauthNetworkMode = NetworkMode.ech;
   @observable
   String? echLookupUrl;
+  @observable
+  String? proxyUrl;
   @observable
   bool singleFolder = false;
   @observable
@@ -488,12 +491,15 @@ abstract class _UserSetting with Store {
     fetcher.start(pictureSource!);
   }
 
-  Future<void> _applyNetworkClients({bool echOnly = false}) async {
+  Future<void> _applyNetworkClients({
+    bool echOnly = false,
+    bool force = false,
+  }) async {
     if (!echOnly) await PixivImage.generatePixivCache();
-    if (!echOnly || oauthNetworkMode == NetworkMode.ech) {
+    if (force || !echOnly || oauthNetworkMode == NetworkMode.ech) {
       await oAuthClient.createDioClient();
     }
-    if (!echOnly || networkMode == NetworkMode.ech) {
+    if (force || !echOnly || networkMode == NetworkMode.ech) {
       await apiClient.createDioClient();
     }
   }
@@ -515,6 +521,10 @@ abstract class _UserSetting with Store {
     echLookupUrl =
         lookupUrl != null && PixezNetworkSettings.isValidEchLookupUrl(lookupUrl)
         ? lookupUrl
+        : null;
+    final proxy = prefs.getString(PROXY_URL_KEY)?.trim();
+    proxyUrl = proxy != null && PixezNetworkSettings.isValidProxyUrl(proxy)
+        ? proxy
         : null;
     await prefs.setString(API_NETWORK_MODE_KEY, networkMode.code);
     await prefs.setString(OAUTH_NETWORK_MODE_KEY, oauthNetworkMode.code);
@@ -759,6 +769,27 @@ abstract class _UserSetting with Store {
       }
       echLookupUrl = url;
       await _applyNetworkClients(echOnly: true);
+    });
+  }
+
+  @action
+  Future<void> setProxyUrl(String value) async {
+    await _updateNetworkSettings(() async {
+      final input = value.trim();
+      final url = input.isEmpty ? null : input;
+      if (url == proxyUrl) return;
+      if (url != null && !PixezNetworkSettings.isValidProxyUrl(url)) {
+        throw ArgumentError.value(value, 'value', 'Invalid proxy URL');
+      }
+      final saved = url == null
+          ? await prefs.remove(PROXY_URL_KEY)
+          : await prefs.setString(PROXY_URL_KEY, url);
+      if (!saved) {
+        throw StateError('Could not save the proxy URL');
+      }
+      proxyUrl = url;
+      await _applyNetworkClients(force: true);
+      fetcher.reloadNetwork();
     });
   }
 

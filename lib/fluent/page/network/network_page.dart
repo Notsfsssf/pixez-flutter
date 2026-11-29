@@ -42,6 +42,16 @@ class _NetworkPageState extends State<NetworkPage> {
           children: [
             ListTile(title: Text(I18n.of(context).network_tip)),
             ListTile(
+              title: Text(I18n.of(context).proxy_address),
+              subtitle: Text(
+                userSetting.proxyUrl ?? I18n.of(context).proxy_address_system,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(FluentIcons.edit),
+              onPressed: _editProxyUrl,
+            ),
+            ListTile(
               title: Text(I18n.of(context).ech_lookup_url),
               subtitle: Text(
                 userSetting.echLookupUrl ??
@@ -57,6 +67,73 @@ class _NetworkPageState extends State<NetworkPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _editProxyUrl() async {
+    final fieldKey = GlobalKey<FormFieldState<String>>();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        final labels = I18n.of(context);
+
+        void save() {
+          final field = fieldKey.currentState;
+          if (field != null && field.validate()) {
+            Navigator.of(context).pop(field.value?.trim() ?? '');
+          }
+        }
+
+        return ContentDialog(
+          title: Text(labels.proxy_address),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(labels.proxy_address_description),
+              const SizedBox(height: 8),
+              TextFormBox(
+                key: fieldKey,
+                initialValue: userSetting.proxyUrl,
+                autofocus: true,
+                autocorrect: false,
+                keyboardType: TextInputType.url,
+                placeholder: 'http://127.0.0.1:7890',
+                onFieldSubmitted: (_) => save(),
+                validator: (value) {
+                  final url = (value ?? '').trim();
+                  if (url.isNotEmpty &&
+                      !PixezNetworkSettings.isValidProxyUrl(url)) {
+                    return labels.proxy_address_invalid;
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+          actions: [
+            Button(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(labels.cancel),
+            ),
+            FilledButton(onPressed: save, child: Text(labels.save)),
+          ],
+        );
+      },
+    );
+    if (value == null) return;
+    try {
+      await userSetting.setProxyUrl(value);
+    } catch (_) {
+      if (!mounted) return;
+      final labels = I18n.of(context);
+      displayInfoBar(
+        context,
+        builder: (context, close) => InfoBar(
+          title: Text('${labels.proxy_address} · ${labels.failed}'),
+          severity: InfoBarSeverity.error,
+        ),
+      );
+    }
   }
 
   Future<void> _editEchLookupUrl() async {

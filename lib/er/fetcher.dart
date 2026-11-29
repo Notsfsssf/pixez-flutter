@@ -64,6 +64,7 @@ class TaskBean {
   String? source;
   String? host;
   NetworkMode? networkMode;
+  String? proxyUrl;
 
   TaskBean({
     required this.url,
@@ -71,6 +72,7 @@ class TaskBean {
     required this.fileName,
     required this.savePath,
     this.networkMode,
+    this.proxyUrl,
     this.host,
     this.source,
   });
@@ -79,8 +81,13 @@ class TaskBean {
 class NetworkReloadMessage {
   final NetworkMode networkMode;
   final String? source;
+  final String? proxyUrl;
 
-  NetworkReloadMessage({required this.networkMode, required this.source});
+  NetworkReloadMessage({
+    required this.networkMode,
+    required this.source,
+    required this.proxyUrl,
+  });
 }
 
 class Fetcher {
@@ -159,6 +166,7 @@ class Fetcher {
         receivePort.sendPort,
         pictureSource,
         userSetting.networkMode,
+        userSetting.proxyUrl,
         RootIsolateToken.instance!,
       ),
       debugName: 'childIsolate',
@@ -172,6 +180,7 @@ class Fetcher {
       illusts: illusts,
       fileName: fileName,
       networkMode: userSetting.networkMode,
+      proxyUrl: userSetting.proxyUrl,
       source: userSetting.pictureSource,
       host: splashStore.host,
       savePath: (await getTemporaryDirectory()).path,
@@ -193,6 +202,7 @@ class Fetcher {
       }
       if (first == null) return;
       first.networkMode = userSetting.networkMode;
+      first.proxyUrl = userSetting.proxyUrl;
       first.source = userSetting.pictureSource;
       first.host = splashStore.host;
       IsoContactBean isoContactBean = IsoContactBean(
@@ -215,6 +225,7 @@ class Fetcher {
         data: NetworkReloadMessage(
           networkMode: userSetting.networkMode,
           source: userSetting.pictureSource,
+          proxyUrl: userSetting.proxyUrl,
         ),
       ),
     );
@@ -265,12 +276,14 @@ class SendMessage {
   final SendPort sendPort;
   final String pictureSource;
   final NetworkMode networkMode;
+  final String? proxyUrl;
   final RootIsolateToken rootIsolateToken;
 
   SendMessage(
     this.sendPort,
     this.pictureSource,
     this.networkMode,
+    this.proxyUrl,
     this.rootIsolateToken,
   );
 }
@@ -279,6 +292,7 @@ entryPoint(SendMessage message) async {
   String pictureSource = message.pictureSource;
   var currentPictureSource = pictureSource;
   var currentNetworkMode = message.networkMode;
+  var currentProxyUrl = message.proxyUrl;
   RootIsolateToken rootIsolateToken = message.rootIsolateToken;
   SendPort sendPort = message.sendPort;
   LPrinter.d("entryPoint ====== $pictureSource");
@@ -291,6 +305,7 @@ entryPoint(SendMessage message) async {
     settings: PixezNetworkSettings.forImages(
       currentPictureSource,
       currentNetworkMode,
+      proxyUrl: currentProxyUrl,
     ),
   );
   dio.interceptors.add(
@@ -313,10 +328,12 @@ entryPoint(SendMessage message) async {
         final reload = isoContactBean.data as NetworkReloadMessage;
         currentNetworkMode = reload.networkMode;
         currentPictureSource = reload.source ?? PixezNetworkSettings.imageHost;
+        currentProxyUrl = reload.proxyUrl;
         final newClient = await r.RhttpCompatibleClient.createSync(
           settings: PixezNetworkSettings.forImages(
             currentPictureSource,
             currentNetworkMode,
+            proxyUrl: currentProxyUrl,
           ),
         );
         dio.httpClientAdapter = ConversionLayerAdapter(newClient);
@@ -330,6 +347,7 @@ entryPoint(SendMessage message) async {
           try {
             currentPictureSource = taskBean.source ?? pictureSource;
             currentNetworkMode = taskBean.networkMode ?? message.networkMode;
+            currentProxyUrl = taskBean.proxyUrl;
             print("========taskBean.savePath: ${taskBean.savePath}");
             var savePath =
                 taskBean.savePath! +

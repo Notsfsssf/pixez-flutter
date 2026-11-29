@@ -12,6 +12,26 @@ class PixezNetworkSettings {
   static const imageStaticHost = 's.pximg.net';
   static const defaultEchLookupUrl = 'https://223.5.5.5/resolve';
 
+  static bool isValidProxyUrl(String value) {
+    if (RegExp(r'\s').hasMatch(value)) return false;
+    try {
+      final url = Uri.parse(value);
+      return const {
+            'http',
+            'https',
+            'socks5',
+            'socks5h',
+          }.contains(url.scheme.toLowerCase()) &&
+          url.host.isNotEmpty &&
+          url.port > 0 &&
+          url.port <= 65535 &&
+          !url.hasQuery &&
+          !url.hasFragment;
+    } on FormatException {
+      return false;
+    }
+  }
+
   static bool isValidEchLookupUrl(String value) {
     if (RegExp(r'\s').hasMatch(value)) return false;
     try {
@@ -31,13 +51,22 @@ class PixezNetworkSettings {
     String host,
     NetworkMode mode, {
     String? echLookupUrl,
+    String? proxyUrl,
   }) {
-    if (mode == NetworkMode.standard) return null;
+    final proxySettings = proxyUrl == null
+        ? null
+        : r.ProxySettings.proxy(proxyUrl);
+    if (mode == NetworkMode.standard) {
+      return proxySettings == null
+          ? null
+          : r.ClientSettings(proxySettings: proxySettings);
+    }
     if (mode == NetworkMode.ech) {
       return r.ClientSettings(
         enableEch: true,
         requireEch: true,
         echLookupUrl: echLookupUrl,
+        proxySettings: proxySettings,
         tlsSettings: r.TlsSettings(
           verifyCertificates: true,
           rootCertSource: r.RootCertSource.webpki,
@@ -52,25 +81,35 @@ class PixezNetworkSettings {
         ),
       );
     }
-    return compatible();
+    return compatible(proxySettings: proxySettings);
   }
 
-  static r.ClientSettings? forImages(String? host, NetworkMode mode) {
-    if (mode == NetworkMode.standard) return null;
-    if (host != imageHost) return null;
-    return compatible();
+  static r.ClientSettings? forImages(
+    String? host,
+    NetworkMode mode, {
+    String? proxyUrl,
+  }) {
+    final proxySettings = proxyUrl == null
+        ? null
+        : r.ProxySettings.proxy(proxyUrl);
+    if (mode == NetworkMode.standard || host != imageHost) {
+      return proxySettings == null
+          ? null
+          : r.ClientSettings(proxySettings: proxySettings);
+    }
+    return compatible(proxySettings: proxySettings);
   }
 
-  static r.ClientSettings compatible() {
+  static r.ClientSettings compatible({r.ProxySettings? proxySettings}) {
     return r.ClientSettings(
+      proxySettings: proxySettings,
       tlsSettings: r.TlsSettings(verifyCertificates: false, sni: false),
       dnsSettings: r.DnsSettings.dynamic(
         resolver: (host) async {
           final ip = _compatibleIp(host);
           if (ip != null) return [ip];
-          return await InternetAddress.lookup(
-            host,
-          ).then((value) => value.map((e) => e.address).toList());
+          return await InternetAddress.lookup(host)
+              .then((value) => value.map((e) => e.address).toList());
         },
       ),
     );

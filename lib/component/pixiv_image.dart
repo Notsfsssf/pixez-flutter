@@ -83,6 +83,7 @@ class PixivImage extends StatefulWidget {
       settings: PixezNetworkSettings.forImages(
         userSetting.pictureSource,
         userSetting.networkMode,
+        proxyUrl: userSetting.proxyUrl,
       ),
     );
     final existing = _cacheDio;
