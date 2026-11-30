@@ -30,7 +30,7 @@ static fire_and_forget ReplyToOperation(function<void(pixez_document::ErrorOr<Re
   try
   {
     auto value = co_await operation();
-    if constexpr (is_same_v<Result, optional<string>>)
+    if constexpr (is_same_v<Result, std::optional<string>>)
       reply(Result{to_string(value)});
     else
       reply(value);
@@ -70,14 +70,14 @@ void Document::OpenSave(const vector<uint8_t>& data, const string& name, BoolRep
   });
 }
 
-pixez_document::ErrorOr<optional<bool>> Document::PermissionStatus()
+pixez_document::ErrorOr<std::optional<bool>> Document::PermissionStatus()
 {
-  return optional<bool>{};
+  return std::optional<bool>{};
 }
 
 void Document::RequestPermission(PermissionReply result)
 {
-  result(optional<bool>{});
+  result(std::optional<bool>{});
 }
 
 void Document::Exist(const string& name, int64_t, BoolReply result)
