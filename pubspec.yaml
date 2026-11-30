@@ -60,8 +60,8 @@ dependencies:
   fluent_ui: ^4.15.1
   # Desktop Support
   flutter_acrylic: ^1.1.4
-  window_manager: ^0.7.1
-  tray_manager: ^0.9.1
+  window_manager: ^0.5.2
+  tray_manager: ^0.8.1
   rhttp:
     path: ./plugins/rhttp/rhttp
   pixez_app_widget:
