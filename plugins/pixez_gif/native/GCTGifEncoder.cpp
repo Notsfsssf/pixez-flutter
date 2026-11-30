@@ -19,6 +19,7 @@
  * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+#include <algorithm>
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
@@ -64,9 +65,19 @@ bool GCTGifEncoder::finish() {
 	writeHeader(cubes);
 
 	const EncodeRect imageRect = {0, 0, width, height};
+	int64_t ptsMs = 0;
+	int64_t writtenCs = 0;
 	for (auto& frame : images) {
+		ptsMs += std::max<int32_t>(0, frame.delayMs);
+		const int64_t targetCs = (ptsMs + 5) / 10;
+		const int64_t deltaCs = std::clamp<int64_t>(targetCs - writtenCs, 0, UINT16_MAX);
+		writtenCs += deltaCs;
 		reduceColor(cubes, 255, frame.pixels.data());
-		writeContents(reinterpret_cast<uint8_t*>(frame.pixels.data()), frame.delayMs / 10, imageRect);
+		writeContents(
+			reinterpret_cast<uint8_t*>(frame.pixels.data()),
+			static_cast<uint16_t>(deltaCs),
+			imageRect
+		);
 	}
 	images.clear();
 
@@ -92,6 +103,7 @@ void GCTGifEncoder::writeHeader(Cube* cubes)
 	fwrite("GIF89a", 6, 1, fp);
 	writeLSD();
 	writeGCT(cubes);
+	writeNetscapeExt();
 }
 
 bool GCTGifEncoder::writeLSD()
@@ -129,8 +141,6 @@ void GCTGifEncoder::writeGCT(Cube* cubes)  {
 
 bool GCTGifEncoder::writeContents(uint8_t* pixels, uint16_t delay, const EncodeRect& encodingRect)
 {
-	writeNetscapeExt();
-
 	writeGraphicControlExt(delay);
 	writeFrame(pixels, encodingRect);
 
