@@ -182,6 +182,30 @@ class Fetcher {
 
   List<String> urlPool = [];
 
+  Future<bool> retryTask(TaskPersist task) async {
+    await taskPersistProvider.open();
+    final persisted = await taskPersistProvider.getAccount(task.url);
+    if (persisted == null || persisted.status == 2) return false;
+    if (urlPool.contains(persisted.url)) return false;
+    if (queue.any((element) => element.url == persisted.url)) return false;
+    persisted.status = 0;
+    await taskPersistProvider.update(persisted);
+    jobMaps.remove(persisted.url);
+    await save(persisted.url, persisted.toIllusts(), persisted.fileName);
+    return true;
+  }
+
+  Future<int> retryTasks(int status) async {
+    await taskPersistProvider.open();
+    final results = await taskPersistProvider.getAllAccount();
+    var count = 0;
+    for (final task in results.where((element) => element.status == status)) {
+      if (await retryTask(task)) count++;
+    }
+    LPrinter.d("retry $count tasks with status $status");
+    return count;
+  }
+
   nextJob() {
     if (queue.isNotEmpty && urlPool.length < userSetting.maxRunningTask) {
       TaskBean? first = null;
