@@ -215,7 +215,7 @@ static void FreeSaveTaskData(gpointer data) {
 
 void Document::SaveTaskDone(GObject* source_object, GAsyncResult* res,
                             gpointer user_data) {
-  auto* response = PIXEZ_DOCUMENT_API_RESPONSE_HANDLE(user_data);
+  auto* response = PIXEZ_DOCUMENT_DOCUMENT_API_RESPONSE_HANDLE(user_data);
   gboolean ok = g_task_propagate_boolean(G_TASK(res), nullptr);
   pixez_document_document_api_respond_save(response, ok);
   g_object_unref(response);
@@ -240,7 +240,7 @@ static void FreeSaveFromPathTaskData(gpointer data) {
 
 void Document::SaveFromPathTaskDone(GObject* source_object, GAsyncResult* res,
                                     gpointer user_data) {
-  auto* response = PIXEZ_DOCUMENT_API_RESPONSE_HANDLE(user_data);
+  auto* response = PIXEZ_DOCUMENT_DOCUMENT_API_RESPONSE_HANDLE(user_data);
   gboolean ok = g_task_propagate_boolean(G_TASK(res), nullptr);
   pixez_document_document_api_respond_save_from_path(response, ok);
   g_object_unref(response);
