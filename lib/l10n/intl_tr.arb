@@ -350,6 +350,8 @@
   "network_mode_compat_message": "İçerik veya görseller düzensiz yüklendiğinde bunu dene.",
   "network_mode_ech": "Gelişmiş bağlantı",
   "network_mode_ech_message": "Uygulama açıldığı halde sunucu yanıtı başarısız olursa bunu dene.",
+  "network_mode_http3": "HTTP/3 doğrudan",
+  "network_mode_http3_message": "TCP sıfırlanıyor ama UDP 443 çalışıyorsa bunu dene. QUIC ile doğrudan bağlanır, proxy kullanmaz.",
   "network_mode_standard": "Standart bağlantı",
   "network_mode_standard_message": "Çoğu ağ için önerilir.",
   "ignore_current_version_update": "Mevcut sürüm güncellemesini yoksay",

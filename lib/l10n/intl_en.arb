@@ -353,6 +353,8 @@
   "network_mode_compat_message": "Try this when content or images load inconsistently.",
   "network_mode_ech": "Enhanced connection",
   "network_mode_ech_message": "Try this when the app opens but service responses fail.",
+  "network_mode_http3": "HTTP/3 direct",
+  "network_mode_http3_message": "Try this when TCP is reset but UDP 443 works. Connects directly over QUIC and does not use the proxy.",
   "proxy_address": "Proxy address",
   "proxy_address_system": "System proxy",
   "proxy_address_description": "Enter an HTTP, HTTPS, or SOCKS5 proxy address. Leave empty to use the system proxy.",

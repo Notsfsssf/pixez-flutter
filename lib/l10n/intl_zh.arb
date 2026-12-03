@@ -353,6 +353,8 @@
   "network_mode_compat_message": "内容或图片加载不稳定时尝试。",
   "network_mode_ech": "增强连接",
   "network_mode_ech_message": "登录后接口返回异常时尝试。",
+  "network_mode_http3": "HTTP/3 直连",
+  "network_mode_http3_message": "TCP 被重置、但 UDP 443 可通时尝试。通过 QUIC 直连，不使用代理。",
   "proxy_address": "代理地址",
   "proxy_address_system": "跟随系统代理",
   "proxy_address_description": "请输入 HTTP、HTTPS 或 SOCKS5 代理地址，留空则跟随系统代理。",

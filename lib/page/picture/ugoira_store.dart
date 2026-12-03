@@ -226,7 +226,7 @@ abstract class _UgoiraStoreBase with Store {
             ),
           ),
         );
-        if (userSetting.networkMode.usesCompatibleConnection) {
+        if (userSetting.networkMode.usesAppTransport) {
           dio.httpClientAdapter = await ApiClient.createCompatibleClient();
         }
         dio.download(

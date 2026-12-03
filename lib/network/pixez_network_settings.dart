@@ -12,6 +12,15 @@ class PixezNetworkSettings {
   static const imageStaticHost = 's.pximg.net';
   static const defaultEchLookupUrl = 'https://223.5.5.5/resolve';
 
+  /// Cloudflare anycast addresses. Pixiv is selected by SNI, so any reachable
+  /// edge can serve the API and image hosts over HTTP/3.
+  static const http3EdgeAddresses = <String>[
+    '104.18.42.239',
+    '172.64.145.1',
+    '104.18.10.118',
+    '104.18.11.118',
+  ];
+
   static bool isValidProxyUrl(String value) {
     if (RegExp(r'\s').hasMatch(value)) return false;
     try {
@@ -81,6 +90,7 @@ class PixezNetworkSettings {
         ),
       );
     }
+    if (mode == NetworkMode.http3) return http3();
     return compatible(proxySettings: proxySettings);
   }
 
@@ -92,12 +102,34 @@ class PixezNetworkSettings {
     final proxySettings = proxyUrl == null
         ? null
         : r.ProxySettings.proxy(proxyUrl);
+    if (mode == NetworkMode.http3 && host == imageHost) return http3();
     if (mode == NetworkMode.standard || host != imageHost) {
       return proxySettings == null
           ? null
           : r.ClientSettings(proxySettings: proxySettings);
     }
     return compatible(proxySettings: proxySettings);
+  }
+
+  static r.ClientSettings http3() {
+    final addresses = http3EdgeAddresses;
+    return r.ClientSettings(
+      httpVersionPref: r.HttpVersionPref.http3,
+      proxySettings: const r.ProxySettings.noProxy(),
+      tlsSettings: const r.TlsSettings(
+        verifyCertificates: true,
+        rootCertSource: r.RootCertSource.webpki,
+        sni: true,
+      ),
+      dnsSettings: r.DnsSettings.static(
+        overrides: {
+          appApiHost: addresses,
+          oauthHost: addresses,
+          accountHost: addresses,
+          imageHost: addresses,
+        },
+      ),
+    );
   }
 
   static r.ClientSettings compatible({r.ProxySettings? proxySettings}) {

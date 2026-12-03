@@ -350,6 +350,8 @@
   "network_mode_compat_message": "內容或圖片載入不穩定時嘗試。",
   "network_mode_ech": "增強連線",
   "network_mode_ech_message": "登入後服務回應異常時嘗試。",
+  "network_mode_http3": "HTTP/3 直連",
+  "network_mode_http3_message": "TCP 被重置、但 UDP 443 可通時嘗試。透過 QUIC 直連，不使用代理。",
   "ech_lookup_url": "ECH 查詢位址",
   "ech_lookup_url_description": "增強連線透過此位址查詢 ECH 設定。請輸入支援 DNS JSON 格式的 HTTPS 位址，留空則使用阿里 DNS。",
   "ech_lookup_url_invalid": "請輸入有效的 HTTPS 位址。",

@@ -351,6 +351,8 @@ class _NetworkPageState extends State<NetworkPage> {
         return I18n.of(context).network_mode_compat;
       case NetworkMode.ech:
         return I18n.of(context).network_mode_ech;
+      case NetworkMode.http3:
+        return I18n.of(context).network_mode_http3;
       case NetworkMode.standard:
         return I18n.of(context).network_mode_standard;
     }
@@ -359,11 +361,13 @@ class _NetworkPageState extends State<NetworkPage> {
   String _networkModeMessage(BuildContext context, NetworkMode mode) {
     switch (mode) {
       case NetworkMode.compat:
-        return 'bypass sni,doh';
+        return I18n.of(context).network_mode_compat_message;
       case NetworkMode.ech:
-        return 'ech';
+        return I18n.of(context).network_mode_ech_message;
+      case NetworkMode.http3:
+        return I18n.of(context).network_mode_http3_message;
       case NetworkMode.standard:
-        return 'standard';
+        return I18n.of(context).network_mode_standard_message;
     }
   }
 }

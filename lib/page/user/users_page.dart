@@ -840,7 +840,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
     try {
       String tempFile = (await getTemporaryDirectory()).path + "/$fileName";
       final dio = Dio(BaseOptions(headers: Hoster.header(url: url)));
-      if (userSetting.networkMode.usesCompatibleConnection) {
+      if (userSetting.networkMode.usesAppTransport) {
         dio.httpClientAdapter = await ApiClient.createCompatibleClient();
       }
       final sourceUrl = PixivImageSource.resolve(

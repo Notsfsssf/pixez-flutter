@@ -317,6 +317,8 @@
   "network_mode_compat_message": "اگر محتوا یا تصاویر به‌طور ناپایدار بارگذاری می‌شوند، این حالت را امتحان کنید.",
   "network_mode_ech": "اتصال پیشرفته",
   "network_mode_ech_message": "اگر برنامه باز می‌شود اما پاسخ‌های سرویس با شکست مواجه می‌شوند، این حالت را امتحان کنید.",
+  "network_mode_http3": "اتصال مستقیم HTTP/3",
+  "network_mode_http3_message": "اگر TCP قطع می‌شود اما UDP 443 کار می‌کند، این حالت را امتحان کنید. اتصال مستقیم QUIC بدون پروکسی.",
   "network_mode_standard": "اتصال استاندارد",
   "network_mode_standard_message": "برای بیشتر شبکه‌ها پیشنهاد می‌شود.",
   "ignore_current_version_update": "نادیده گرفتن به‌روزرسانی نسخه فعلی",
