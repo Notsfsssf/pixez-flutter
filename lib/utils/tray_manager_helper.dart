@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/src/generated/i18n/app_localizations.dart';
 import 'package:tray_manager/tray_manager.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart';
 
 class TrayManagerHelper with WindowListener {
   TrayManagerHelper._();
