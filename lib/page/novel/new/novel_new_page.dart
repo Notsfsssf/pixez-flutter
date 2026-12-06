@@ -14,24 +14,25 @@
  *
  */
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/follow/follow_list.dart';
 import 'package:pixez/page/novel/bookmark/novel_bookmark_page.dart';
 import 'package:pixez/page/novel/new/novel_new_list.dart';
 import 'package:pixez/page/novel/new/novel_watch_list.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
+import 'package:pixez/store/account_store.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
-class NovelNewPage extends StatefulWidget {
+class NovelNewPage extends ConsumerStatefulWidget {
   @override
   _NovelNewPageState createState() => _NovelNewPageState();
 }
 
-class _NovelNewPageState extends State<NovelNewPage>
+class _NovelNewPageState extends ConsumerState<NovelNewPage>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late TabController _tabController;
 
@@ -50,6 +51,7 @@ class _NovelNewPageState extends State<NovelNewPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final account = ref.watch(accountStoreProvider).now;
     return Container(
       child: Column(
         children: [
@@ -61,40 +63,31 @@ class _NovelNewPageState extends State<NovelNewPage>
               controller: _tabController,
               isScrollable: true,
               tabs: [
-                Tab(
-                  text: I18n.of(context).news,
-                ),
-                Tab(
-                  text: I18n.of(context).bookmark,
-                ),
-                Tab(
-                  text: I18n.of(context).watchlist,
-                ),
-                Tab(
-                  text: I18n.of(context).follow,
-                )
+                Tab(text: I18n.of(context).news),
+                Tab(text: I18n.of(context).bookmark),
+                Tab(text: I18n.of(context).watchlist),
+                Tab(text: I18n.of(context).follow),
               ],
             ),
             actions: [
-              if (accountStore.now != null)
+              if (account != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12.0),
                   child: Container(
                     height: 26,
                     width: 26,
                     decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.0)),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.0),
+                    ),
                     child: PainterAvatar(
-                      url: accountStore.now!.userImage,
-                      id: int.parse(accountStore.now!.userId),
+                      url: account.userImage,
+                      id: int.parse(account.userId),
                       onTap: () {
-                        if (accountStore.now != null)
-                          Leader.push(
-                              context,
-                              NovelUsersPage(
-                                id: int.parse(accountStore.now!.userId),
-                              ));
+                        Leader.push(
+                          context,
+                          NovelUsersPage(id: int.parse(account.userId)),
+                        );
                       },
                     ),
                   ),
@@ -102,18 +95,18 @@ class _NovelNewPageState extends State<NovelNewPage>
             ],
           ),
           Expanded(
-              child: TabBarView(
-            controller: _tabController,
-            children: [
-              NovelNewList(),
-              NovelBookmarkPage(),
-              (accountStore.now != null) ? NovelWatchList() : Container(),
-              (accountStore.now != null)
-                  ? FollowList(
-                      id: int.parse(accountStore.now!.userId), isNovel: true)
-                  : Container()
-            ],
-          )),
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                NovelNewList(),
+                NovelBookmarkPage(),
+                (account != null) ? NovelWatchList() : Container(),
+                (account != null)
+                    ? FollowList(id: int.parse(account.userId), isNovel: true)
+                    : Container(),
+              ],
+            ),
+          ),
         ],
       ),
     );

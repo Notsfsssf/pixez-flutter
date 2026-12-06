@@ -14,34 +14,39 @@
  *
  */
 
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'illust_detail_store.freezed.dart';
 part 'illust_detail_store.g.dart';
 
-class IllustDetailStore = _IllustDetailStoreBase with _$IllustDetailStore;
+@freezed
+abstract class IllustDetailState with _$IllustDetailState {
+  const factory IllustDetailState({@Default(false) bool isFollow}) =
+      _IllustDetailState;
+}
 
-abstract class _IllustDetailStoreBase with Store {
-  final Illusts illust;
-  @observable
-  bool isFollow = false;
-
-  _IllustDetailStoreBase(this.illust) {
-    isFollow = illust.user.isFollowed ?? false;
+@riverpod
+class IllustDetailStore extends _$IllustDetailStore {
+  @override
+  IllustDetailState build(Illusts illust) {
+    return IllustDetailState(isFollow: illust.user.isFollowed ?? false);
   }
 
-  @action
-  followUser() async {
+  Future<void> followUser() async {
     try {
       if (illust.user.isFollowed ?? false) {
         await apiClient.postUnFollowUser(illust.user.id);
+        if (!ref.mounted) return;
         illust.user.isFollowed = false;
-        isFollow = false;
+        state = state.copyWith(isFollow: false);
       } else {
         await apiClient.postFollowUser(illust.user.id, 'public');
+        if (!ref.mounted) return;
         illust.user.isFollowed = true;
-        isFollow = true;
+        state = state.copyWith(isFollow: true);
       }
     } catch (e) {}
   }

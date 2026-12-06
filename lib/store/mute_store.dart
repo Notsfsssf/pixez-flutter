@@ -18,7 +18,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/er/sharer.dart';
@@ -28,27 +28,34 @@ import 'package:pixez/models/ban_tag.dart';
 import 'package:pixez/models/ban_user_id.dart';
 import 'package:pixez/models/comment_response.dart';
 import 'package:pixez_saf/pixez_saf.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'mute_store.freezed.dart';
 part 'mute_store.g.dart';
 
-class MuteStore = _MuteStoreBase with _$MuteStore;
+@freezed
+abstract class MuteState with _$MuteState {
+  const factory MuteState({
+    @Default([]) List<BanUserIdPersist> banUserIds,
+    @Default([]) List<BanTagPersist> banTags,
+    @Default([]) List<BanIllustIdPersist> banillusts,
+    @Default([]) List<BanCommentPersist> banComments,
+    @Default(false) bool banAIIllust,
+  }) = _MuteState;
+}
 
-abstract class _MuteStoreBase with Store {
+@Riverpod(keepAlive: true)
+class MuteStore extends _$MuteStore {
   BanIllustIdProvider banIllustIdProvider = BanIllustIdProvider();
   BanUserIdProvider banUserIdProvider = BanUserIdProvider();
   BanCommenProvider banCommentPersistProvider = BanCommenProvider();
   BanTagProvider banTagProvider = BanTagProvider();
-  ObservableList<BanUserIdPersist> banUserIds = ObservableList();
-  ObservableList<BanTagPersist> banTags = ObservableList();
-  ObservableList<BanIllustIdPersist> banillusts = ObservableList();
-  ObservableList<BanCommentPersist> banComments = ObservableList();
 
-  @observable
-  bool banAIIllust = false;
+  @override
+  MuteState build() {
+    return const MuteState();
+  }
 
-  _MuteStoreBase() {}
-
-  @action
   Future<void> init() async {
     await Prefer.init();
     fetchBanAI();
@@ -57,36 +64,29 @@ abstract class _MuteStoreBase with Store {
     fetchBanTags();
   }
 
-  @action
   Future<void> changeBanAI(bool value) async {
     await Prefer.setBool("ban_ai_illust", value);
-    banAIIllust = value;
+    state = state.copyWith(banAIIllust: value);
   }
 
-  @action
   Future<void> fetchBanAI() async {
     final result = Prefer.getBool("ban_ai_illust") ?? false;
-    banAIIllust = result;
+    state = state.copyWith(banAIIllust: result);
   }
 
-  @action
   Future<void> fetchBanUserIds() async {
     await banUserIdProvider.open();
     List<BanUserIdPersist> userids = await banUserIdProvider.getAllAccount();
-    banUserIds.clear();
-    banUserIds.addAll(userids);
+    state = state.copyWith(banUserIds: userids);
   }
 
-  @action
   Future<void> fetchBanComments() async {
     await banCommentPersistProvider.open();
     List<BanCommentPersist> userids =
         await banCommentPersistProvider.getAllAccount();
-    banComments.clear();
-    banComments.addAll(userids);
+    state = state.copyWith(banComments: userids);
   }
 
-  @action
   Future<void> insertBanUserId(String id, String name) async {
     await banUserIdProvider.open();
     await banUserIdProvider.insert(BanUserIdPersist()
@@ -95,30 +95,25 @@ abstract class _MuteStoreBase with Store {
     await fetchBanUserIds();
   }
 
-  @action
   Future<void> deleteBanUserId(int id) async {
     await banUserIdProvider.open();
     await banUserIdProvider.delete(id);
     await fetchBanUserIds();
   }
 
-  @action
-  fetchBanTags() async {
+  Future<void> fetchBanTags() async {
     await banTagProvider.open();
     var results = await banTagProvider.getAllAccount();
-    banTags.clear();
-    banTags.addAll(results);
+    state = state.copyWith(banTags: results);
   }
 
-  @action
-  insertBanTag(BanTagPersist banTagsPersist) async {
+  Future<void> insertBanTag(BanTagPersist banTagsPersist) async {
     await banTagProvider.open();
     await banTagProvider.insert(banTagsPersist);
     await fetchBanTags();
   }
 
-  @action
-  insertComment(Comment comment) async {
+  Future<void> insertComment(Comment comment) async {
     await banCommentPersistProvider.open();
     await banCommentPersistProvider.insert(BanCommentPersist(
         commentId: comment.id?.toString() ?? "",
@@ -126,36 +121,31 @@ abstract class _MuteStoreBase with Store {
     await fetchBanComments();
   }
 
-  @action
-  deleteBanTag(int id) async {
+  Future<void> deleteBanTag(int id) async {
     await banTagProvider.open();
     await banTagProvider.delete(id);
     await fetchBanTags();
   }
 
-  @action
-  fetchBanIllusts() async {
+  Future<void> fetchBanIllusts() async {
     await banIllustIdProvider.open();
     var results = await banIllustIdProvider.getAllAccount();
-    banillusts.clear();
-    banillusts.addAll(results);
+    state = state.copyWith(banillusts: results);
   }
 
-  @action
-  insertBanIllusts(BanIllustIdPersist banIllustIdPersist) async {
+  Future<void> insertBanIllusts(BanIllustIdPersist banIllustIdPersist) async {
     await banIllustIdProvider.open();
     await banIllustIdProvider.insert(banIllustIdPersist);
     await fetchBanIllusts();
   }
 
-  @action
-  deleteBanIllusts(int id) async {
+  Future<void> deleteBanIllusts(int id) async {
     await banIllustIdProvider.open();
     await banIllustIdProvider.delete(id);
     await fetchBanIllusts();
   }
 
-  export(BuildContext context) async {
+  Future<void> export(BuildContext context) async {
     await banUserIdProvider.open();
     await banIllustIdProvider.open();
     await banTagProvider.open();
@@ -183,7 +173,7 @@ abstract class _MuteStoreBase with Store {
     }
   }
 
-  importFile() async {
+  Future<void> importFile() async {
     final uri = await SAFPlugin.openFile();
     if (uri != null) {
       final data = utf8.decode(uri);

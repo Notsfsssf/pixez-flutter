@@ -16,14 +16,17 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/fluent/page/picture/illust_items_page.dart';
+import 'package:pixez/page/picture/illust_about_store.dart';
 
 class IllustVerticalPage extends IllustItemsPage {
-  const IllustVerticalPage(
-      {Key? key, required super.id, super.heroString, super.store})
-      : super(key: key);
+  const IllustVerticalPage({
+    Key? key,
+    required super.id,
+    super.heroString,
+    super.illusts,
+  }) : super(key: key);
 
   @override
   _IllustVerticalPageState createState() => _IllustVerticalPageState();
@@ -33,12 +36,7 @@ class _IllustVerticalPageState extends IllustItemsPageState {
   @override
   Widget buildContent(BuildContext context, Illusts? data) {
     if (illustStore.errorMessage != null) return buildErrorContent(context);
-    if (data == null)
-      return Container(
-        child: Center(
-          child: ProgressRing(),
-        ),
-      );
+    if (data == null) return Container(child: Center(child: ProgressRing()));
     return LayoutBuilder(
       builder: (context, constraints) {
         final height =
@@ -46,16 +44,14 @@ class _IllustVerticalPageState extends IllustItemsPageState {
         return EasyRefresh(
           controller: refreshController,
           onLoad: () {
-            aboutStore.next();
+            ref.read(illustAboutStoreProvider(widget.id).notifier).next();
           },
-          child: Observer(
-            builder: (_) => CustomScrollView(
-              controller: scrollController,
-              slivers: [
-                ...buildPhotoList(data, false, height),
-                ...buildDetail(context, data)
-              ],
-            ),
+          child: CustomScrollView(
+            controller: scrollController,
+            slivers: [
+              ...buildPhotoList(data, false, height),
+              ...buildDetail(context, data),
+            ],
           ),
         );
       },

@@ -83,9 +83,8 @@ class _SauncenaoWebviewState extends State<SauncenaoWebview> {
       if (compressedPath == null) {
         final tmpPath =
             "${(await getTemporaryDirectory()).path}/${DateTime.now().millisecondsSinceEpoch}.jpg";
-        await File(
-          tmpPath,
-        ).writeAsBytes(compressImage(await File(_path!).readAsBytes()));
+        await File(tmpPath)
+            .writeAsBytes(compressImage(await File(_path!).readAsBytes()));
         compressedPath = tmpPath;
       }
       var formData = FormData();

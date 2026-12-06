@@ -281,9 +281,9 @@ class PixEzNavigator extends StatefulWidget {
     required Widget icon,
     required Widget title,
     required Widget Function(BuildContext) builder,
-  }) => PixEzNavigator.of(
-    context,
-  ).push(icon: icon, title: title, builder: builder);
+  }) =>
+      PixEzNavigator.of(context)
+          .push(icon: icon, title: title, builder: builder);
 
   static Future<T?> pushIndex<T extends Object?>(
     BuildContext context, {

@@ -16,51 +16,68 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/painer_card.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/lighting/lighting_store.dart';
+import 'package:pixez/models/user_preview.dart';
 import 'package:pixez/page/painter/painter_list_store.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class PainterList extends StatefulWidget {
+class PainterList extends ConsumerStatefulWidget {
   final FutureGet futureGet;
   final bool isNovel;
   final Widget? header;
 
-  const PainterList(
-      {Key? key, required this.futureGet, this.isNovel = false, this.header})
-      : super(key: key);
+  const PainterList({
+    Key? key,
+    required this.futureGet,
+    this.isNovel = false,
+    this.header,
+  }) : super(key: key);
 
   @override
-  _PainterListState createState() => _PainterListState();
+  ConsumerState<PainterList> createState() => _PainterListState();
 }
 
-class _PainterListState extends State<PainterList> {
+class _PainterListState extends ConsumerState<PainterList> {
   late EasyRefreshController _easyRefreshController;
-  late PainterListStore _painterListStore;
   late ScrollController _scrollController;
+  late final String _tag = '${identityHashCode(this)}';
+
+  PainterListStore get _storeNotifier =>
+      ref.read(painterListStoreProvider(_tag).notifier);
 
   @override
   void initState() {
     _scrollController = ScrollController();
     _easyRefreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    _painterListStore =
-        PainterListStore(_easyRefreshController, widget.futureGet);
+      controlFinishLoad: true,
+      controlFinishRefresh: true,
+    );
     super.initState();
-    _painterListStore.fetch();
+    Future.microtask(
+      () => ref
+          .read(painterListStoreProvider(_tag).notifier)
+          .bind(widget.futureGet, controller: _easyRefreshController),
+    );
   }
 
   @override
   void didUpdateWidget(PainterList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.futureGet != widget.futureGet) {
-      _painterListStore.source = widget.futureGet;
       _easyRefreshController.resetFooter();
-      _painterListStore.fetch();
-      if (_painterListStore.users.isNotEmpty && _scrollController.hasClients)
+      Future.microtask(
+        () => _storeNotifier.bind(
+          widget.futureGet,
+          controller: _easyRefreshController,
+        ),
+      );
+      final users = ref.read(painterListStoreProvider(_tag)).users;
+      if (users.isNotEmpty && _scrollController.hasClients) {
         _scrollController.jumpTo(0.0);
+      }
     }
   }
 
@@ -73,39 +90,34 @@ class _PainterListState extends State<PainterList> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (_) {
-      return EasyRefresh(
-        controller: _easyRefreshController,
-        header: PixezDefault.header(context),
-        onLoad: () => _painterListStore.next(),
-        onRefresh: () => _painterListStore.fetch(),
-        child: _painterListStore.users.isNotEmpty
-            ? CustomScrollView(
-                controller: _scrollController,
-                slivers: [
-                  if (widget.header != null)
-                    SliverToBoxAdapter(
-                      child: widget.header!,
-                    ),
-                  _buildList(),
-                ],
-              )
-            : Container(),
-      );
-    });
+    final users = ref.watch(painterListStoreProvider(_tag)).users;
+    return EasyRefresh(
+      controller: _easyRefreshController,
+      header: PixezDefault.header(context),
+      onLoad: () => _storeNotifier.next(),
+      onRefresh: () => _storeNotifier.fetch(),
+      child: users.isNotEmpty
+          ? CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                if (widget.header != null)
+                  SliverToBoxAdapter(child: widget.header!),
+                _buildList(users),
+              ],
+            )
+          : Container(),
+    );
   }
 
-  Widget _buildList() {
+  Widget _buildList(List<UserPreviews> users) {
     return SliverWaterfallFlow(
       delegate: SliverChildBuilderDelegate((context, index) {
-        final data = _painterListStore.users[index];
-        return PainterCard(
-          user: data,
-          isNovel: widget.isNovel,
-        );
-      }, childCount: _painterListStore.users.length),
+        final data = users[index];
+        return PainterCard(user: data, isNovel: widget.isNovel);
+      }, childCount: users.length),
       gridDelegate: SliverWaterfallFlowDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 600),
+        maxCrossAxisExtent: 600,
+      ),
     );
   }
 }

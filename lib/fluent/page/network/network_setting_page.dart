@@ -5,16 +5,17 @@ import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/network/network_mode.dart';
+import 'package:pixez/page/splash/splash_store.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-class NetworkSettingPage extends StatefulWidget {
+class NetworkSettingPage extends ConsumerStatefulWidget {
   @override
   _NetworkSettingPageState createState() => _NetworkSettingPageState();
 }
 
-class _NetworkSettingPageState extends State<NetworkSettingPage> {
+class _NetworkSettingPageState extends ConsumerState<NetworkSettingPage> {
   int apiStatus = 0;
   int imgStatus = 0;
   String message = "";
@@ -84,6 +85,7 @@ class _NetworkSettingPageState extends State<NetworkSettingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final splashStore = ref.watch(splashStoreProvider);
     return ContentDialog(
       title: Text("网络诊断"),
       content: ListView(

@@ -14,9 +14,10 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 class ColorPickPage extends StatefulWidget {
   final Color initialColor;
@@ -67,12 +68,12 @@ class _ColorPickPageState extends State<ColorPickPage> {
   }
 }
 
-class ThemePage extends StatefulWidget {
+class ThemePage extends ConsumerStatefulWidget {
   @override
   _ThemePageState createState() => _ThemePageState();
 }
 
-class _ThemePageState extends State<ThemePage> with TickerProviderStateMixin {
+class _ThemePageState extends ConsumerState<ThemePage> {
   @override
   void initState() {
     super.initState();
@@ -80,99 +81,102 @@ class _ThemePageState extends State<ThemePage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(
-      builder: (context) => ContentDialog(
-        title: Text(I18n.of(context).skin),
-        constraints: BoxConstraints(
-          maxHeight: userSetting.useDynamicColor ? 350 : 400,
-          maxWidth: 400,
-        ),
-        content: Column(
-          children: [
-            ListTile(
-              title: Text(I18n.of(context).theme),
-              trailing: ComboBox<int>(
-                items: [
-                  ComboBoxItem(child: Text(I18n.of(context).system), value: 0),
-                  ComboBoxItem(child: Text(I18n.of(context).light), value: 1),
-                  ComboBoxItem(child: Text(I18n.of(context).dark), value: 2),
-                ],
-                value: userSetting.themeMode.index,
-                onChanged: (i) {
-                  if (i == null) return;
-                  userSetting.setThemeMode(i);
-                },
+    final userSetting = ref.watch(userSettingProvider);
+    return ContentDialog(
+      title: Text(I18n.of(context).skin),
+      constraints: BoxConstraints(
+        maxHeight: userSetting.useDynamicColor ? 350 : 400,
+        maxWidth: 400,
+      ),
+      content: Column(
+        children: [
+          ListTile(
+            title: Text(I18n.of(context).theme),
+            trailing: ComboBox<int>(
+              items: [
+                ComboBoxItem(child: Text(I18n.of(context).system), value: 0),
+                ComboBoxItem(child: Text(I18n.of(context).light), value: 1),
+                ComboBoxItem(child: Text(I18n.of(context).dark), value: 2),
+              ],
+              value: userSetting.themeMode.index,
+              onChanged: (i) {
+                if (i == null) return;
+                ref.read(userSettingProvider.notifier).setThemeMode(i);
+              },
+            ),
+          ),
+          ListTile(
+            title: Text(
+              "AMOLED",
+              style: TextStyle(
+                color: FluentTheme.of(context).accentColor,
+                fontSize: 16,
               ),
             ),
-            ListTile(
-              title: Text(
-                "AMOLED",
-                style: TextStyle(
-                  color: FluentTheme.of(context).accentColor,
-                  fontSize: 16,
-                ),
-              ),
-              trailing: ToggleSwitch(
-                checked: userSetting.isAMOLED,
-                onChanged: (v) => userSetting.setIsAMOLED(v),
+            trailing: ToggleSwitch(
+              checked: userSetting.isAMOLED,
+              onChanged: (v) =>
+                  ref.read(userSettingProvider.notifier).setIsAMOLED(v),
+            ),
+          ),
+          ListTile(
+            title: Text(
+              "Pixiv UWP Style",
+              style: TextStyle(
+                color: FluentTheme.of(context).accentColor,
+                fontSize: 16,
               ),
             ),
-            ListTile(
-              title: Text(
-                "Pixiv UWP Style",
-                style: TextStyle(
-                  color: FluentTheme.of(context).accentColor,
-                  fontSize: 16,
-                ),
-              ),
-              trailing: ToggleSwitch(
-                checked: userSetting.isTopMode,
-                onChanged: (v) => userSetting.setIsTopMode(v),
-              ),
+            trailing: ToggleSwitch(
+              checked: userSetting.isTopMode,
+              onChanged: (v) =>
+                  ref.read(userSettingProvider.notifier).setIsTopMode(v),
             ),
-            ListTile(
-              // title: Text(I18n.of(context).dynamic_color),
-              title: Text(I18n.of(context).system),
-              trailing: ToggleSwitch(
-                checked: userSetting.useDynamicColor,
-                onChanged: (v) => userSetting.setUseDynamicColor(v),
-              ),
+          ),
+          ListTile(
+            // title: Text(I18n.of(context).dynamic_color),
+            title: Text(I18n.of(context).system),
+            trailing: ToggleSwitch(
+              checked: userSetting.useDynamicColor,
+              onChanged: (v) =>
+                  ref.read(userSettingProvider.notifier).setUseDynamicColor(v),
             ),
-            if (!userSetting.useDynamicColor)
-              ListTile(
-                title: Text(I18n.of(context).seed_color),
-                trailing: SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: userSetting.seedColor,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+          ),
+          if (!userSetting.useDynamicColor)
+            ListTile(
+              title: Text(I18n.of(context).seed_color),
+              trailing: SizedBox(
+                width: 30,
+                height: 30,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: userSetting.seedColor,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                onPressed: _pickColor,
               ),
-          ],
-        ),
-        actions: [
-          FilledButton(
-            child: Text(I18n.of(context).ok),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
+              onPressed: _pickColor,
+            ),
         ],
       ),
+      actions: [
+        FilledButton(
+          child: Text(I18n.of(context).ok),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 
   _pickColor() async {
+    final userSetting = ref.read(userSettingProvider);
     Color? result = await showDialog(
       context: context,
       builder: (context) => ColorPickPage(initialColor: userSetting.seedColor),
     );
     if (result != null) {
-      await userSetting.setThemeData(result);
-      topStore.setTop("main");
+      await ref.read(userSettingProvider.notifier).setThemeData(result);
+      ref.read(topStoreProvider).setTop("main");
     }
   }
 }

@@ -15,29 +15,33 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/tags.dart';
 import 'package:pixez/fluent/page/search/result/painter/search_result_painter_page.dart';
 import 'package:pixez/fluent/page/search/result_illust_list.dart';
+import 'package:pixez/store/tag_history_store.dart';
 
-class ResultPage extends StatefulWidget {
+class ResultPage extends ConsumerStatefulWidget {
   final String word;
   final String translatedName;
 
   const ResultPage({Key? key, required this.word, this.translatedName = ''})
-      : super(key: key);
+    : super(key: key);
 
   @override
   _ResultPageState createState() => _ResultPageState();
 }
 
-class _ResultPageState extends State<ResultPage> {
+class _ResultPageState extends ConsumerState<ResultPage> {
   @override
   void initState() {
     super.initState();
-    tagHistoryStore.insert(
-        TagsPersist(name: widget.word, translatedName: widget.translatedName));
+    ref
+        .read(tagHistoryStoreProvider.notifier)
+        .insert(
+          TagsPersist(name: widget.word, translatedName: widget.translatedName),
+        );
   }
 
   int index = 0;

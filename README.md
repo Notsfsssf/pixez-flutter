@@ -34,7 +34,7 @@
 
 利用 PlatformChannel，可以为不同平台编写不同的平台特性的独有功能；
 
-应用使用了 `mobx`，`flutter_bloc` (逐步弃用)，`provider` 进行状态管理，`custompainter` 来播放 ugoira。
+应用使用了 `Riverpod` 进行状态管理，`custompainter` 来播放 ugoira。
 
 ## 贡献 / Contribute
 

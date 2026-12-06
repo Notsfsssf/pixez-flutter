@@ -14,25 +14,28 @@
  */
 import 'dart:io';
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixez/constants.dart';
+import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/hello/android_hello_page.dart';
 import 'package:pixez/page/hello/hello_page.dart';
 import 'package:pixez/page/hello/setting/setting_page.dart';
 import 'package:pixez/page/novel/new/novel_new_page.dart';
 import 'package:pixez/page/novel/rank/novel_rank_page.dart';
+import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:pixez/page/novel/recom/novel_recom_page.dart';
 import 'package:pixez/page/novel/search/novel_search_page.dart';
 
-class NovelRail extends StatefulWidget {
+class NovelRail extends ConsumerStatefulWidget {
   @override
   _NovelRailState createState() => _NovelRailState();
 }
 
-class _NovelRailState extends State<NovelRail> {
+class _NovelRailState extends ConsumerState<NovelRail> {
   int selectedIndex = 0;
   DateTime? _preTime;
   final _pageList = [
@@ -40,7 +43,7 @@ class _NovelRailState extends State<NovelRail> {
     NovelRankPage(),
     NovelNewPage(),
     NovelSearchPage(),
-    SettingPage()
+    SettingPage(),
   ];
   late PageController _pageController;
 
@@ -48,8 +51,10 @@ class _NovelRailState extends State<NovelRail> {
   void initState() {
     _pageController = PageController();
     Constants.type = 1;
-    fetcher.context = context;
     super.initState();
+    Future.microtask(() {
+      ref.read(fetcherProvider).context = context;
+    });
   }
 
   @override
@@ -60,11 +65,14 @@ class _NovelRailState extends State<NovelRail> {
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     return PopScope(
       onPopInvokedWithResult: (didPop, result) async {
-        userSetting.setAnimContainer(!userSetting.animContainer);
+        ref
+            .read(userSettingProvider.notifier)
+            .setAnimContainer(!ref.read(userSettingProvider).animContainer);
         if (didPop) return;
-        if (!userSetting.isReturnAgainToExit) {
+        if (!ref.read(userSettingProvider).isReturnAgainToExit) {
           return;
         }
         if (_preTime == null ||
@@ -72,37 +80,44 @@ class _NovelRailState extends State<NovelRail> {
           setState(() {
             _preTime = DateTime.now();
           });
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            duration: Duration(seconds: 1),
-            content: Text(I18n.of(context).return_again_to_exit),
-          ));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              duration: Duration(seconds: 1),
+              content: Text(I18n.of(context).return_again_to_exit),
+            ),
+          );
         }
       },
-      canPop: !userSetting.isReturnAgainToExit ||
+      canPop:
+          !userSetting.isReturnAgainToExit ||
           _preTime != null &&
               DateTime.now().difference(_preTime!) <= Duration(seconds: 2),
       child: Scaffold(
         floatingActionButton: FloatingActionButton(
           onPressed: () {
-            Navigator.of(context).pushReplacement(MaterialPageRoute(
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
                 builder: (context) => Platform.isIOS || Platform.isMacOS
                     ? HelloPage()
-                    : AndroidHelloPage()));
+                    : AndroidHelloPage(),
+              ),
+            );
           },
           child: Icon(Icons.picture_in_picture),
         ),
         bottomNavigationBar: _buildNavigationBar(context),
         body: PageView.builder(
-            itemCount: _pageList.length,
-            controller: _pageController,
-            onPageChanged: (index) {
-              setState(() {
-                this.selectedIndex = index;
-              });
-            },
-            itemBuilder: (context, index) {
-              return _pageList[index];
-            }),
+          itemCount: _pageList.length,
+          controller: _pageController,
+          onPageChanged: (index) {
+            setState(() {
+              this.selectedIndex = index;
+            });
+          },
+          itemBuilder: (context, index) {
+            return _pageList[index];
+          },
+        ),
       ),
     );
   }
@@ -111,24 +126,31 @@ class _NovelRailState extends State<NovelRail> {
     return NavigationBar(
       destinations: [
         NavigationDestination(
-            icon: Icon(Icons.home), label: I18n.of(context).home),
+          icon: Icon(Icons.home),
+          label: I18n.of(context).home,
+        ),
         NavigationDestination(
-            icon: Icon(
-              Icons.leaderboard,
-            ),
-            label: I18n.of(context).rank),
+          icon: Icon(Icons.leaderboard),
+          label: I18n.of(context).rank,
+        ),
         NavigationDestination(
-            icon: Icon(Icons.favorite), label: I18n.of(context).news),
+          icon: Icon(Icons.favorite),
+          label: I18n.of(context).news,
+        ),
         NavigationDestination(
-            icon: Icon(Icons.search), label: I18n.of(context).search),
+          icon: Icon(Icons.search),
+          label: I18n.of(context).search,
+        ),
         NavigationDestination(
-            icon: Icon(Icons.settings), label: I18n.of(context).setting)
+          icon: Icon(Icons.settings),
+          label: I18n.of(context).setting,
+        ),
       ],
       selectedIndex: selectedIndex,
       onDestinationSelected: (index) {
         HapticUtil.selectionClick();
         if (this.selectedIndex == index) {
-          topStore.setTop("${index + 1}00");
+          ref.read(topStoreProvider).setTop("${index + 1}00");
         }
         setState(() {
           this.selectedIndex = index;

@@ -14,21 +14,33 @@
  *
  */
 
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/tags.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'suggestion_store.freezed.dart';
 part 'suggestion_store.g.dart';
 
-class SuggestionStore = _SuggestionStoreBase with _$SuggestionStore;
+@freezed
+abstract class SuggestionState with _$SuggestionState {
+  const factory SuggestionState({AutoWords? autoWords}) = _SuggestionState;
+}
 
-abstract class _SuggestionStoreBase with Store {
-  @observable
-  AutoWords? autoWords;
-  fetch(String query) async {
+@riverpod
+class SuggestionStore extends _$SuggestionStore {
+  @override
+  SuggestionState build() {
+    return const SuggestionState();
+  }
+
+  Future<void> fetch(String query) async {
     try {
-      AutoWords autoWords =
-          await apiClient.getSearchAutoCompleteKeywords(query);
-      this.autoWords = autoWords;
+      AutoWords autoWords = await apiClient.getSearchAutoCompleteKeywords(
+        query,
+      );
+      if (!ref.mounted) return;
+      state = state.copyWith(autoWords: autoWords);
     } catch (e) {}
   }
 }

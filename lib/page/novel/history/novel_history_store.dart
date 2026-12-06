@@ -5,60 +5,70 @@
  * the terms of the GNU General Public License as published by the Free Software
  * Foundation, either version 3 of the License, or (at your option) any later version.
  *
- *  This program is distributed in the hope that it will be useful, but WITHOUT ANY
- *  WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
- *  FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
  *
- *  You should have received a copy of the GNU General Public License along with
- *  this program. If not, see <http://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <http://www.gnu.org/licenses/>.
  */
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mobx/mobx.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/novel_persist.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 import 'package:pixez_saf/pixez_saf.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'novel_history_store.freezed.dart';
 part 'novel_history_store.g.dart';
 
-class NovelHistoryStore = _NovelHistoryStoreBase with _$NovelHistoryStore;
+@freezed
+abstract class NovelHistoryState with _$NovelHistoryState {
+  const factory NovelHistoryState({@Default([]) List<NovelPersist> data}) =
+      _NovelHistoryState;
+}
 
-abstract class _NovelHistoryStoreBase with Store {
+@Riverpod(keepAlive: true)
+class NovelHistoryStore extends _$NovelHistoryStore {
   NovelPersistProvider novelPersistProvider = NovelPersistProvider();
-  ObservableList<NovelPersist> data = ObservableList();
 
-  @action
-  fetch() async {
-    await novelPersistProvider.open();
-    final result = await novelPersistProvider.getAllAccount();
-    data.clear();
-    data.addAll(result);
+  @override
+  NovelHistoryState build() {
+    return const NovelHistoryState();
   }
 
-  @action
-  insert(Novel novel) async {
+  Future<void> fetch() async {
     await novelPersistProvider.open();
-    await novelPersistProvider.insert(NovelPersist(
+    final result = await novelPersistProvider.getAllAccount();
+    state = NovelHistoryState(data: result);
+  }
+
+  Future<void> insert(Novel novel) async {
+    await novelPersistProvider.open();
+    await novelPersistProvider.insert(
+      NovelPersist(
         time: DateTime.now().millisecondsSinceEpoch,
         userId: novel.user.id,
         title: novel.title,
         userName: novel.user.name,
         pictureUrl: novel.imageUrls.squareMedium,
-        novelId: novel.id));
+        novelId: novel.id,
+      ),
+    );
     await fetch();
   }
 
-  @action
-  delete(int id) async {
+  Future<void> delete(int id) async {
     await novelPersistProvider.open();
     await novelPersistProvider.delete(id);
     await fetch();
   }
 
-  deleteAll() async {
+  Future<void> deleteAll() async {
     await novelPersistProvider.open();
     await novelPersistProvider.deleteAll();
     await fetch();
@@ -73,12 +83,13 @@ abstract class _NovelHistoryStoreBase with Store {
     maps.forEach((illust) {
       var novelMap = Map.from(illust);
       var novelPersist = NovelPersist(
-          novelId: novelMap['novel_id'],
-          userId: novelMap['user_id'],
-          pictureUrl: novelMap['picture_url'],
-          time: novelMap['time'],
-          title: novelMap['title'],
-          userName: novelMap['user_name']);
+        novelId: novelMap['novel_id'],
+        userId: novelMap['user_id'],
+        pictureUrl: novelMap['picture_url'],
+        time: novelMap['time'],
+        title: novelMap['title'],
+        userName: novelMap['user_name'],
+      );
       novelPersistProvider.insert(novelPersist);
     });
   }
@@ -90,8 +101,10 @@ abstract class _NovelHistoryStoreBase with Store {
     if (Platform.isIOS) {
       await Sharer.exportUint8List(context, uint8List, "novelpersist.json");
     } else {
-      final uriStr =
-          await SAFPlugin.createFile("novelpersist.json", "application/json");
+      final uriStr = await SAFPlugin.createFile(
+        "novelpersist.json",
+        "application/json",
+      );
       if (uriStr == null) return;
       await SAFPlugin.writeUri(uriStr, uint8List);
     }

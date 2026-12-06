@@ -15,49 +15,67 @@
  */
 
 import 'package:easy_refresh/easy_refresh.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/illust_bookmark_tags_response.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'bookmark_tag_store.freezed.dart';
 part 'bookmark_tag_store.g.dart';
 
-class BookMarkTagStore = _BookMarkTagStoreBase with _$BookMarkTagStore;
+@freezed
+abstract class BookMarkTagState with _$BookMarkTagState {
+  const factory BookMarkTagState({
+    @Default([]) List<BookmarkTag> bookmarkTags,
+  }) = _BookMarkTagState;
+}
 
-abstract class _BookMarkTagStoreBase with Store {
-  ObservableList<BookmarkTag> bookmarkTags = ObservableList();
-  final EasyRefreshController _controller;
-  final int id;
+@riverpod
+class BookMarkTagStore extends _$BookMarkTagStore {
+  EasyRefreshController? controller;
   String? nextUrl;
-  _BookMarkTagStoreBase(this.id, this._controller);
-  @action
-  fetch(String restrict) async {
+
+  @override
+  BookMarkTagState build(int id, String restrict) {
+    return const BookMarkTagState();
+  }
+
+  Future<void> fetch() async {
     nextUrl = null;
     try {
-      var result =
-          await apiClient.getUserBookmarkTagsIllust(id, restrict: restrict);
+      var result = await apiClient.getUserBookmarkTagsIllust(
+        id,
+        restrict: restrict,
+      );
+      if (!ref.mounted) return;
       nextUrl = result.nextUrl;
-      bookmarkTags.clear();
-      bookmarkTags.addAll(result.bookmarkTags);
-      _controller.finishRefresh(IndicatorResult.success);
+      state = state.copyWith(bookmarkTags: [...result.bookmarkTags]);
+      controller?.finishRefresh(IndicatorResult.success);
     } catch (e) {
-      _controller.finishRefresh(IndicatorResult.fail);
+      if (!ref.mounted) return;
+      controller?.finishRefresh(IndicatorResult.fail);
     }
   }
 
-  @action
-  next() async {
+  Future<void> next() async {
     if (nextUrl != null && nextUrl!.isNotEmpty) {
       try {
         final result = await apiClient.getNext(nextUrl!);
+        if (!ref.mounted) return;
         var r = IllustBookmarkTagsResponse.fromJson(result.data);
         nextUrl = r.nextUrl;
-        bookmarkTags.addAll(r.bookmarkTags);
-        _controller.finishLoad(
-            nextUrl == null ? IndicatorResult.noMore : IndicatorResult.success);
+        state = state.copyWith(
+          bookmarkTags: [...state.bookmarkTags, ...r.bookmarkTags],
+        );
+        controller?.finishLoad(
+          nextUrl == null ? IndicatorResult.noMore : IndicatorResult.success,
+        );
       } catch (e) {
-        _controller.finishLoad(IndicatorResult.fail);
+        if (!ref.mounted) return;
+        controller?.finishLoad(IndicatorResult.fail);
       }
     } else {
-      _controller.finishLoad(IndicatorResult.noMore);
+      controller?.finishLoad(IndicatorResult.noMore);
     }
   }
 }

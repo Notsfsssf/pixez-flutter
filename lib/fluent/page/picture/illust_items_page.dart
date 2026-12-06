@@ -2,7 +2,7 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/clipboard_plugin.dart';
 import 'package:pixez/fluent/component/ban_page.dart';
 import 'package:pixez/fluent/component/context_menu.dart';
@@ -16,7 +16,6 @@ import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/utils.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/ban_illust_id.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/fluent/page/comment/comment_page.dart';
@@ -29,27 +28,27 @@ import 'package:pixez/fluent/page/zoom/photo_zoom_page.dart';
 import 'package:pixez/page/picture/illust_about_store.dart';
 import 'package:pixez/page/picture/illust_store.dart';
 import 'package:pixez/page/user/user_store.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';
 
-abstract class IllustItemsPage extends StatefulWidget {
+abstract class IllustItemsPage extends ConsumerStatefulWidget {
   final int id;
   final String? heroString;
-  final IllustStore? store;
+  final Illusts? illusts;
 
   const IllustItemsPage({
     Key? key,
     required this.id,
     this.heroString,
-    this.store,
+    this.illusts,
   }) : super(key: key);
 }
 
-abstract class IllustItemsPageState extends State<IllustItemsPage>
+abstract class IllustItemsPageState extends ConsumerState<IllustItemsPage>
     with AutomaticKeepAliveClientMixin {
-  UserStore? userStore;
-  late IllustStore illustStore;
-  late IllustAboutStore aboutStore;
   final EasyRefreshController refreshController = EasyRefreshController(
     controlFinishLoad: true,
     controlFinishRefresh: true,
@@ -57,26 +56,39 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
   final ScrollController scrollController = ScrollController();
   bool tempView = false;
 
+  IllustStoreState get illustStore =>
+      ref.watch(illustStoreProvider(widget.id, widget.illusts));
+
+  IllustAboutState get aboutStore =>
+      ref.watch(illustAboutStoreProvider(widget.id));
+
+  void fetchIllust() {
+    Future.microtask(
+      () => ref
+          .read(illustStoreProvider(widget.id, widget.illusts).notifier)
+          .fetch(),
+    );
+  }
+
   @override
   void initState() {
-    // widget.relay.more =
-    //     () => buildshowBottomSheet(context, _illustStore.illusts!);
-
-    illustStore = widget.store ?? IllustStore(widget.id, null);
-    illustStore.fetch();
-    aboutStore = IllustAboutStore(widget.id, refreshController);
-
-    initializeScrollController(scrollController, aboutStore.next);
     super.initState();
+    ref.read(illustAboutStoreProvider(widget.id).notifier).controller =
+        refreshController;
+    initializeScrollController(
+      scrollController,
+      () => ref.read(illustAboutStoreProvider(widget.id).notifier).next(),
+    );
+    fetchIllust();
   }
 
   @override
   void didUpdateWidget(covariant IllustItemsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.store != widget.store) {
-      illustStore = widget.store ?? IllustStore(widget.id, null);
-      illustStore.fetch();
-      aboutStore = IllustAboutStore(widget.id, refreshController);
+    if (oldWidget.illusts != widget.illusts) {
+      ref.read(illustAboutStoreProvider(widget.id).notifier).controller =
+          refreshController;
+      fetchIllust();
       LPrinter.d("state change");
     }
   }
@@ -86,13 +98,13 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
         scrollController.hasClients &&
         scrollController.offset + 180 >=
             scrollController.position.maxScrollExtent &&
-        aboutStore.illusts.isEmpty)
-      aboutStore.next();
+        ref.read(illustAboutStoreProvider(widget.id)).illusts.isEmpty) {
+      ref.read(illustAboutStoreProvider(widget.id).notifier).next();
+    }
   }
 
   @override
   void dispose() {
-    illustStore.dispose();
     scrollController.dispose();
     refreshController.dispose();
     super.dispose();
@@ -101,89 +113,87 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final illustState = illustStore;
+    final mute = ref.watch(muteStoreProvider);
     return ScaffoldPage(
-      content: Observer(
-        builder: (_) {
-          if (!tempView)
-            for (var i in muteStore.banillusts) {
-              if (i.illustId == widget.id.toString()) {
-                return BanPage(
-                  name: "${I18n.of(context).illust}\n${i.name}\n",
-                  onPressed: () {
-                    setState(() {
-                      tempView = true;
-                    });
-                  },
-                );
-              }
-            }
-          if (!tempView && illustStore.illusts != null) {
-            for (var j in muteStore.banUserIds) {
-              if (j.userId == illustStore.illusts!.user.id.toString()) {
-                return BanPage(
-                  name: "${I18n.of(context).painter}\n${j.name}\n",
-                  onPressed: () {
-                    setState(() {
-                      tempView = true;
-                    });
-                  },
-                );
-              }
-            }
-            for (var t in muteStore.banTags) {
-              for (var t1 in illustStore.illusts!.tags) {
-                if (t.name == t1.name)
-                  return BanPage(
-                    name: "${I18n.of(context).tag}\n${t.name}\n",
-                    onPressed: () {
-                      setState(() {
-                        tempView = true;
-                      });
-                    },
-                  );
-              }
+      content: () {
+        if (!tempView)
+          for (var i in mute.banillusts) {
+            if (i.illustId == widget.id.toString()) {
+              return BanPage(
+                name: "${I18n.of(context).illust}\n${i.name}\n",
+                onPressed: () {
+                  setState(() {
+                    tempView = true;
+                  });
+                },
+              );
             }
           }
-          return Stack(
-            alignment: AlignmentDirectional.bottomEnd,
-            children: [
-              buildContent(context, illustStore.illusts),
-              Container(
-                margin: EdgeInsets.only(right: 8.0, bottom: 8.0),
-                child: ContextMenu(
-                  child: ButtonTheme(
-                    child: IconButton(
-                      icon: Observer(
-                        builder: (_) => StarIcon(state: illustStore.state),
+        if (!tempView && illustState.illusts != null) {
+          for (var j in mute.banUserIds) {
+            if (j.userId == illustState.illusts!.user.id.toString()) {
+              return BanPage(
+                name: "${I18n.of(context).painter}\n${j.name}\n",
+                onPressed: () {
+                  setState(() {
+                    tempView = true;
+                  });
+                },
+              );
+            }
+          }
+          for (var t in mute.banTags) {
+            for (var t1 in illustState.illusts!.tags) {
+              if (t.name == t1.name)
+                return BanPage(
+                  name: "${I18n.of(context).tag}\n${t.name}\n",
+                  onPressed: () {
+                    setState(() {
+                      tempView = true;
+                    });
+                  },
+                );
+            }
+          }
+        }
+        return Stack(
+          alignment: AlignmentDirectional.bottomEnd,
+          children: [
+            buildContent(context, illustState.illusts),
+            Container(
+              margin: EdgeInsets.only(right: 8.0, bottom: 8.0),
+              child: ContextMenu(
+                child: ButtonTheme(
+                  child: IconButton(
+                    icon: StarIcon(state: illustState.state),
+                    onPressed: star,
+                  ),
+                  data: ButtonThemeData(
+                    iconButtonStyle: ButtonStyle(
+                      backgroundColor: WidgetStateProperty.all(
+                        FluentTheme.of(context).inactiveBackgroundColor,
                       ),
-                      onPressed: star,
-                    ),
-                    data: ButtonThemeData(
-                      iconButtonStyle: ButtonStyle(
-                        backgroundColor: WidgetStateProperty.all(
-                          FluentTheme.of(context).inactiveBackgroundColor,
-                        ),
-                        shadowColor: WidgetStateProperty.all(
-                          FluentTheme.of(context).shadowColor,
-                        ),
-                        shape: WidgetStateProperty.all(CircleBorder()),
+                      shadowColor: WidgetStateProperty.all(
+                        FluentTheme.of(context).shadowColor,
                       ),
+                      shape: WidgetStateProperty.all(CircleBorder()),
                     ),
                   ),
-                  items: [
-                    MenuFlyoutItem(
-                      text: Text(I18n.of(context).favorited_tag),
-                      onPressed: () async {
-                        await showBookMarkTag();
-                      },
-                    ),
-                  ],
                 ),
+                items: [
+                  MenuFlyoutItem(
+                    text: Text(I18n.of(context).favorited_tag),
+                    onPressed: () async {
+                      await showBookMarkTag();
+                    },
+                  ),
+                ],
               ),
-            ],
-          );
-        },
-      ),
+            ),
+          ],
+        );
+      }(),
     );
   }
 
@@ -197,13 +207,11 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
   Widget buildContent(BuildContext context, Illusts? data);
 
   SliverGrid buildRecom() {
+    final list = aboutStore.illusts;
     return SliverGrid(
       delegate: SliverChildBuilderDelegate((BuildContext context, int index) {
-        var list = aboutStore.illusts
-            .map((element) => IllustStore(element.id, element))
-            .toList();
-        return MoreItem(index, list, aboutStore, _pressSave);
-      }, childCount: aboutStore.illusts.length),
+        return MoreItem(index, list, _pressSave);
+      }, childCount: list.length),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
       ),
@@ -305,7 +313,9 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
           Text('${illustStore.errorMessage}', maxLines: 5),
           FilledButton(
             onPressed: () {
-              illustStore.fetch();
+              ref
+                  .read(illustStoreProvider(widget.id, widget.illusts).notifier)
+                  .fetch();
             },
             child: Text(I18n.of(context).refresh),
           ),
@@ -315,6 +325,7 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
   }
 
   Widget buildIllustsItem(int index, Illusts illust, double height) {
+    final userSetting = ref.watch(userSettingProvider);
     if (illust.type == "manga") {
       String url = illust.managaDetailImageUrl(index);
       if (index == 0)
@@ -390,112 +401,111 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
   }
 
   Widget buildNameAvatar(BuildContext context, Illusts illust) {
-    if (userStore == null)
-      userStore = UserStore(illust.user.id, null, illust.user);
-    return Observer(
-      builder: (_) {
-        Future.delayed(Duration(seconds: 2), () {
-          _loadAbout();
-        });
-        return ContextMenu(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Padding(
-                child: Container(
-                  height: 70,
-                  width: 70,
-                  child: Stack(
-                    children: <Widget>[
-                      Center(
-                        child: SizedBox(
-                          height: 70,
-                          width: 70,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: userStore!.isFollow
-                                  ? Colors.yellow
-                                  : FluentTheme.of(context).accentColor,
+    // Same key as UsersPage uses so follow state stays in sync across pages.
+    final userProvider = userStoreProvider(illust.user.id, null);
+    final userState = ref.watch(userProvider);
+    Future.delayed(Duration(seconds: 2), () {
+      _loadAbout();
+    });
+    return ContextMenu(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Padding(
+            child: Container(
+              height: 70,
+              width: 70,
+              child: Stack(
+                children: <Widget>[
+                  Center(
+                    child: SizedBox(
+                      height: 70,
+                      width: 70,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color:
+                              (userState.isFollow ||
+                                  (illust.user.isFollowed ?? false))
+                              ? Colors.yellow
+                              : FluentTheme.of(context).accentColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: Hero(
+                      tag:
+                          illust.user.profileImageUrls.medium +
+                          this.hashCode.toString(),
+                      child: PainterAvatar(
+                        url: illust.user.profileImageUrls.medium,
+                        id: illust.user.id,
+                        onTap: () async {
+                          await Leader.push(
+                            context,
+                            UsersPage(
+                              id: illust.user.id,
+                              heroTag: this.hashCode.toString(),
                             ),
-                          ),
-                        ),
+                            icon: Icon(FluentIcons.account_browser),
+                            title: Text(
+                              I18n.of(context).painter_id + '${illust.user.id}',
+                            ),
+                          );
+                          illust.user.isFollowed = ref
+                              .read(userProvider)
+                              .isFollow;
+                        },
                       ),
-                      Center(
-                        child: Hero(
-                          tag:
-                              illust.user.profileImageUrls.medium +
-                              this.hashCode.toString(),
-                          child: PainterAvatar(
-                            url: illust.user.profileImageUrls.medium,
-                            id: illust.user.id,
-                            onTap: () async {
-                              await Leader.push(
-                                context,
-                                UsersPage(
-                                  id: illust.user.id,
-                                  userStore: userStore,
-                                  heroTag: this.hashCode.toString(),
-                                ),
-                                icon: Icon(FluentIcons.account_browser),
-                                title: Text(
-                                  I18n.of(context).painter_id +
-                                      '${illust.user.id}',
-                                ),
-                              );
-                              illustStore.illusts!.user.isFollowed =
-                                  userStore!.isFollow;
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                padding: EdgeInsets.all(8.0),
+                ],
               ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(8.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        illust.title,
-                        style: TextStyle(
-                          color: FluentTheme.of(context).accentColor,
-                        ),
-                      ),
-                      Container(height: 4.0),
-                      Hero(
-                        tag: illust.user.name + this.hashCode.toString(),
-                        child: Text(
-                          illust.user.name,
-                          style: FluentTheme.of(context).typography.body,
-                        ),
-                      ),
-                      Text(
-                        illust.createDate.toShortTime(),
-                        style: FluentTheme.of(context).typography.caption,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          items: [
-            MenuFlyoutItem(
-              text: Text(I18n.of(context).follow),
-              onPressed: () async {
-                await userStore!.follow();
-              },
             ),
-          ],
-        );
-      },
+            padding: EdgeInsets.all(8.0),
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.all(8.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    illust.title,
+                    style: TextStyle(
+                      color: FluentTheme.of(context).accentColor,
+                    ),
+                  ),
+                  Container(height: 4.0),
+                  Hero(
+                    tag: illust.user.name + this.hashCode.toString(),
+                    child: Text(
+                      illust.user.name,
+                      style: FluentTheme.of(context).typography.body,
+                    ),
+                  ),
+                  Text(
+                    illust.createDate.toShortTime(),
+                    style: FluentTheme.of(context).typography.caption,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      items: [
+        MenuFlyoutItem(
+          text: Text(I18n.of(context).follow),
+          onPressed: () async {
+            await ref.read(userProvider.notifier).follow();
+            illust.user.isFollowed = ref.read(userProvider).isFollow;
+          },
+        ),
+      ],
     );
   }
 
@@ -516,9 +526,8 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
                 children: [
                   Text(
                     I18n.of(context).muti_choice_save,
-                    style: FluentTheme.of(context).typography.title?.copyWith(
-                      color: FluentTheme.of(context).accentColor,
-                    ),
+                    style: FluentTheme.of(context).typography.title
+                        ?.copyWith(color: FluentTheme.of(context).accentColor),
                   ),
                   Text(illust.title),
                 ],
@@ -579,14 +588,22 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
                 FilledButton(
                   child: Text(I18n.of(context).save),
                   onPressed: () {
-                    if (userSetting.starAfterSave && (illustStore.state == 0)) {
-                      illustStore.star(
-                        restrict: userSetting.defaultPrivateLike
-                            ? "private"
-                            : "public",
-                      );
+                    final setting = ref.read(userSettingProvider);
+                    final provider = illustStoreProvider(
+                      widget.id,
+                      widget.illusts,
+                    );
+                    if (setting.starAfterSave &&
+                        (ref.read(provider).state == 0)) {
+                      ref
+                          .read(provider.notifier)
+                          .star(
+                            restrict: setting.defaultPrivateLike
+                                ? "private"
+                                : "public",
+                          );
                     }
-                    saveStore.saveChoiceImage(illust, indexs);
+                    ref.read(saveStoreProvider).saveChoiceImage(illust, indexs);
                     Navigator.of(context).pop();
                   },
                 ),
@@ -639,10 +656,14 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
       LPrinter.d(result);
       String restrict = result['restrict'];
       List<String>? tags = result['tags'];
-      if (userSetting.saveAfterStar && (illustStore.state == 0)) {
-        saveStore.saveImage(illustStore.illusts!);
+      final setting = ref.read(userSettingProvider);
+      final provider = illustStoreProvider(widget.id, widget.illusts);
+      if (setting.saveAfterStar && (ref.read(provider).state == 0)) {
+        ref.read(saveStoreProvider).saveImage(ref.read(provider).illusts!);
       }
-      illustStore.star(restrict: restrict, tags: tags, force: true);
+      ref
+          .read(provider.notifier)
+          .star(restrict: restrict, tags: tags, force: true);
     }
   }
 
@@ -701,9 +722,8 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
               if (data.illustAIType == 2)
                 Text(
                   "${I18n.of(context).ai_generated}",
-                  style: FluentTheme.of(context).typography.caption!.copyWith(
-                    color: FluentTheme.of(context).accentColor,
-                  ),
+                  style: FluentTheme.of(context).typography.caption!
+                      .copyWith(color: FluentTheme.of(context).accentColor),
                 ),
               for (var f in data.tags) buildRow(context, f),
             ],
@@ -755,31 +775,35 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
   }
 
   Future<void> star() async {
-    if (userSetting.saveAfterStar && (illustStore.state == 0)) {
-      saveStore.saveImage(illustStore.illusts!);
+    final userSetting = ref.read(userSettingProvider);
+    final provider = illustStoreProvider(widget.id, widget.illusts);
+    final illustState = ref.read(provider);
+    if (userSetting.saveAfterStar && (illustState.state == 0)) {
+      ref.read(saveStoreProvider).saveImage(illustState.illusts!);
     }
     // TODO: 添加配置项 开关和过滤器
     final List<String>? tags;
     if (userSetting.autoTagWhenStar) {
       final filters = [RegExp(r"\d+users入り")];
-      tags = illustStore.illusts?.tags
+      tags = illustState.illusts?.tags
           .map((tag) => tag.name)
           .where((tag) => !filters.any((regex) => regex.hasMatch(tag)))
           .toList();
     } else {
       tags = null;
     }
-    bool success = await illustStore.star(
-      restrict: userSetting.defaultPrivateLike ? "private" : "public",
-      tags: tags,
-    );
+    bool success = await ref
+        .read(provider.notifier)
+        .star(
+          restrict: userSetting.defaultPrivateLike ? "private" : "public",
+          tags: tags,
+        );
     if (success && userSetting.followAfterStar) {
-      bool followSuccess = await illustStore.followAfterStar();
+      bool followSuccess = await ref.read(provider.notifier).followAfterStar();
       if (followSuccess) {
-        userStore?.isFollow = true;
         BotToast.showText(
           text:
-              "${illustStore.illusts!.user.name} ${I18n.of(context).followed}",
+              "${illustState.illusts!.user.name} ${I18n.of(context).followed}",
         );
       }
     }
@@ -787,11 +811,13 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
 
   Future<void> _pressSave(Illusts illust, int index) async {
     HapticUtil.heavy();
-    saveStore.saveImage(illust, index: index);
-    if (userSetting.starAfterSave && (illustStore.state == 0)) {
-      illustStore.star(
-        restrict: userSetting.defaultPrivateLike ? "private" : "public",
-      );
+    ref.read(saveStoreProvider).saveImage(illust, index: index);
+    final setting = ref.read(userSettingProvider);
+    final provider = illustStoreProvider(widget.id, widget.illusts);
+    if (setting.starAfterSave && (ref.read(provider).state == 0)) {
+      ref
+          .read(provider.notifier)
+          .star(restrict: setting.defaultPrivateLike ? "private" : "public");
     }
     return;
   }
@@ -800,7 +826,7 @@ abstract class IllustItemsPageState extends State<IllustItemsPage>
   bool get wantKeepAlive => false;
 }
 
-class IllustItem extends StatelessWidget {
+class IllustItem extends ConsumerWidget {
   final int index;
   final Illusts data;
   final IllustItemsPage widget;
@@ -818,7 +844,7 @@ class IllustItem extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ContextMenu(
       child: IconButton(
         onPressed: () {
@@ -855,7 +881,9 @@ class IllustItem extends StatelessWidget {
           text: Text(I18n.of(context).copymessage),
           leading: Icon(FluentIcons.library),
           onPressed: () async {
-            final str = userSetting.illustToShareInfoText(data);
+            final str = ref
+                .read(userSettingProvider.notifier)
+                .illustToShareInfoText(data);
             await Clipboard.setData(ClipboardData(text: str));
             BotToast.showText(text: I18n.of(context).copied_to_clipboard);
           },
@@ -884,12 +912,14 @@ class IllustItem extends StatelessWidget {
           text: Text(I18n.of(context).ban),
           leading: Icon(FluentIcons.brightness),
           onPressed: () async {
-            await muteStore.insertBanIllusts(
-              BanIllustIdPersist(
-                illustId: widget.id.toString(),
-                name: data.title,
-              ),
-            );
+            await ref
+                .read(muteStoreProvider.notifier)
+                .insertBanIllusts(
+                  BanIllustIdPersist(
+                    illustId: widget.id.toString(),
+                    name: data.title,
+                  ),
+                );
           },
         ),
         MenuFlyoutItem(
@@ -929,11 +959,10 @@ class IllustItem extends StatelessWidget {
 /// 相关图片
 class MoreItem extends StatelessWidget {
   final int index;
-  final List<IllustStore> list;
-  final IllustAboutStore _aboutStore;
+  final List<Illusts> list;
   final Future Function(Illusts illust, int index) save;
 
-  MoreItem(this.index, this.list, this._aboutStore, this.save);
+  MoreItem(this.index, this.list, this.save);
 
   @override
   Widget build(BuildContext context) {
@@ -943,23 +972,23 @@ class MoreItem extends StatelessWidget {
           Leader.push(
             context,
             PictureListPage(
-              iStores: list,
-              lightingStore: null,
-              store: list[index],
+              illustsList: list,
+              illusts: list[index],
+              lightingStoreTag: null,
             ),
             icon: const Icon(FluentIcons.picture),
             title: Text(I18n.of(context).illust_id + ': ${list[index].id}'),
           );
         },
         icon: PixivImage(
-          _aboutStore.illusts[index].imageUrls.squareMedium,
+          list[index].imageUrls.squareMedium,
           enableMemoryCache: false,
         ),
       ),
       items: [
         MenuFlyoutItem(
           text: Text(I18n.of(context).save),
-          onPressed: () => save(_aboutStore.illusts[index], index),
+          onPressed: () => save(list[index], index),
         ),
       ],
     );

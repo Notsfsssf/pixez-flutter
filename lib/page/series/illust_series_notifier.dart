@@ -1,9 +1,8 @@
-
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/illust_series_with_id_model.dart';
+import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
-import 'package:pixez/page/picture/illust_store.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'illust_series_notifier.freezed.dart';
@@ -14,7 +13,7 @@ abstract class IllustSeriesState with _$IllustSeriesState {
   const factory IllustSeriesState({
     @Default(false) bool isLoading,
     IllustSeriesWithIdModel? model,
-    @Default([]) List<IllustStore> illusts,
+    @Default([]) List<Illusts> illusts,
     @Default(false) bool watchlistAdded,
     String? errorMessage,
   }) = _IllustSeriesState;
@@ -23,7 +22,9 @@ abstract class IllustSeriesState with _$IllustSeriesState {
 @riverpod
 class IllustSeriesStore extends _$IllustSeriesStore {
   EasyRefreshController controller = EasyRefreshController(
-      controlFinishLoad: true, controlFinishRefresh: true);
+    controlFinishLoad: true,
+    controlFinishRefresh: true,
+  );
   late int id;
   @override
   IllustSeriesState build(int id) {
@@ -35,20 +36,27 @@ class IllustSeriesStore extends _$IllustSeriesStore {
     try {
       state = state.copyWith(isLoading: true);
       final response = await apiClient.illustSeries(id);
+      if (!ref.mounted) return;
       final model = IllustSeriesWithIdModel.fromJson(response.data);
       final nextUrl = model.nextUrl;
       controller.finishRefresh(
-          nextUrl != null ? IndicatorResult.success : IndicatorResult.noMore);
+        nextUrl != null ? IndicatorResult.success : IndicatorResult.noMore,
+      );
       state = state.copyWith(
-          isLoading: false,
-          model: model,
-          watchlistAdded: model.illustSeriesDetail?.watchlistAdded ?? false,
-          illusts: [...model.illusts?.map((e) => IllustStore(e.id, e)) ?? []],
-          errorMessage: null);
+        isLoading: false,
+        model: model,
+        watchlistAdded: model.illustSeriesDetail?.watchlistAdded ?? false,
+        illusts: [...model.illusts ?? []],
+        errorMessage: null,
+      );
     } catch (e) {
+      if (!ref.mounted) return;
       controller.finishRefresh(IndicatorResult.fail);
       state = state.copyWith(
-          isLoading: false, errorMessage: e.toString(), watchlistAdded: false);
+        isLoading: false,
+        errorMessage: e.toString(),
+        watchlistAdded: false,
+      );
     }
   }
 
@@ -61,18 +69,20 @@ class IllustSeriesStore extends _$IllustSeriesStore {
         return;
       }
       final response = await apiClient.getNext(nextUrl);
+      if (!ref.mounted) return;
       final model = IllustSeriesWithIdModel.fromJson(response.data);
-      controller.finishLoad(state.model?.nextUrl != null
-          ? IndicatorResult.success
-          : IndicatorResult.noMore);
+      controller.finishLoad(
+        state.model?.nextUrl != null
+            ? IndicatorResult.success
+            : IndicatorResult.noMore,
+      );
       state = state.copyWith(
-          model: model,
-          illusts: [
-            ...state.illusts,
-            ...model.illusts?.map((e) => IllustStore(e.id, e)) ?? []
-          ],
-          errorMessage: null);
+        model: model,
+        illusts: [...state.illusts, ...model.illusts ?? []],
+        errorMessage: null,
+      );
     } catch (e) {
+      if (!ref.mounted) return;
       controller.finishLoad(IndicatorResult.fail);
     }
   }
@@ -80,6 +90,7 @@ class IllustSeriesStore extends _$IllustSeriesStore {
   Future<void> removeWatchlist() async {
     try {
       await apiClient.watchListMangaDelete(id);
+      if (!ref.mounted) return;
       state = state.copyWith(watchlistAdded: false);
     } catch (e) {}
   }
@@ -87,6 +98,7 @@ class IllustSeriesStore extends _$IllustSeriesStore {
   Future<void> addWatchlist() async {
     try {
       await apiClient.watchListMangaAdd(id);
+      if (!ref.mounted) return;
       state = state.copyWith(watchlistAdded: true);
     } catch (e) {}
   }

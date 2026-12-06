@@ -15,27 +15,27 @@
  */
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/sort_group.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/painter/painter_list.dart';
+import 'package:pixez/store/account_store.dart';
 
-class FollowList extends StatefulWidget {
+class FollowList extends ConsumerStatefulWidget {
   final int id;
   final bool? isNovel;
   final bool? isFollowMe;
 
   FollowList({Key? key, required this.id, this.isNovel, this.isFollowMe})
-      : super(key: key);
+    : super(key: key);
 
   @override
-  _FollowListState createState() => _FollowListState();
+  ConsumerState<FollowList> createState() => _FollowListState();
 }
 
-class _FollowListState extends State<FollowList> {
+class _FollowListState extends ConsumerState<FollowList> {
   late FutureGet futureGet;
   String restrict = 'public';
   bool _isNovel = false;
@@ -57,24 +57,22 @@ class _FollowListState extends State<FollowList> {
   }
 
   Widget buildHeader() {
-    return Observer(builder: (_) {
-      return Visibility(
-        visible: int.parse(accountStore.now!.userId) == widget.id,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SortGroup(
-            children: [I18n.of(context).public, I18n.of(context).private],
-            onChange: (index) {
-              setState(() {
-                restrict = index == 0 ? 'public' : 'private';
-                futureGet =
-                    () => apiClient.getUserFollowing(widget.id, restrict);
-              });
-            },
-          ),
+    final accountNow = ref.watch(accountStoreProvider).now;
+    return Visibility(
+      visible: accountNow != null && int.parse(accountNow.userId) == widget.id,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: SortGroup(
+          children: [I18n.of(context).public, I18n.of(context).private],
+          onChange: (index) {
+            setState(() {
+              restrict = index == 0 ? 'public' : 'private';
+              futureGet = () => apiClient.getUserFollowing(widget.id, restrict);
+            });
+          },
         ),
-      );
-    });
+      ),
+    );
   }
 
   @override
@@ -84,9 +82,7 @@ class _FollowListState extends State<FollowList> {
         PainterList(
           futureGet: futureGet,
           isNovel: _isNovel,
-          header: Container(
-            height: _isFollowMe ? 0 : 45,
-          ),
+          header: Container(height: _isFollowMe ? 0 : 45),
         ),
         if (!_isFollowMe) buildHeader(),
       ],

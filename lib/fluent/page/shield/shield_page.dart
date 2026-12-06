@@ -18,25 +18,26 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:dio/dio.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/page/shield/user_show_ai_setting.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/ban_illust_id.dart';
 import 'package:pixez/models/ban_tag.dart';
 import 'package:pixez/models/ban_user_id.dart';
 import 'package:pixez/models/show_ai_response.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/mute_store.dart';
 
-class ShieldPage extends StatefulWidget {
+class ShieldPage extends ConsumerStatefulWidget {
   @override
   _ShieldPageState createState() => _ShieldPageState();
 }
 
-class _ShieldPageState extends State<ShieldPage> {
+class _ShieldPageState extends ConsumerState<ShieldPage> {
   @override
   void initState() {
+    final muteStore = ref.read(muteStoreProvider.notifier);
     muteStore.fetchBanAI();
     muteStore.fetchBanIllusts();
     muteStore.fetchBanUserIds();
@@ -46,128 +47,121 @@ class _ShieldPageState extends State<ShieldPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(
-      builder: (_) {
-        final sortedBanTags = muteStore.banTags.toList()
-          ..sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-          );
-        return ScaffoldPage.scrollable(
-          header: PageHeader(
-            title: Text(I18n.of(context).shielding_settings),
+    final muteStore = ref.watch(muteStoreProvider);
+    final sortedBanTags = muteStore.banTags.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return ScaffoldPage.scrollable(
+      header: PageHeader(title: Text(I18n.of(context).shielding_settings)),
+      children: [
+        ListTile(
+          leading: Icon(FluentIcons.robot),
+          title: Text(I18n.of(context).ai_work_display_settings),
+          trailing: Icon(FluentIcons.chevron_right),
+          onPressed: () async {
+            try {
+              BotToast.showLoading();
+              Response response = await apiClient.getUserAISettings();
+              var showAIResponse = ShowAIResponse.fromJson(response.data);
+              Leader.push(
+                context,
+                UserShowAISetting(showAI: showAIResponse.showAI),
+                icon: Icon(FluentIcons.robot),
+                title: Text(I18n.of(context).ai_work_display_settings),
+              );
+            } catch (e) {
+            } finally {
+              BotToast.closeAllLoading();
+            }
+          },
+        ),
+        ListTile(
+          leading: Icon(FluentIcons.hide),
+          title: Text(
+            I18n.of(context).make_works_with_ai_generated_flags_invisible,
           ),
-          children: [
-            ListTile(
-              leading: Icon(FluentIcons.robot),
-              title: Text(I18n.of(context).ai_work_display_settings),
-              trailing: Icon(FluentIcons.chevron_right),
-              onPressed: () async {
-                try {
-                  BotToast.showLoading();
-                  Response response = await apiClient.getUserAISettings();
-                  var showAIResponse = ShowAIResponse.fromJson(response.data);
-                  Leader.push(
-                    context,
-                    UserShowAISetting(showAI: showAIResponse.showAI),
-                    icon: Icon(FluentIcons.robot),
-                    title: Text(I18n.of(context).ai_work_display_settings),
-                  );
-                } catch (e) {
-                } finally {
-                  BotToast.closeAllLoading();
-                }
-              },
+          trailing: ToggleSwitch(
+            checked: muteStore.banAIIllust,
+            onChanged: (v) {
+              ref.read(muteStoreProvider.notifier).changeBanAI(v);
+            },
+          ),
+        ),
+        const Divider(),
+        ListTile(
+          leading: Icon(FluentIcons.tag),
+          title: Text(I18n.of(context).tag),
+          trailing: IconButton(
+            onPressed: () => _showBanTagAddDialog(context),
+            icon: Icon(FluentIcons.add),
+          ),
+        ),
+        if (sortedBanTags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: sortedBanTags
+                  .map(
+                    (f) => GestureDetector(
+                      onLongPress: () {
+                        Clipboard.setData(ClipboardData(text: f.name));
+                        BotToast.showText(
+                          text: I18n.of(context).copied_to_clipboard,
+                        );
+                      },
+                      child: Button(
+                        onPressed: () => deleteTag(context, f),
+                        child: Text(f.name),
+                      ),
+                    ),
+                  )
+                  .toList(),
             ),
-            ListTile(
-              leading: Icon(FluentIcons.hide),
-              title: Text(
-                I18n.of(context).make_works_with_ai_generated_flags_invisible,
-              ),
-              trailing: ToggleSwitch(
-                checked: muteStore.banAIIllust,
-                onChanged: (v) {
-                  muteStore.changeBanAI(v);
-                },
-              ),
+          ),
+        const Divider(),
+        ListTile(
+          leading: Icon(FluentIcons.contact),
+          title: Text(I18n.of(context).painter),
+        ),
+        if (muteStore.banUserIds.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: muteStore.banUserIds
+                  .map(
+                    (f) => Button(
+                      onPressed: () => _deleteUserIdTag(context, f),
+                      child: Text(f.name ?? ""),
+                    ),
+                  )
+                  .toList(),
             ),
-            const Divider(),
-            ListTile(
-              leading: Icon(FluentIcons.tag),
-              title: Text(I18n.of(context).tag),
-              trailing: IconButton(
-                onPressed: () => _showBanTagAddDialog(context),
-                icon: Icon(FluentIcons.add),
-              ),
+          ),
+        const Divider(),
+        ListTile(
+          leading: Icon(FluentIcons.photo2),
+          title: Text(I18n.of(context).illust),
+        ),
+        if (muteStore.banillusts.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8.0,
+              runSpacing: 8.0,
+              children: muteStore.banillusts
+                  .map(
+                    (f) => Button(
+                      onPressed: () => _deleteIllust(context, f),
+                      child: Text(f.name),
+                    ),
+                  )
+                  .toList(),
             ),
-            if (sortedBanTags.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: sortedBanTags
-                      .map(
-                        (f) => GestureDetector(
-                          onLongPress: () {
-                            Clipboard.setData(ClipboardData(text: f.name));
-                            BotToast.showText(
-                              text: I18n.of(context).copied_to_clipboard,
-                            );
-                          },
-                          child: Button(
-                            onPressed: () => deleteTag(context, f),
-                            child: Text(f.name),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            const Divider(),
-            ListTile(
-              leading: Icon(FluentIcons.contact),
-              title: Text(I18n.of(context).painter),
-            ),
-            if (muteStore.banUserIds.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: muteStore.banUserIds
-                      .map(
-                        (f) => Button(
-                          onPressed: () => _deleteUserIdTag(context, f),
-                          child: Text(f.name ?? ""),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            const Divider(),
-            ListTile(
-              leading: Icon(FluentIcons.photo2),
-              title: Text(I18n.of(context).illust),
-            ),
-            if (muteStore.banillusts.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: muteStore.banillusts
-                      .map(
-                        (f) => Button(
-                          onPressed: () => _deleteIllust(context, f),
-                          child: Text(f.name),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 
@@ -199,7 +193,7 @@ class _ShieldPageState extends State<ShieldPage> {
     switch (result) {
       case "OK":
         {
-          muteStore.deleteBanTag(f.id!);
+          ref.read(muteStoreProvider.notifier).deleteBanTag(f.id!);
         }
         break;
     }
@@ -247,7 +241,9 @@ class _ShieldPageState extends State<ShieldPage> {
       },
     );
     if (result != null && result is String && result.isNotEmpty) {
-      muteStore.insertBanTag(BanTagPersist(name: result, translateName: ""));
+      ref
+          .read(muteStoreProvider.notifier)
+          .insertBanTag(BanTagPersist(name: result, translateName: ""));
     }
   }
 
@@ -279,7 +275,7 @@ class _ShieldPageState extends State<ShieldPage> {
     switch (result) {
       case "OK":
         {
-          muteStore.deleteBanIllusts(f.id!);
+          ref.read(muteStoreProvider.notifier).deleteBanIllusts(f.id!);
         }
         break;
     }
@@ -313,7 +309,7 @@ class _ShieldPageState extends State<ShieldPage> {
     switch (result) {
       case "OK":
         {
-          muteStore.deleteBanUserId(f.id!);
+          ref.read(muteStoreProvider.notifier).deleteBanUserId(f.id!);
         }
         break;
     }

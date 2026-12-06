@@ -2,69 +2,69 @@ import 'dart:convert';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class SaveEvalPage extends StatefulWidget {
+class SaveEvalPage extends ConsumerStatefulWidget {
   final String? eval;
   const SaveEvalPage({Key? key, this.eval}) : super(key: key);
 
   @override
-  State<SaveEvalPage> createState() => _SaveEvalPageState();
+  ConsumerState<SaveEvalPage> createState() => _SaveEvalPageState();
 }
 
-class _SaveEvalPageState extends State<SaveEvalPage> {
+class _SaveEvalPageState extends ConsumerState<SaveEvalPage> {
   late TextEditingController _textEditingController;
   String? _fileName;
   Illusts _illusts = Illusts(
+    id: 100000,
+    title: "title",
+    type: "illust",
+    imageUrls: ImageUrls(
+      squareMedium: "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
+      medium: "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
+      large: "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
+    ),
+    totalComments: 1,
+    caption: "caption",
+    restrict: 0,
+    user: User(
       id: 100000,
-      title: "title",
-      type: "illust",
-      imageUrls: ImageUrls(
-        squareMedium:
-            "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
-        medium:
-            "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
-        large:
-            "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
+      name: "name",
+      account: "account",
+      profileImageUrls: ProfileImageUrls(
+        medium: "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
       ),
-      totalComments: 1,
-      caption: "caption",
-      restrict: 0,
-      user: User(
-        id: 100000,
-        name: "name",
-        account: "account",
-        profileImageUrls: ProfileImageUrls(
-          medium:
-              "https://i.pximg.net/c/540x540_70/img-master/img/2020/12/31/00/00/00/84800000_p0_master1200.jpg",
-        ),
-        isFollowed: false,
-      ),
-      tags: [
-        Tags(name: "tag1", translatedName: "tag1Tranlate"),
-        Tags(name: "tag2", translatedName: "tag2Tranlate"),
-      ],
-      tools: ["SAI"],
-      createDate: "2020-12-31T00:00:00+09:00",
-      pageCount: 1,
-      width: 500,
-      height: 500,
-      sanityLevel: 6,
-      xRestrict: 0,
-      metaPages: [],
-      totalView: 100000,
-      totalBookmarks: 1000,
-      isBookmarked: false,
-      visible: true,
-      isMuted: false,
-      illustAIType: 1);
+      isFollowed: false,
+    ),
+    tags: [
+      Tags(name: "tag1", translatedName: "tag1Tranlate"),
+      Tags(name: "tag2", translatedName: "tag2Tranlate"),
+    ],
+    tools: ["SAI"],
+    createDate: "2020-12-31T00:00:00+09:00",
+    pageCount: 1,
+    width: 500,
+    height: 500,
+    sanityLevel: 6,
+    xRestrict: 0,
+    metaPages: [],
+    totalView: 100000,
+    totalBookmarks: 1000,
+    isBookmarked: false,
+    visible: true,
+    isMuted: false,
+    illustAIType: 1,
+  );
 
   @override
   void initState() {
-    _textEditingController =
-        TextEditingController(text: widget.eval ?? userSetting.nameEval);
+    _textEditingController = TextEditingController(
+      text: widget.eval ?? ref.read(userSettingProvider).nameEval,
+    );
     super.initState();
   }
 
@@ -83,15 +83,19 @@ class _SaveEvalPageState extends State<SaveEvalPage> {
           mainAxisAlignment: MainAxisAlignment.end,
           primaryItems: [
             CommandBarButton(
-                onPressed: () async {
-                  final text = _textEditingController.text.trim();
-                  if (text.isEmpty) return;
-                  final string =
-                      await saveStore.testEvalName(text, _illusts, 1, "png");
-                  await userSetting.setNameEval(string);
-                  await userSetting.setFileNameEval(1);
-                },
-                icon: Icon(FluentIcons.check_mark))
+              onPressed: () async {
+                final text = _textEditingController.text.trim();
+                if (text.isEmpty) return;
+                final string = await ref
+                    .read(saveStoreProvider)
+                    .testEvalName(text, _illusts, 1, "png");
+                await ref
+                    .read(userSettingProvider.notifier)
+                    .setNameEval(string);
+                await ref.read(userSettingProvider.notifier).setFileNameEval(1);
+              },
+              icon: Icon(FluentIcons.check_mark),
+            ),
           ],
         ),
       ),
@@ -153,7 +157,9 @@ class _SaveEvalPageState extends State<SaveEvalPage> {
 
   void run(String text) async {
     try {
-      final string = await saveStore.testEvalName(text, _illusts, 1, "png");
+      final string = await ref
+          .read(saveStoreProvider)
+          .testEvalName(text, _illusts, 1, "png");
       setState(() {
         _fileName = string;
       });

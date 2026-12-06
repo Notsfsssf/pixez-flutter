@@ -48,26 +48,29 @@ class _UserDetailPageState extends State<UserDetailPage> {
               padding: const EdgeInsets.all(8.0),
               child: Card(
                 child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: widget.userDetail.user.comment != null &&
-                            widget.userDetail.user.comment!.isNotEmpty
-                        ? SelectableHtml(data: widget.userDetail.user.comment!)
-                        : SelectableHtml(
-                            data: '~',
-                          )),
+                  padding: const EdgeInsets.all(8.0),
+                  child:
+                      widget.userDetail.user.comment != null &&
+                          widget.userDetail.user.comment!.isNotEmpty
+                      ? SelectableHtml(data: widget.userDetail.user.comment!)
+                      : SelectableHtml(data: '~'),
+                ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.all(8.0),
               child: Table(
                 children: [
-                  TableRow(children: [
-                    Text(I18n.of(context).nickname),
-                    Text(detail.user.name, textAlign: TextAlign.center)
-                  ]),
-                  TableRow(children: [
-                    Text(I18n.of(context).painter_id),
-                    HyperlinkButton(
+                  TableRow(
+                    children: [
+                      Text(I18n.of(context).nickname),
+                      Text(detail.user.name, textAlign: TextAlign.center),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text(I18n.of(context).painter_id),
+                      HyperlinkButton(
                         child: Text(detail.user.id.toString()),
                         onPressed: () {
                           try {
@@ -75,13 +78,17 @@ class _UserDetailPageState extends State<UserDetailPage> {
                               ClipboardData(text: detail.user.id.toString()),
                             );
                           } catch (e) {}
-                        }),
-                  ]),
-                  TableRow(children: [
-                    Text(I18n.of(context).total_follow_users),
-                    HyperlinkButton(
-                        child:
-                            Text(detail.profile.total_follow_users.toString()),
+                        },
+                      ),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text(I18n.of(context).total_follow_users),
+                      HyperlinkButton(
+                        child: Text(
+                          detail.profile.total_follow_users.toString(),
+                        ),
                         onPressed: () {
                           Leader.push(
                             context,
@@ -96,13 +103,17 @@ class _UserDetailPageState extends State<UserDetailPage> {
                             icon: Icon(FluentIcons.follow_user),
                             title: Text(I18n.of(context).followed),
                           );
-                        }),
-                  ]),
-                  TableRow(children: [
-                    Text(I18n.of(context).total_mypixiv_users),
-                    HyperlinkButton(
-                        child:
-                            Text(detail.profile.total_mypixiv_users.toString()),
+                        },
+                      ),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text(I18n.of(context).total_mypixiv_users),
+                      HyperlinkButton(
+                        child: Text(
+                          detail.profile.total_mypixiv_users.toString(),
+                        ),
                         onPressed: () {
                           Leader.push(
                             context,
@@ -118,11 +129,14 @@ class _UserDetailPageState extends State<UserDetailPage> {
                             icon: Icon(FluentIcons.follow_user),
                             title: Text(I18n.of(context).followed),
                           );
-                        }),
-                  ]),
-                  TableRow(children: [
-                    Text(I18n.of(context).twitter_account),
-                    HyperlinkButton(
+                        },
+                      ),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text(I18n.of(context).twitter_account),
+                      HyperlinkButton(
                         child: Text(profile.twitter_account ?? ""),
                         onPressed: () async {
                           final url = profile.twitter_url;
@@ -133,25 +147,32 @@ class _UserDetailPageState extends State<UserDetailPage> {
                           } catch (e) {
                             SharePlus.instance.share(ShareParams(text: url));
                           }
-                        }),
-                  ]),
-                  TableRow(children: [
-                    Text(I18n.of(context).gender),
-                    Text(
-                      detail.profile.gender ?? '',
-                      textAlign: TextAlign.center,
-                    ),
-                  ]),
-                  TableRow(children: [
-                    Text(I18n.of(context).job),
-                    Text(
-                      detail.profile.job ?? '',
-                      textAlign: TextAlign.center,
-                    ),
-                  ]),
-                  TableRow(children: [
-                    Text('Pawoo'),
-                    HyperlinkButton(
+                        },
+                      ),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text(I18n.of(context).gender),
+                      Text(
+                        detail.profile.gender ?? '',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text(I18n.of(context).job),
+                      Text(
+                        detail.profile.job ?? '',
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text('Pawoo'),
+                      HyperlinkButton(
                         child: Text(public.pawoo ? 'Link' : 'none'),
                         onPressed: () async {
                           if (!public.pawoo) return;
@@ -160,14 +181,14 @@ class _UserDetailPageState extends State<UserDetailPage> {
                           try {
                             await launchUrl(Uri.parse(url));
                           } catch (e) {}
-                        }),
-                  ]),
+                        },
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            Container(
-              height: 200,
-            )
+            Container(height: 200),
           ],
         ),
       ),

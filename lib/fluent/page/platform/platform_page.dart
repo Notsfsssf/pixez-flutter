@@ -1,22 +1,23 @@
 import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pixez/document_plugin.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/fluent/page/hello/setting/save_format_page.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class PlatformPage extends StatefulWidget {
+class PlatformPage extends ConsumerStatefulWidget {
   @override
-  State<StatefulWidget> createState() {
-    if (Platform.isWindows || Platform.isLinux) return _PlatformPageStateWindow();
+  ConsumerState<PlatformPage> createState() {
+    if (Platform.isWindows || Platform.isLinux)
+      return _PlatformPageStateWindow();
     throw UnimplementedError();
   }
 }
 
-class _PlatformPageStateWindow extends State<PlatformPage> {
+class _PlatformPageStateWindow extends ConsumerState<PlatformPage> {
   String path = "";
 
   @override
@@ -44,133 +45,126 @@ class _PlatformPageStateWindow extends State<PlatformPage> {
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     return ContentDialog(
       title: ListTile(
         title: Text("Platform Setting"),
         subtitle: Platform.isWindows
             ? Text("For Windows", style: TextStyle(color: Colors.blue))
             : Platform.isLinux
-                ? Text("For Linux", style: TextStyle(color: Colors.orange))
-                : null,
+            ? Text("For Linux", style: TextStyle(color: Colors.orange))
+            : null,
       ),
-      content: Observer(
-        builder: (_) {
-          return SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                ListTile(
-                  leading: Icon(FluentIcons.mini_expand),
-                  title: Text(I18n.of(context).minimize_on_exit),
-                  subtitle: Text(I18n.of(context).minimize_on_exit_message),
-                  trailing: ToggleSwitch(
-                    checked: userSetting.minimizeOnExit,
-                    onChanged: (bool value) async {
-                      await userSetting.setMinimizeOnExit(value);
-                    },
-                  ),
-                ),
-                ListTile(
-                  leading: Icon(FluentIcons.folder),
-                  title: Text(I18n.of(context).save_path),
-                  subtitle: Text(path),
-                  onPressed: () async {
-                    await DocumentPlugin.choiceFolder();
-                    final path = await DocumentPlugin.getPath();
-                    if (mounted) {
-                      setState(() {
-                        this.path = path!;
-                      });
-                    }
-                  },
-                ),
-                // TODO: 没有实现 JSEvalPlugin 所以这里不能用
-                ListTile(
-                  leading: Icon(FluentIcons.format_painter),
-                  title: Text(I18n.of(context).save_format),
-                  subtitle: Text(
-                    userSetting.fileNameEval == 1
-                        ? "Eval"
-                        : userSetting.format ?? "",
-                  ),
-                  onPressed: () async {
-                    if (userSetting.fileNameEval == 1) {
-                      // await showDialog(
-                      //   context: context,
-                      //   builder: (context) => SaveEvalPage(),
-                      //   useRootNavigator: false,
-                      // );
-                    } else {
-                      final result = await showDialog(
-                        context: context,
-                        builder: (context) => SaveFormatPage(),
-                        useRootNavigator: false,
-                      );
-                      if (result is String) {
-                        userSetting.setFormat(result);
-                      }
-                    }
-                  },
-                  // trailing: PixEzButton(
-                  //   onPressed: () async {
-                  //     await showDialog(
-                  //       context: context,
-                  //       builder: (context) => SaveEvalPage(),
-                  //       useRootNavigator: false,
-                  //     );
-                  //   },
-                  //   child: Container(
-                  //     margin: EdgeInsets.all(8),
-                  //     child: userSetting.fileNameEval == 1
-                  //         ? Text(
-                  //             "Script",
-                  //             style: TextStyle(
-                  //                 color: FluentTheme.of(context).accentColor),
-                  //           )
-                  //         : Text("Script"),
-                  //   ),
-                  // ),
-                ),
-                // TODO: Windows.Storage.StorageFolder.CreateFileAsync 不支持文件名包含目录分隔符，先禁用这个选项
-                // Observer(
-                //   builder: (context) {
-                //     return ListTile(
-                //       leading: Icon(FluentIcons.folder),
-                //       title: Text(I18n.of(context).separate_folder),
-                //       subtitle: Text(I18n.of(context).separate_folder_message),
-                //       trailing: ToggleSwitch(
-                //         checked: userSetting.singleFolder,
-                //         onChanged: (bool value) async {
-                //           if (value) {
-                //             displayInfoBar(context,
-                //                 builder: (context, VoidCallback) => InfoBar(
-                //                       title: Text('可能会造成保存等待时间过长'),
-                //                     ));
-                //           }
-                //           await userSetting.setSingleFolder(value);
-                //         },
-                //       ),
-                //     );
-                //   },
-                // ),
-                // Observer(
-                //   builder: (context) {
-                //     return ListTile(
-                //       leading: Icon(FluentIcons.folder_open),
-                //       title: Text("Sanity Single Folder"),
-                //       trailing: ToggleSwitch(
-                //         checked: userSetting.overSanityLevelFolder,
-                //         onChanged: (bool value) async {
-                //           await userSetting.setOverSanityLevelFolder(value);
-                //         },
-                //       ),
-                //     );
-                //   },
-                // ),
-              ],
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: Icon(FluentIcons.mini_expand),
+              title: Text(I18n.of(context).minimize_on_exit),
+              subtitle: Text(I18n.of(context).minimize_on_exit_message),
+              trailing: ToggleSwitch(
+                checked: userSetting.minimizeOnExit,
+                onChanged: (bool value) async {
+                  await ref
+                      .read(userSettingProvider.notifier)
+                      .setMinimizeOnExit(value);
+                },
+              ),
             ),
-          );
-        },
+            ListTile(
+              leading: Icon(FluentIcons.folder),
+              title: Text(I18n.of(context).save_path),
+              subtitle: Text(path),
+              onPressed: () async {
+                await DocumentPlugin.choiceFolder();
+                final path = await DocumentPlugin.getPath();
+                if (mounted) {
+                  setState(() {
+                    this.path = path!;
+                  });
+                }
+              },
+            ),
+            // TODO: 没有实现 JSEvalPlugin 所以这里不能用
+            ListTile(
+              leading: Icon(FluentIcons.format_painter),
+              title: Text(I18n.of(context).save_format),
+              subtitle: Text(
+                userSetting.fileNameEval == 1 ? "Eval" : userSetting.format,
+              ),
+              onPressed: () async {
+                if (userSetting.fileNameEval == 1) {
+                  // await showDialog(
+                  //   context: context,
+                  //   builder: (context) => SaveEvalPage(),
+                  //   useRootNavigator: false,
+                  // );
+                } else {
+                  final result = await showDialog(
+                    context: context,
+                    builder: (context) => SaveFormatPage(),
+                    useRootNavigator: false,
+                  );
+                  if (result is String) {
+                    ref.read(userSettingProvider.notifier).setFormat(result);
+                  }
+                }
+              },
+              // trailing: PixEzButton(
+              //   onPressed: () async {
+              //     await showDialog(
+              //       context: context,
+              //       builder: (context) => SaveEvalPage(),
+              //       useRootNavigator: false,
+              //     );
+              //   },
+              //   child: Container(
+              //     margin: EdgeInsets.all(8),
+              //     child: userSetting.fileNameEval == 1
+              //         ? Text(
+              //             "Script",
+              //             style: TextStyle(
+              //                 color: FluentTheme.of(context).accentColor),
+              //           )
+              //         : Text("Script"),
+              //   ),
+              // ),
+            ),
+            // TODO: Windows.Storage.StorageFolder.CreateFileAsync 不支持文件名包含目录分隔符，先禁用这个选项
+            // ListTile(
+            //   leading: Icon(FluentIcons.folder),
+            //   title: Text(I18n.of(context).separate_folder),
+            //   subtitle: Text(I18n.of(context).separate_folder_message),
+            //   trailing: ToggleSwitch(
+            //     checked: userSetting.singleFolder,
+            //     onChanged: (bool value) async {
+            //       if (value) {
+            //         displayInfoBar(context,
+            //             builder: (context, VoidCallback) => InfoBar(
+            //                   title: Text('可能会造成保存等待时间过长'),
+            //                 ));
+            //       }
+            //       await ref
+            //           .read(userSettingProvider.notifier)
+            //           .setSingleFolder(value);
+            //     },
+            //   ),
+            // ),
+            // ListTile(
+            //   leading: Icon(FluentIcons.folder_open),
+            //   title: Text("Sanity Single Folder"),
+            //   trailing: ToggleSwitch(
+            //     checked: userSetting.overSanityLevelFolder,
+            //     onChanged: (bool value) async {
+            //       await ref
+            //           .read(userSettingProvider.notifier)
+            //           .setOverSanityLevelFolder(value);
+            //     },
+            //   ),
+            // ),
+          ],
+        ),
       ),
       actions: [
         FilledButton(

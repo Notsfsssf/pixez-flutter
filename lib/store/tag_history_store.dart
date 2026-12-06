@@ -18,35 +18,46 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/export_tag_history_data.dart';
 import 'package:pixez/models/tags.dart';
 import 'package:pixez_saf/pixez_saf.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'tag_history_store.freezed.dart';
 part 'tag_history_store.g.dart';
 
-class TagHistoryStore = _TagHistoryStoreBase with _$TagHistoryStore;
+@freezed
+abstract class TagHistoryState with _$TagHistoryState {
+  const factory TagHistoryState({
+    @Default([]) List<TagsPersist> tags,
+  }) = _TagHistoryState;
+}
 
-abstract class _TagHistoryStoreBase with Store {
+@Riverpod(keepAlive: true)
+class TagHistoryStore extends _$TagHistoryStore {
   TagsPersistProvider tagsPersistProvider = TagsPersistProvider();
-  ObservableList<TagsPersist> tags = ObservableList();
+  static const EXPORT_TYPE = "history_tags";
 
-  @action
-  fetch() async {
-    await tagsPersistProvider.open();
-    var result = await tagsPersistProvider.getAllAccount();
-    tags.clear();
-    tags.addAll(result);
+  @override
+  TagHistoryState build() {
+    return const TagHistoryState();
   }
 
-  @action
-  insert(TagsPersist tagsPersist) async {
+  Future<void> fetch() async {
     await tagsPersistProvider.open();
-    for (int i = 0; i < tags.length; i++) {
-      if (tags[i].name == tagsPersist.name && tags[i].type == Constants.type) {
-        await tagsPersistProvider.delete(tags[i].id!);
+    var result = await tagsPersistProvider.getAllAccount();
+    state = TagHistoryState(tags: result);
+  }
+
+  Future<void> insert(TagsPersist tagsPersist) async {
+    await tagsPersistProvider.open();
+    for (int i = 0; i < state.tags.length; i++) {
+      if (state.tags[i].name == tagsPersist.name &&
+          state.tags[i].type == Constants.type) {
+        await tagsPersistProvider.delete(state.tags[i].id!);
       }
     }
     tagsPersist.type = Constants.type;
@@ -54,21 +65,17 @@ abstract class _TagHistoryStoreBase with Store {
     await fetch();
   }
 
-  @action
-  delete(int id) async {
+  Future<void> delete(int id) async {
     await tagsPersistProvider.open();
     await tagsPersistProvider.delete(id);
     await fetch();
   }
 
-  @action
-  deleteAll() async {
+  Future<void> deleteAll() async {
     await tagsPersistProvider.open();
     await tagsPersistProvider.deleteAll(type: Constants.type);
     await fetch();
   }
-
-  final EXPORT_TYPE = "history_tags";
 
   String _tagKey(TagsPersist tag) => '${tag.name}\u0000${tag.type ?? 0}';
 
@@ -81,7 +88,7 @@ abstract class _TagHistoryStoreBase with Store {
     final data = ExportData.fromJson(map);
     if (data.tagHisotry == null) return;
     await fetch();
-    final existing = tags.map(_tagKey).toSet();
+    final existing = state.tags.map(_tagKey).toSet();
     data.tagHisotry!
         .removeWhere((element) => existing.contains(_tagKey(element)));
     if (data.tagHisotry!.isEmpty) return;

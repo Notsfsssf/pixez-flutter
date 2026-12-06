@@ -20,43 +20,45 @@ import 'package:archive/archive.dart';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/er/lprinter.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/ugoira_metadata_response.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/document_plugin.dart';
 import 'package:pixez_saf/pixez_saf.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_store.dart';
-import 'package:pixez_gif/pixez_gif.dart';
 import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
+import 'package:pixez_gif/pixez_gif.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'ugoira_store.freezed.dart';
 part 'ugoira_store.g.dart';
 
 enum UgoiraStatus { pre, progress, play }
 
-class UgoiraStore = _UgoiraStoreBase with _$UgoiraStore;
+@freezed
+abstract class UgoiraState with _$UgoiraState {
+  const factory UgoiraState({
+    UgoiraStatus? status,
+    @Default(0) int count,
+    @Default(1) int total,
+    @Default(false) bool isEncoding,
+    @Default([]) List<FileSystemEntity> drawPool,
+    UgoiraMetadataResponse? ugoiraMetadataResponse,
+  }) = _UgoiraState;
+}
 
-abstract class _UgoiraStoreBase with Store {
-  final int id;
-
-  _UgoiraStoreBase(this.id);
-
-  @observable
-  UgoiraStatus? status;
-  @observable
-  int count = 0;
-  @observable
-  int total = 1;
-  @observable
-  bool isEncoding = false;
-
-  List<FileSystemEntity> drawPool = [];
-  UgoiraMetadataResponse? ugoiraMetadataResponse;
+@riverpod
+class UgoiraStore extends _$UgoiraStore {
+  @override
+  UgoiraState build(int id) {
+    return const UgoiraState();
+  }
 
   Future<void> export(Illusts illusts) async {
     try {
@@ -98,22 +100,21 @@ abstract class _UgoiraStoreBase with Store {
     }
   }
 
-  @action
   Future<void> encodeGif(Illusts illusts) async {
-    if (isEncoding) return;
-    final frames = ugoiraMetadataResponse?.ugoiraMetadata.frames;
-    if (drawPool.isEmpty || frames == null || frames.isEmpty) {
+    if (state.isEncoding) return;
+    final frames = state.ugoiraMetadataResponse?.ugoiraMetadata.frames;
+    if (state.drawPool.isEmpty || frames == null || frames.isEmpty) {
       BotToast.showText(text: "not ready");
       return;
     }
     try {
-      isEncoding = true;
+      state = state.copyWith(isEncoding: true);
       final gifName = await buildSaveFileName(illusts, 0, ".gif");
       BotToast.showText(text: "[Encoding] $gifName");
       final frameDelays = frames.map((frame) => frame.delay).toList();
       final targetName = applySingleFolder(illusts, gifName);
       final files = {
-        for (final file in drawPool.whereType<File>())
+        for (final file in state.drawPool.whereType<File>())
           file.uri.pathSegments.last: file.path,
       };
       final framePaths = [
@@ -141,6 +142,7 @@ abstract class _UgoiraStoreBase with Store {
         return;
       }
       BotToast.showText(text: "[GifSaved] $gifName");
+      if (!ref.mounted) return;
       await _autoBookmarkAfterSave(illusts);
     } on PlatformException catch (e) {
       BotToast.showText(text: "encode failed: ${e.message ?? e.toString()}");
@@ -148,25 +150,28 @@ abstract class _UgoiraStoreBase with Store {
       LPrinter.d(e);
       BotToast.showText(text: "encode failed: $e");
     } finally {
-      isEncoding = false;
+      if (ref.mounted) {
+        state = state.copyWith(isEncoding: false);
+      }
     }
   }
 
   Future<void> _autoBookmarkAfterSave(Illusts illusts) async {
-    if (!userSetting.starAfterSave) return;
-    final illustStore = IllustStore(illusts.id, illusts);
-    if (illustStore.state != 0) return;
-    final success = await illustStore.star(
-      restrict: userSetting.defaultPrivateLike ? "private" : "public",
-    );
-    if (success && userSetting.followAfterStar) {
-      await illustStore.followAfterStar();
+    final setting = ref.read(userSettingProvider);
+    if (!setting.starAfterSave) return;
+    final provider = illustStoreProvider(illusts.id, illusts);
+    if (ref.read(provider).state != 0) return;
+    final success = await ref
+        .read(provider.notifier)
+        .star(restrict: setting.defaultPrivateLike ? "private" : "public");
+    if (success && setting.followAfterStar) {
+      await ref.read(provider.notifier).followAfterStar();
     }
   }
 
-  @action
-  unZip() async {
+  Future<void> unZip() async {
     Directory tempDir = await getTemporaryDirectory();
+    if (!ref.mounted) return;
     String tempPath = tempDir.path;
     String fullPath = "$tempPath/${id}.zip";
     File fullPathFile = File(fullPath);
@@ -192,49 +197,52 @@ abstract class _UgoiraStoreBase with Store {
       Directory zipDirectory = Directory('$tempPath/$id/');
       var listSync = zipDirectory.listSync();
       listSync.sort((l, r) => l.path.compareTo(r.path));
-      drawPool = listSync;
-      status = UgoiraStatus.play;
+      state = state.copyWith(drawPool: listSync, status: UgoiraStatus.play);
     } catch (e) {
       if (fullPathFile.existsSync()) fullPathFile.deleteSync();
       if (Directory('$tempPath/$id/').existsSync()) {
         Directory('$tempPath/$id/').deleteSync(recursive: true);
       }
-      status = UgoiraStatus.pre;
+      state = state.copyWith(status: UgoiraStatus.pre);
     }
   }
 
-  @action
-  downloadAndUnzip() async {
-    status = UgoiraStatus.progress;
+  Future<void> downloadAndUnzip() async {
+    state = state.copyWith(status: UgoiraStatus.progress);
     Directory tempDir = await getTemporaryDirectory();
     String tempPath = tempDir.path;
     String fullPath = "$tempPath/$id.zip";
     File fullPathFile = File(fullPath);
     try {
-      ugoiraMetadataResponse = await apiClient.getUgoiraMetadata(id);
-      String zipUrl = ugoiraMetadataResponse!.ugoiraMetadata.zipUrls.medium;
+      final ugoiraMetadataResponse = await apiClient.getUgoiraMetadata(id);
+      if (!ref.mounted) return;
+      state = state.copyWith(ugoiraMetadataResponse: ugoiraMetadataResponse);
+      String zipUrl =
+          state.ugoiraMetadataResponse!.ugoiraMetadata.zipUrls.medium;
+      final setting = ref.read(userSettingProvider);
       final sourceZipUrl = PixivImageSource.resolve(
         zipUrl,
-        networkMode: userSetting.networkMode,
-        pictureSource: userSetting.pictureSource,
+        networkMode: setting.networkMode,
+        pictureSource: setting.pictureSource,
       );
       if (!fullPathFile.existsSync()) {
         var dio = Dio(
           BaseOptions(
             headers: Hoster.header(
-              url: ugoiraMetadataResponse!.ugoiraMetadata.zipUrls.medium,
+              url: state.ugoiraMetadataResponse!.ugoiraMetadata.zipUrls.medium,
             ),
           ),
         );
-        if (userSetting.networkMode.usesAppTransport) {
+        if (setting.networkMode.usesAppTransport) {
           dio.httpClientAdapter = await ApiClient.createCompatibleClient();
+          if (!ref.mounted) return;
         }
         dio.download(
           sourceZipUrl,
           fullPath,
           onReceiveProgress: (int count, int total) {
-            this.count = count;
-            this.total = total;
+            if (!ref.mounted) return;
+            state = state.copyWith(count: count, total: total);
             if (count / total == 1) {
               unZip();
             }
@@ -245,11 +253,12 @@ abstract class _UgoiraStoreBase with Store {
         unZip();
       }
     } catch (e) {
+      if (!ref.mounted) return;
       if (fullPathFile.existsSync()) fullPathFile.deleteSync();
       if (Directory('$tempPath/$id/').existsSync()) {
         Directory('$tempPath/$id/').deleteSync(recursive: true);
       }
-      status = UgoiraStatus.pre;
+      state = state.copyWith(status: UgoiraStatus.pre);
     }
   }
 }

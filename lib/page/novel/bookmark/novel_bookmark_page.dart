@@ -14,15 +14,15 @@
  *
  */
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/novel/component/novel_lighting_list.dart';
+import 'package:pixez/store/account_store.dart';
 
-class NovelBookmarkPage extends StatefulWidget {
+class NovelBookmarkPage extends ConsumerStatefulWidget {
   final int? id;
 
   const NovelBookmarkPage({Key? key, this.id}) : super(key: key);
@@ -30,79 +30,77 @@ class NovelBookmarkPage extends StatefulWidget {
   _NovelBookmarkPageState createState() => _NovelBookmarkPageState();
 }
 
-class _NovelBookmarkPageState extends State<NovelBookmarkPage> {
+class _NovelBookmarkPageState extends ConsumerState<NovelBookmarkPage> {
   String restrict = 'public';
   late FutureGet futureGet;
   late int id;
   @override
   void initState() {
-    id = widget.id ?? int.parse(accountStore.now!.userId);
-    futureGet = () => apiClient.getUserBookmarkNovel(id, restrict);
     super.initState();
+    id = widget.id ?? int.parse(ref.read(accountStoreProvider).now!.userId);
+    futureGet = () => apiClient.getUserBookmarkNovel(id, restrict);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (context) {
-      if (int.parse(accountStore.now!.userId) == id)
-        return Column(
-          children: <Widget>[
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                  icon: Icon(Icons.list),
-                  onPressed: () {
-                    _buildShowModalBottomSheet(context);
-                  }),
+    final account = ref.watch(accountStoreProvider).now;
+    if (account != null && int.parse(account.userId) == id) {
+      return Column(
+        children: <Widget>[
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              icon: Icon(Icons.list),
+              onPressed: () {
+                _buildShowModalBottomSheet(context);
+              },
             ),
-            Expanded(
-              child: NovelLightingList(
-                futureGet: futureGet,
-              ),
-            )
-          ],
-        );
-      else {
-        return NovelLightingList(
-          futureGet: futureGet,
-        );
-      }
-    });
+          ),
+          Expanded(child: NovelLightingList(futureGet: futureGet)),
+        ],
+      );
+    } else {
+      return NovelLightingList(futureGet: futureGet);
+    }
   }
 
   _buildShowModalBottomSheet(BuildContext context) {
     showModalBottomSheet(
-        context: context,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(16.0))),
-        builder: (context) {
-          return SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                ListTile(
-                  title: Text(I18n.of(context).public),
-                  onTap: () {
-                    setState(() {
-                      futureGet =
-                          () => apiClient.getUserBookmarkNovel(id, 'public');
-                    });
-                    Navigator.of(context).pop();
-                  },
-                ),
-                ListTile(
-                  title: Text(I18n.of(context).private),
-                  onTap: () {
-                    setState(() {
-                      futureGet =
-                          () => apiClient.getUserBookmarkNovel(id, 'private');
-                    });
-                    Navigator.of(context).pop();
-                  },
-                ),
-              ],
-            ),
-          );
-        });
+      context: context,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16.0)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                title: Text(I18n.of(context).public),
+                onTap: () {
+                  setState(() {
+                    futureGet = () =>
+                        apiClient.getUserBookmarkNovel(id, 'public');
+                    restrict = 'public';
+                  });
+                  Navigator.of(context).pop();
+                },
+              ),
+              ListTile(
+                title: Text(I18n.of(context).private),
+                onTap: () {
+                  setState(() {
+                    futureGet = () =>
+                        apiClient.getUserBookmarkNovel(id, 'private');
+                    restrict = 'private';
+                  });
+                  Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

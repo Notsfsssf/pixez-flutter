@@ -15,24 +15,25 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class CopyTextPage extends StatefulWidget {
+class CopyTextPage extends ConsumerStatefulWidget {
   const CopyTextPage({Key? key}) : super(key: key);
 
   @override
-  State<CopyTextPage> createState() => _CopyTextPageState();
+  ConsumerState<CopyTextPage> createState() => _CopyTextPageState();
 }
 
-class _CopyTextPageState extends State<CopyTextPage> {
+class _CopyTextPageState extends ConsumerState<CopyTextPage> {
   late TextEditingController _textEditingController;
   final badText = ['/', '\\', ':', ' '];
 
   @override
   void initState() {
     _textEditingController = TextEditingController(
-      text: userSetting.copyInfoText,
+      text: ref.read(userSettingProvider).copyInfoText,
     );
     super.initState();
   }
@@ -93,14 +94,16 @@ class _CopyTextPageState extends State<CopyTextPage> {
           child: Text(I18n.of(context).refresh),
           onPressed: () async {
             _textEditingController.text = intialFormat;
-            await userSetting.setCopyInfoText(intialFormat);
+            await ref
+                .read(userSettingProvider.notifier)
+                .setCopyInfoText(intialFormat);
           },
         ),
         FilledButton(
           child: Text(I18n.of(context).save),
           onPressed: () async {
             final text = _textEditingController.text;
-            await userSetting.setCopyInfoText(text);
+            await ref.read(userSettingProvider.notifier).setCopyInfoText(text);
             Navigator.of(context).pop();
           },
         ),

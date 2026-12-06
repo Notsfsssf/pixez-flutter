@@ -17,148 +17,169 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/error_message.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/illust_series_detail.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/history/history_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'illust_store.freezed.dart';
 part 'illust_store.g.dart';
 
-class IllustStore = _IllustStoreBase with _$IllustStore;
+@freezed
+abstract class IllustStoreState with _$IllustStoreState {
+  const factory IllustStoreState({
+    Illusts? illusts,
+    @Default(false) bool isBookmark,
+    String? errorMessage,
+    @Default(0) int state,
+    @Default(false) bool captionFetchError,
+    @Default(false) bool captionFetching,
+    IllustSeriesDetailResponse? illustSeriesDetailResponse,
+  }) = _IllustStoreState;
+}
 
-abstract class _IllustStoreBase with Store {
-  final int id;
-  final ApiClient client = apiClient;
-  @observable
-  Illusts? illusts;
-  @observable
-  bool isBookmark = false;
-  @observable
-  String? errorMessage;
-  @observable
-  int state = 0;
-  @observable
-  bool captionFetchError = false;
-  @observable
-  bool captionFetching = false;
-  @observable
-  IllustSeriesDetailResponse? illustSeriesDetailResponse;
-
-  void dispose() {}
-
-  _IllustStoreBase(this.id, this.illusts) {
-    isBookmark = illusts?.isBookmarked ?? false;
-    state = illusts?.isBookmarked ?? isBookmark ? 2 : 0;
+/// Per-illust detail state. The [illusts] argument seeds the provider with
+/// data the caller already holds (list items); pass null to fetch by id only.
+@riverpod
+class IllustStore extends _$IllustStore {
+  @override
+  IllustStoreState build(int id, Illusts? illusts) {
+    final bookmarked = illusts?.isBookmarked ?? false;
+    return IllustStoreState(
+      illusts: illusts,
+      isBookmark: bookmarked,
+      state: bookmarked ? 2 : 0,
+    );
   }
 
-  @action
-  fetch() async {
-    errorMessage = null;
-    if (illusts == null ||
-        illusts?.caption == null ||
-        illusts?.caption.isEmpty == true) {
-      final captionEmtpyCase = illusts != null && illusts!.caption.isEmpty;
+  Future<void> fetch() async {
+    state = state.copyWith(errorMessage: null);
+    final illusts = state.illusts;
+    if (illusts == null || illusts.caption.isEmpty) {
+      final captionEmtpyCase = illusts != null && illusts.caption.isEmpty;
       if (captionEmtpyCase) {
-        captionFetching = true;
+        state = state.copyWith(captionFetching: true);
       }
       try {
-        Response response = await client.getIllustDetail(id);
+        Response response = await apiClient.getIllustDetail(id);
+        if (!ref.mounted) return;
         final result = Illusts.fromJson(response.data['illust']);
-        illusts = result;
-        isBookmark = illusts!.isBookmarked;
-        state = illusts?.isBookmarked ?? isBookmark ? 2 : 0;
-        captionFetching = false;
+        state = state.copyWith(
+          illusts: result,
+          isBookmark: result.isBookmarked,
+          state: result.isBookmarked ? 2 : 0,
+          captionFetching: false,
+        );
       } on DioException catch (e) {
-        captionFetching = false;
+        if (!ref.mounted) return;
+        state = state.copyWith(captionFetching: false);
         if (captionEmtpyCase) {
-          captionFetchError = true;
+          state = state.copyWith(captionFetchError: true);
         } else {
           if (e.response != null) {
             if (e.response!.statusCode == HttpStatus.notFound) {
-              errorMessage = '404 Not Found';
+              state = state.copyWith(errorMessage: '404 Not Found');
               return;
             }
             try {
-              errorMessage =
-                  ErrorMessage.fromJson(e.response!.data).error.message;
+              state = state.copyWith(
+                errorMessage: ErrorMessage.fromJson(e.response!.data)
+                    .error
+                    .message,
+              );
             } catch (e) {
-              errorMessage = e.toString();
+              state = state.copyWith(errorMessage: e.toString());
             }
           } else {
-            errorMessage = e.toString();
+            state = state.copyWith(errorMessage: e.toString());
           }
         }
       }
     }
-    if (illusts != null) {
+    final current = state.illusts;
+    if (current != null) {
       try {
-        History.insertIllust(illusts!);
+        History.insertIllust(current);
       } catch (e) {}
     }
-    if (illusts?.series != null && illustSeriesDetailResponse == null) {
+    if (current?.series != null && state.illustSeriesDetailResponse == null) {
       try {
-        Response response = await client.illustSeriesIllust(id);
+        Response response = await apiClient.illustSeriesIllust(id);
+        if (!ref.mounted) return;
         final result = IllustSeriesDetailResponse.fromJson(response.data);
-        illustSeriesDetailResponse = result;
+        state = state.copyWith(illustSeriesDetailResponse: result);
       } catch (e) {
         print(e);
       }
     }
   }
 
-  @action
   Future<bool> followAfterStar() async {
+    final illusts = state.illusts;
     try {
       if (!(illusts!.user.isFollowed ?? false)) {
-        await apiClient.postFollowUser(illusts!.user.id, "public");
-        return illusts!.user.isFollowed = true;
+        await apiClient.postFollowUser(illusts.user.id, "public");
+        if (!ref.mounted) return false;
+        illusts.user.isFollowed = true;
+        return true;
       }
     } catch (e) {}
     return false;
   }
 
   List<String>? _autoTagsWhenStar() {
-    if (!userSetting.autoTagWhenStar || illusts == null) {
+    final illusts = state.illusts;
+    if (!ref.read(userSettingProvider).autoTagWhenStar || illusts == null) {
       return null;
     }
     final filters = [RegExp(r"\d+users入り")];
-    return illusts!.tags
+    return illusts.tags
         .map((tag) => tag.name)
         .where((tag) => !filters.any((regex) => regex.hasMatch(tag)))
         .toList();
   }
 
-  @action
-  Future<bool> star(
-      {String restrict = 'public',
-      List<String>? tags,
-      bool force = false}) async {
-    state = 1;
-    if (force || !illusts!.isBookmarked) {
+  Future<bool> star({
+    String restrict = 'public',
+    List<String>? tags,
+    bool force = false,
+  }) async {
+    final illusts = state.illusts;
+    if (illusts == null) return false;
+    state = state.copyWith(state: 1);
+    if (force || !illusts.isBookmarked) {
       try {
         await apiClient.postLikeIllust(
-            illusts!.id, restrict, tags ?? _autoTagsWhenStar());
-        illusts!.isBookmarked = true;
-        isBookmark = true;
-        state = 2;
+          illusts.id,
+          restrict,
+          tags ?? _autoTagsWhenStar(),
+        );
+        if (!ref.mounted) return false;
+        illusts.isBookmarked = true;
+        state = state.copyWith(isBookmark: true, state: 2);
         HapticUtil.medium();
         return true;
       } catch (e) {}
     } else {
       try {
-        await apiClient.postUnLikeIllust(illusts!.id);
-        illusts!.isBookmarked = false;
-        isBookmark = false;
-        state = 0;
+        await apiClient.postUnLikeIllust(illusts.id);
+        if (!ref.mounted) return false;
+        illusts.isBookmarked = false;
+        state = state.copyWith(isBookmark: false, state: 0);
         HapticUtil.light();
         return false;
       } catch (e) {}
     }
-    state = illusts!.isBookmarked ? 2 : 0;
-    return illusts!.isBookmarked;
+    if (!ref.mounted) return false;
+    state = state.copyWith(
+      state: illusts.isBookmarked ? 2 : 0,
+      isBookmark: illusts.isBookmarked,
+    );
+    return illusts.isBookmarked;
   }
 }

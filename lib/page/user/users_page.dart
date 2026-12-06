@@ -21,7 +21,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/component/common_back_area.dart';
 import 'package:pixez/component/null_hero.dart';
@@ -31,8 +31,6 @@ import 'package:pixez/document_plugin.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
@@ -46,6 +44,9 @@ import 'package:pixez/page/user/bookmark/bookmark_page.dart';
 import 'package:pixez/page/user/detail/user_detail.dart';
 import 'package:pixez/page/user/user_store.dart';
 import 'package:pixez/page/user/works/works_page.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:share_plus/share_plus.dart';
 
 /*
@@ -54,46 +55,35 @@ flutter目前3.x以上是支持处理多tab的nestedscrollview的，不需要ext
 如果正在求证是否内置的NestedScrollView就能够满足User profile布局，答案是可以的
 可以参见flutter create --sample=widgets.NestedScrollView.1 mysample，你需要把多个tab的列表状态提升到这个User Page上，然后用PageStoreKey记住位置
 */
-class UsersPage extends StatefulWidget {
+class UsersPage extends ConsumerStatefulWidget {
   final int id;
-  final UserStore? userStore;
   final String? heroTag;
 
-  const UsersPage({Key? key, required this.id, this.userStore, this.heroTag})
-    : super(key: key);
+  const UsersPage({Key? key, required this.id, this.heroTag}) : super(key: key);
 
   @override
   _UsersPageState createState() => _UsersPageState();
 }
 
-class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
-  late UserStore userStore;
+class _UsersPageState extends ConsumerState<UsersPage>
+    with TickerProviderStateMixin {
+  late UserState userState;
   late TabController _tabController;
   late ScrollController _scrollController;
   bool backToTopVisible = false;
 
-  late LightingStore _workStore;
-  late LightingStore _bookmarkStore;
+  /// Stable per-page keys for the work / bookmark feed providers owned by the
+  /// nested [WorksPage] and [BookMarkNestedPage] tabs.
+  late final String _workStoreTag = '${identityHashCode(this)}_work';
+  late final String _bookmarkStoreTag = '${identityHashCode(this)}_bookmark';
 
   String _userWorkType = 'illust';
 
-  String restrict = 'public';
+  UserStoreProvider get _userStoreProvider =>
+      userStoreProvider(widget.id, null);
 
   @override
   void initState() {
-    _workStore = LightingStore(
-      ApiForceSource(
-        futureGet: (bool e) =>
-            apiClient.getUserIllusts(widget.id, _userWorkType),
-      ),
-    );
-    _bookmarkStore = LightingStore(
-      ApiForceSource(
-        futureGet: (e) =>
-            apiClient.getBookmarksIllust(widget.id, restrict, null),
-      ),
-    );
-    userStore = widget.userStore ?? UserStore(widget.id, null, null);
     _tabController = TabController(length: 3, vsync: this);
     _scrollController = ScrollController();
     _scrollController.addListener(() {
@@ -114,8 +104,8 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
       }
     });
     super.initState();
-    userStore.firstFetch();
-    muteStore.fetchBanUserIds();
+    Future.microtask(() => ref.read(_userStoreProvider.notifier).firstFetch());
+    ref.read(muteStoreProvider.notifier).fetchBanUserIds();
   }
 
   @override
@@ -127,98 +117,95 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(
-      builder: (_) {
-        if (muteStore.banUserIds.isNotEmpty) {
-          if (muteStore.banUserIds
-              .map((element) => int.parse(element.userId!))
-              .contains(widget.id)) {
-            return Scaffold(
-              appBar: AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0.0,
-              ),
-              extendBodyBehindAppBar: true,
-              extendBody: true,
-              body: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Text('X_X'),
-                    Text('${widget.id}'),
-                    MaterialButton(
-                      color: Theme.of(context).colorScheme.secondary,
-                      textColor: Colors.white,
-                      child: Text(I18n.of(context).shielding_settings),
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (BuildContext context) => ShieldPage(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-        }
-
-        if (userStore.errorMessage != null && userStore.user == null) {
-          if (userStore.errorMessage!.contains("404"))
-            return Scaffold(
-              appBar: AppBar(),
-              body: Container(child: Center(child: Text('404 not found'))),
-            );
-          return Scaffold(
-            appBar: AppBar(),
-            body: Container(
-              child: Center(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.max,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        'Http error\n${userStore.errorMessage}',
-                        maxLines: 5,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: MaterialButton(
-                        color: Theme.of(context).colorScheme.primary,
-                        onPressed: () {
-                          userStore.errorMessage = null;
-                          userStore.firstFetch();
-                        },
-                        child: Text(I18n.of(context).refresh),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-        if (userStore.user == null) {
-          return Scaffold(
-            appBar: AppBar(),
-            body: Container(
-              child: Center(
-                child: CircularProgressIndicator(
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-            ),
-          );
-        }
-        return _buildBody(context);
-      },
+    userState = ref.watch(_userStoreProvider);
+    final banUserIds = ref.watch(
+      muteStoreProvider.select((state) => state.banUserIds),
     );
+    if (banUserIds.isNotEmpty) {
+      if (banUserIds
+          .map((element) => int.parse(element.userId!))
+          .contains(widget.id)) {
+        return Scaffold(
+          appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0.0),
+          extendBodyBehindAppBar: true,
+          extendBody: true,
+          body: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Text('X_X'),
+                Text('${widget.id}'),
+                MaterialButton(
+                  color: Theme.of(context).colorScheme.secondary,
+                  textColor: Colors.white,
+                  child: Text(I18n.of(context).shielding_settings),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (BuildContext context) => ShieldPage(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
+    if (userState.errorMessage != null && userState.user == null) {
+      if (userState.errorMessage!.contains("404")) {
+        return Scaffold(
+          appBar: AppBar(),
+          body: Container(child: Center(child: Text('404 not found'))),
+        );
+      }
+      return Scaffold(
+        appBar: AppBar(),
+        body: Container(
+          child: Center(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.max,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Text(
+                    'Http error\n${userState.errorMessage}',
+                    maxLines: 5,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: MaterialButton(
+                    color: Theme.of(context).colorScheme.primary,
+                    onPressed: () {
+                      ref.read(_userStoreProvider.notifier).firstFetch();
+                    },
+                    child: Text(I18n.of(context).refresh),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (userState.user == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Container(
+          child: Center(
+            child: CircularProgressIndicator(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+        ),
+      );
+    }
+    return _buildBody(context);
   }
 
   Widget _buildBody(BuildContext context) {
@@ -231,7 +218,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
             children: [
               WorksPage(
                 id: widget.id,
-                store: _workStore,
+                storeTag: _workStoreTag,
                 portal: "Work",
                 workType: _userWorkType,
                 onWorkTypeChange: (String newType) {
@@ -242,12 +229,12 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
               ),
               BookMarkNestedPage(
                 id: widget.id,
-                store: _bookmarkStore,
+                storeTag: _bookmarkStoreTag,
                 portal: "Book",
               ),
               UserDetailPage(
                 key: PageStorageKey('Tab2'),
-                userDetail: userStore.userDetail,
+                userDetail: userState.userDetail,
                 isNewNested: true,
               ),
             ],
@@ -270,7 +257,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
           elevation: 0.0,
           forceElevated: innerBoxIsScrolled ?? false,
           expandedHeight:
-              userStore.userDetail?.profile.background_image_url != null
+              userState.userDetail?.profile.background_image_url != null
               ? MediaQuery.of(context).size.width / 2 +
                     205 -
                     MediaQuery.of(context).padding.top
@@ -352,50 +339,6 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
           ),
         ),
       ),
-      // SliverPersistentHeader(
-      //   delegate: StickyTabBarDelegate(
-      //       child: TabBar(
-      //     controller: _tabController,
-      //     indicator: MD2Indicator(
-      //         indicatorHeight: 3,
-      //         indicatorColor: Theme.of(context).colorScheme.primary,
-      //         indicatorSize: MD2IndicatorSize.normal),
-      //     onTap: (index) {
-      //       setState(() {
-      //         _tabIndex = index;
-      //       });
-      //     },
-      //     labelColor: Theme.of(context).textTheme.bodyText1!.color,
-      //     indicatorSize: TabBarIndicatorSize.label,
-      //     tabs: [
-      //       GestureDetector(
-      //         onDoubleTap: () {
-      //           if (_tabIndex == 0) _scrollController.position.jumpTo(0);
-      //         },
-      //         child: Tab(
-      //           text: I18n.of(context).works,
-      //         ),
-      //       ),
-      //       GestureDetector(
-      //         onDoubleTap: () {
-      //           if (_tabIndex == 1) _scrollController.position.jumpTo(0);
-      //         },
-      //         child: Tab(
-      //           text: I18n.of(context).bookmark,
-      //         ),
-      //       ),
-      //       GestureDetector(
-      //         onDoubleTap: () {
-      //           if (_tabIndex == 2) _scrollController.position.jumpTo(0);
-      //         },
-      //         child: Tab(
-      //           text: I18n.of(context).detail,
-      //         ),
-      //       ),
-      //     ],
-      //   )),
-      //   pinned: true,
-      // ),
     ];
   }
 
@@ -426,11 +369,11 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
   Widget _buildBackground(BuildContext context) {
     return Container(
       width: MediaQuery.of(context).size.width,
-      height: userStore.userDetail?.profile.background_image_url != null
+      height: userState.userDetail?.profile.background_image_url != null
           ? MediaQuery.of(context).size.width / 2
           : MediaQuery.of(context).padding.top + 160,
-      child: userStore.userDetail != null
-          ? userStore.userDetail!.profile.background_image_url != null
+      child: userState.userDetail != null
+          ? userState.userDetail!.profile.background_image_url != null
                 ? InkWell(
                     onLongPress: () {
                       showDialog(
@@ -441,14 +384,14 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
                             content: ClipRRect(
                               borderRadius: BorderRadius.circular(12),
                               child: CachedNetworkImage(
-                                imageUrl: userStore
+                                imageUrl: userState
                                     .userDetail!
                                     .profile
                                     .background_image_url!,
                                 fit: BoxFit.cover,
                                 cacheManager: pixivCacheManager,
                                 httpHeaders: Hoster.header(
-                                  url: userStore
+                                  url: userState
                                       .userDetail!
                                       .profile
                                       .background_image_url,
@@ -466,7 +409,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
                                 onPressed: () async {
                                   Navigator.of(context).pop();
                                   await _saveUserBg(
-                                    userStore
+                                    userState
                                         .userDetail!
                                         .profile
                                         .background_image_url!,
@@ -481,11 +424,11 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
                     },
                     child: CachedNetworkImage(
                       imageUrl:
-                          userStore.userDetail!.profile.background_image_url!,
+                          userState.userDetail!.profile.background_image_url!,
                       fit: BoxFit.fitWidth,
                       cacheManager: pixivCacheManager,
                       httpHeaders: Hoster.header(
-                        url: userStore.userDetail!.profile.background_image_url,
+                        url: userState.userDetail!.profile.background_image_url,
                       ),
                     ),
                   )
@@ -499,7 +442,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
       onSelected: (index) async {
         switch (index) {
           case 0:
-            userStore.follow(needPrivate: true);
+            ref.read(_userStoreProvider.notifier).follow(needPrivate: true);
             break;
           case 1:
             {
@@ -526,10 +469,12 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
                 },
               );
               if (result == "OK") {
-                await muteStore.insertBanUserId(
-                  widget.id.toString(),
-                  userStore.userDetail!.user.name,
-                );
+                await ref
+                    .read(muteStoreProvider.notifier)
+                    .insertBanUserId(
+                      widget.id.toString(),
+                      userState.userDetail!.user.name,
+                    );
                 Navigator.of(context).pop();
               }
             }
@@ -539,7 +484,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
               Clipboard.setData(
                 ClipboardData(
                   text:
-                      'painter:${userStore.userDetail?.user.name ?? ''}\npid:${widget.id}',
+                      'painter:${userState.userDetail?.user.name ?? ''}\npid:${widget.id}',
                 ),
               );
               BotToast.showText(text: I18n.of(context).copied_to_clipboard);
@@ -549,10 +494,12 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
             {
               Reporter.show(
                 context,
-                () async => await muteStore.insertBanUserId(
-                  widget.id.toString(),
-                  userStore.userDetail!.user.name,
-                ),
+                () async => await ref
+                    .read(muteStoreProvider.notifier)
+                    .insertBanUserId(
+                      widget.id.toString(),
+                      userState.userDetail!.user.name,
+                    ),
               );
               break;
             }
@@ -569,9 +516,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
               MaterialPageRoute(
                 builder: (BuildContext context) {
                   return Scaffold(
-                    appBar: AppBar(
-                      title: Text(I18n.of(context).related_users),
-                    ),
+                    appBar: AppBar(title: Text(I18n.of(context).related_users)),
                     body: PainterList(
                       futureGet: () => apiClient.getUserRelated(widget.id),
                     ),
@@ -584,7 +529,7 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
       },
       itemBuilder: (context) {
         return [
-          if (!userStore.isFollow)
+          if (!userState.isFollow)
             PopupMenuItem<int>(
               value: 0,
               child: Text(I18n.of(context).quietly_follow),
@@ -620,13 +565,13 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              userStore.user?.name ?? "",
+              userState.user?.name ?? "",
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text(
-              userStore.userDetail == null
+              userState.userDetail == null
                   ? ""
-                  : '${userStore.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
+                  : '${userState.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -645,9 +590,9 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             NullHero(
-              tag: userStore.user?.name ?? "" + widget.heroTag.toString(),
+              tag: userState.user?.name ?? "" + widget.heroTag.toString(),
               child: Text(
-                userStore.user?.name ?? "",
+                userState.user?.name ?? "",
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -665,9 +610,9 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
                 );
               },
               child: Text(
-                userStore.userDetail == null
+                userState.userDetail == null
                     ? ""
-                    : '${userStore.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
+                    : '${userState.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -687,9 +632,9 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
         child: SelectionArea(
           child: SingleChildScrollView(
             child: Text(
-              userStore.userDetail == null
+              userState.userDetail == null
                   ? ""
-                  : '${userStore.userDetail!.user.comment}',
+                  : '${userState.userDetail!.user.comment}',
               style: Theme.of(context).textTheme.bodySmall,
               overflow: TextOverflow.ellipsis,
             ),
@@ -718,94 +663,97 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
 
   Container _buildAvatarFollow(BuildContext context) {
     return Container(
-      child: Observer(
-        builder: (_) => Row(
-          mainAxisSize: MainAxisSize.max,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
-                vertical: 0.0,
-              ),
-              child: NullHero(
-                tag:
-                    userStore.user!.profileImageUrls.medium +
-                    widget.heroTag.toString(),
-                child: PainterAvatar(
-                  url: userStore.user!.profileImageUrls.medium,
-                  size: Size(80, 80),
-                  onTap: () {
-                    showDialog(
-                      context: context,
-                      builder: (context) {
-                        return AlertDialog(
-                          title: Text(I18n.of(context).save_painter_avatar),
-                          content: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: CachedNetworkImage(
-                              imageUrl: userStore.user!.profileImageUrls.medium,
-                              fit: BoxFit.cover,
-                              cacheManager: pixivCacheManager,
-                              httpHeaders: Hoster.header(
-                                url: userStore.user!.profileImageUrls.medium,
-                              ),
+      child: Row(
+        mainAxisSize: MainAxisSize.max,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 0.0,
+            ),
+            child: NullHero(
+              tag:
+                  userState.user!.profileImageUrls.medium +
+                  widget.heroTag.toString(),
+              child: PainterAvatar(
+                url: userState.user!.profileImageUrls.medium,
+                size: Size(80, 80),
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) {
+                      return AlertDialog(
+                        title: Text(I18n.of(context).save_painter_avatar),
+                        content: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: CachedNetworkImage(
+                            imageUrl: userState.user!.profileImageUrls.medium,
+                            fit: BoxFit.cover,
+                            cacheManager: pixivCacheManager,
+                            httpHeaders: Hoster.header(
+                              url: userState.user!.profileImageUrls.medium,
                             ),
                           ),
-                          actions: [
-                            TextButton(
-                              onPressed: () async {
-                                Navigator.of(context).pop();
-                              },
-                              child: Text(I18n.of(context).cancel),
-                            ),
-                            TextButton(
-                              onPressed: () async {
-                                Navigator.of(context).pop();
-                                await _saveUserC();
-                              },
-                              child: Text(I18n.of(context).ok),
-                            ),
-                          ],
-                        );
-                      },
-                    );
-                  },
-                  id: userStore.user!.id,
-                ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () async {
+                              Navigator.of(context).pop();
+                            },
+                            child: Text(I18n.of(context).cancel),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              Navigator.of(context).pop();
+                              await _saveUserC();
+                            },
+                            child: Text(I18n.of(context).ok),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+                id: userState.user!.id,
               ),
             ),
-            Container(
-              child: userStore.userDetail == null
-                  ? Container(
-                      padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
-                      child: CircularProgressIndicator(
-                        color: Theme.of(context).colorScheme.secondary,
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
-                      child: UserFollowButton(
-                        id: widget.id,
-                        followed: userStore.isFollow,
-                        onPressed: () async {
-                          await userStore.follow(needPrivate: false);
-                        },
-                        onConfirm: (follow, restrict) {
-                          userStore.followWithRestrict(follow, restrict);
-                        },
-                      ),
+          ),
+          Container(
+            child: userState.userDetail == null
+                ? Container(
+                    padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
+                    child: CircularProgressIndicator(
+                      color: Theme.of(context).colorScheme.secondary,
                     ),
-            ),
-          ],
-        ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
+                    child: UserFollowButton(
+                      id: widget.id,
+                      followed: userState.isFollow,
+                      onPressed: () async {
+                        await ref
+                            .read(_userStoreProvider.notifier)
+                            .follow(needPrivate: false);
+                      },
+                      onConfirm: (follow, restrict) {
+                        ref
+                            .read(_userStoreProvider.notifier)
+                            .followWithRestrict(follow, restrict);
+                      },
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
 
   _saveUserBg(String url) async {
     try {
+      final userSetting = ref.read(userSettingProvider);
       final sourceUrl = PixivImageSource.resolve(
         url,
         networkMode: userSetting.networkMode,
@@ -824,10 +772,10 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
   }
 
   Future _saveUserC() async {
-    var url = userStore.userDetail!.user.profileImageUrls.medium;
+    var url = userState.userDetail!.user.profileImageUrls.medium;
     String meme = url.split(".").last;
     if (meme.isEmpty) meme = "jpg";
-    var replaceAll = userStore.userDetail!.user.name
+    var replaceAll = userState.userDetail!.user.name
         .replaceAll("/", "")
         .replaceAll("\\", "")
         .replaceAll(":", "")
@@ -836,10 +784,11 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
         .replaceAll(">", "")
         .replaceAll("|", "")
         .replaceAll("<", "");
-    String fileName = "${replaceAll}_${userStore.userDetail!.user.id}.${meme}";
+    String fileName = "${replaceAll}_${userState.userDetail!.user.id}.${meme}";
     try {
       String tempFile = (await getTemporaryDirectory()).path + "/$fileName";
       final dio = Dio(BaseOptions(headers: Hoster.header(url: url)));
+      final userSetting = ref.read(userSettingProvider);
       if (userSetting.networkMode.usesAppTransport) {
         dio.httpClientAdapter = await ApiClient.createCompatibleClient();
       }
@@ -851,44 +800,46 @@ class _UsersPageState extends State<UsersPage> with TickerProviderStateMixin {
       await dio.download(sourceUrl, tempFile, deleteOnError: true);
       File file = File(tempFile);
       if (file.existsSync()) {
-        await saveStore.saveToGallery(
-          file.readAsBytesSync(),
-          Illusts(
-            user: User(
-              id: userStore.userDetail!.user.id,
-              name: replaceAll,
-              profileImageUrls: userStore.userDetail!.user.profileImageUrls,
-              isFollowed: userStore.userDetail!.user.isFollowed,
-              account: userStore.userDetail!.user.account,
-              comment: userStore.userDetail!.user.comment,
-            ),
-            metaPages: [],
-            type: '',
-            width: 0,
-            series: null,
-            totalComments: 0,
-            totalBookmarks: 0,
-            visible: false,
-            isMuted: false,
-            sanityLevel: 0,
-            tags: [],
-            caption: '',
-            pageCount: 0,
-            metaSinglePage: MetaSinglePage(originalImageUrl: ''),
-            tools: [],
-            height: 0,
-            restrict: 0,
-            createDate: '',
-            id: 0,
-            xRestrict: 0,
-            imageUrls: ImageUrls(squareMedium: '', medium: '', large: ''),
-            title: '',
-            isBookmarked: false,
-            totalView: 0,
-            illustAIType: 1,
-          ),
-          fileName,
-        );
+        await ref
+            .read(saveStoreProvider)
+            .saveToGallery(
+              file.readAsBytesSync(),
+              Illusts(
+                user: User(
+                  id: userState.userDetail!.user.id,
+                  name: replaceAll,
+                  profileImageUrls: userState.userDetail!.user.profileImageUrls,
+                  isFollowed: userState.userDetail!.user.isFollowed,
+                  account: userState.userDetail!.user.account,
+                  comment: userState.userDetail!.user.comment,
+                ),
+                metaPages: [],
+                type: '',
+                width: 0,
+                series: null,
+                totalComments: 0,
+                totalBookmarks: 0,
+                visible: false,
+                isMuted: false,
+                sanityLevel: 0,
+                tags: [],
+                caption: '',
+                pageCount: 0,
+                metaSinglePage: MetaSinglePage(originalImageUrl: ''),
+                tools: [],
+                height: 0,
+                restrict: 0,
+                createDate: '',
+                id: 0,
+                xRestrict: 0,
+                imageUrls: ImageUrls(squareMedium: '', medium: '', large: ''),
+                title: '',
+                isBookmarked: false,
+                totalView: 0,
+                illustAIType: 1,
+              ),
+              fileName,
+            );
         BotToast.showText(text: I18n.of(context).complete);
       } else
         BotToast.showText(text: I18n.of(context).failed);

@@ -15,7 +15,7 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/page/picture/illust_lighting_page.dart';
 import 'package:pixez/fluent/page/saucenao/sauce_nao_modal.dart';
@@ -23,11 +23,11 @@ import 'package:pixez/fluent/page/search/result_page.dart';
 import 'package:pixez/fluent/page/soup/soup_page.dart';
 import 'package:pixez/fluent/page/user/users_page.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/search/suggest/suggestion_store.dart';
 import 'package:pixez/page/webview/saucenao_webview_page.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class SearchSuggestionPage extends StatefulWidget {
+class SearchSuggestionPage extends ConsumerStatefulWidget {
   final String? preword;
 
   const SearchSuggestionPage({Key? key, this.preword}) : super(key: key);
@@ -36,16 +36,14 @@ class SearchSuggestionPage extends StatefulWidget {
   _SearchSuggestionPageState createState() => _SearchSuggestionPageState();
 }
 
-class _SearchSuggestionPageState extends State<SearchSuggestionPage> {
+class _SearchSuggestionPageState extends ConsumerState<SearchSuggestionPage> {
   late TextEditingController _filter;
-  late SuggestionStore _suggestionStore;
   FocusNode focusNode = FocusNode();
   final tagGroup = [];
   bool idV = false;
 
   @override
   void initState() {
-    _suggestionStore = SuggestionStore();
     var query = widget.preword ?? '';
     _filter = TextEditingController(text: query);
     var tags = query
@@ -63,7 +61,7 @@ class _SearchSuggestionPageState extends State<SearchSuggestionPage> {
   }
 
   void _openSauceNao() {
-    if (userSetting.useSaunceNaoWebview) {
+    if (ref.read(userSettingProvider).useSaunceNaoWebview) {
       Leader.push(
         context,
         SauncenaoWebview(),
@@ -77,138 +75,136 @@ class _SearchSuggestionPageState extends State<SearchSuggestionPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (context) {
-      return ScaffoldPage(
-        header: _buildAppBar(context),
-        content: Container(
-          child: Column(
-            children: [
-              Divider(),
-              Expanded(
-                child: CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Wrap(
-                          spacing: 10,
-                          children: [
-                            for (String i in tagGroup)
-                              Button(
-                                child: Text(i),
-                                onPressed: () {
-                                  final start = _filter.text.indexOf(i);
-                                  if (start != -1)
-                                    _filter.selection =
-                                        TextSelection.fromPosition(
-                                      TextPosition(
-                                        offset: start + i.length,
-                                      ),
-                                    );
-                                },
-                              )
-                          ],
-                        ),
+    final suggestionState = ref.watch(suggestionStoreProvider);
+    return ScaffoldPage(
+      header: _buildAppBar(context),
+      content: Container(
+        child: Column(
+          children: [
+            Divider(),
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(8.0),
+                      child: Wrap(
+                        spacing: 10,
+                        children: [
+                          for (String i in tagGroup)
+                            Button(
+                              child: Text(i),
+                              onPressed: () {
+                                final start = _filter.text.indexOf(i);
+                                if (start != -1)
+                                  _filter.selection =
+                                      TextSelection.fromPosition(
+                                        TextPosition(offset: start + i.length),
+                                      );
+                              },
+                            ),
+                        ],
                       ),
                     ),
-                    SliverVisibility(
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          if (index == 0)
-                            return ListTile(
-                              title: Text(_filter.text),
-                              subtitle: Text(I18n.of(context).illust_id),
-                              onPressed: () {
-                                Leader.push(
-                                  context,
-                                  IllustLightingPage(
-                                    id: int.tryParse(_filter.text)!,
-                                  ),
-                                  icon: const Icon(FluentIcons.picture),
-                                  title: Text(_filter.text),
-                                );
-                              },
-                            );
-                          if (index == 1)
-                            return ListTile(
-                              title: Text(_filter.text),
-                              subtitle: Text(I18n.of(context).painter_id),
-                              onPressed: () {
-                                Leader.push(
-                                  context,
-                                  UsersPage(
-                                    id: int.tryParse(_filter.text)!,
-                                  ),
-                                  icon: const Icon(FluentIcons.picture),
-                                  title: Text(_filter.text),
-                                );
-                              },
-                            );
-                          if (index == 2 && _filter.text.length < 5)
-                            return ListTile(
-                              title: Text(_filter.text),
-                              subtitle: Text("Pixivision Id"),
-                              onPressed: () {
-                                Leader.push(
-                                  context,
-                                  SoupPage(
-                                    url:
-                                        "https://www.pixivision.net/zh/a/${_filter.text.trim()}",
-                                    spotlight: null,
-                                  ),
-                                  icon: const Icon(FluentIcons.picture),
-                                  title: Text(_filter.text),
-                                );
-                              },
-                            );
-                          return ListTile();
-                        }, childCount: 3),
-                      ),
-                      visible: idV,
-                    ),
-                    if (_suggestionStore.autoWords != null &&
-                        _suggestionStore.autoWords!.tags.isNotEmpty)
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final tags = _suggestionStore.autoWords!.tags;
+                  ),
+                  SliverVisibility(
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        if (index == 0)
                           return ListTile(
+                            title: Text(_filter.text),
+                            subtitle: Text(I18n.of(context).illust_id),
                             onPressed: () {
-                              if (tagGroup.length > 1) {
-                                tagGroup.last = tags[index].name;
-                                var text = tagGroup.join(" ");
-                                _filter.text = text;
-                                _filter.selection = TextSelection.fromPosition(
-                                    TextPosition(offset: text.length));
-                                setState(() {});
-                              } else {
-                                FocusScope.of(context).unfocus();
-                                Leader.push(
-                                  context,
-                                  ResultPage(
-                                    word: tags[index].name,
-                                    translatedName:
-                                        tags[index].translated_name ?? "",
-                                  ),
-                                  icon: Icon(FluentIcons.search),
-                                  title: Text(I18n.of(context).search +
-                                      " " +
-                                      tags[index].name),
-                                );
-                              }
+                              Leader.push(
+                                context,
+                                IllustLightingPage(
+                                  id: int.tryParse(_filter.text)!,
+                                ),
+                                icon: const Icon(FluentIcons.picture),
+                                title: Text(_filter.text),
+                              );
                             },
-                            title: Text(tags[index].name),
-                            subtitle: Text(tags[index].translated_name ?? ""),
                           );
-                        }, childCount: _suggestionStore.autoWords!.tags.length),
-                      ),
-                  ],
-                ),
+                        if (index == 1)
+                          return ListTile(
+                            title: Text(_filter.text),
+                            subtitle: Text(I18n.of(context).painter_id),
+                            onPressed: () {
+                              Leader.push(
+                                context,
+                                UsersPage(id: int.tryParse(_filter.text)!),
+                                icon: const Icon(FluentIcons.picture),
+                                title: Text(_filter.text),
+                              );
+                            },
+                          );
+                        if (index == 2 && _filter.text.length < 5)
+                          return ListTile(
+                            title: Text(_filter.text),
+                            subtitle: Text("Pixivision Id"),
+                            onPressed: () {
+                              Leader.push(
+                                context,
+                                SoupPage(
+                                  url:
+                                      "https://www.pixivision.net/zh/a/${_filter.text.trim()}",
+                                  spotlight: null,
+                                ),
+                                icon: const Icon(FluentIcons.picture),
+                                title: Text(_filter.text),
+                              );
+                            },
+                          );
+                        return ListTile();
+                      }, childCount: 3),
+                    ),
+                    visible: idV,
+                  ),
+                  if (suggestionState.autoWords != null &&
+                      suggestionState.autoWords!.tags.isNotEmpty)
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final tags = suggestionState.autoWords!.tags;
+                        return ListTile(
+                          onPressed: () {
+                            if (tagGroup.length > 1) {
+                              tagGroup.last = tags[index].name;
+                              var text = tagGroup.join(" ");
+                              _filter.text = text;
+                              _filter.selection = TextSelection.fromPosition(
+                                TextPosition(offset: text.length),
+                              );
+                              setState(() {});
+                            } else {
+                              FocusScope.of(context).unfocus();
+                              Leader.push(
+                                context,
+                                ResultPage(
+                                  word: tags[index].name,
+                                  translatedName:
+                                      tags[index].translated_name ?? "",
+                                ),
+                                icon: Icon(FluentIcons.search),
+                                title: Text(
+                                  I18n.of(context).search +
+                                      " " +
+                                      tags[index].name,
+                                ),
+                              );
+                            }
+                          },
+                          title: Text(tags[index].name),
+                          subtitle: Text(tags[index].translated_name ?? ""),
+                        );
+                      }, childCount: suggestionState.autoWords!.tags.length),
+                    ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      );
-    });
+      ),
+    );
   }
 
   PageHeader _buildAppBar(context) {
@@ -221,28 +217,31 @@ class _SearchSuggestionPageState extends State<SearchSuggestionPage> {
             icon: Icon(FluentIcons.image_search),
           ),
           CommandBarButton(
-            icon: Icon(FluentIcons.chrome_close,
-                color: FluentTheme.of(context).typography.body!.color),
+            icon: Icon(
+              FluentIcons.chrome_close,
+              color: FluentTheme.of(context).typography.body!.color,
+            ),
             onPressed: () {
               _filter.clear();
             },
-          )
+          ),
         ],
       ),
     );
   }
 
   TextBox _textField(
-      BuildContext context, TextInputType inputType, FocusNode node) {
+    BuildContext context,
+    TextInputType inputType,
+    FocusNode node,
+  ) {
     return TextBox(
       controller: _filter,
       focusNode: node,
       keyboardType: inputType,
       autofocus: true,
       cursorColor: FluentTheme.of(context).iconTheme.color,
-      style: FluentTheme.of(context)
-          .typography
-          .subtitle!
+      style: FluentTheme.of(context).typography.subtitle!
           .copyWith(color: FluentTheme.of(context).iconTheme.color),
       onTap: () {
         FocusScope.of(context).requestFocus(node);
@@ -269,16 +268,14 @@ class _SearchSuggestionPageState extends State<SearchSuggestionPage> {
         if (isNum && word.length > 5) return; //超过五个数字应该就不需要给建议了吧
         word = tags.last;
         if (word.isEmpty) return;
-        _suggestionStore.fetch(word);
+        ref.read(suggestionStoreProvider.notifier).fetch(word);
       },
       onSubmitted: (s) {
         var word = s.trim();
         if (word.isEmpty) return;
         Leader.push(
           context,
-          ResultPage(
-            word: word,
-          ),
+          ResultPage(word: word),
           icon: const Icon(FluentIcons.search),
           title: Text(I18n.of(context).search + " " + word),
         );

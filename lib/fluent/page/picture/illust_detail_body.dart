@@ -16,7 +16,7 @@
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:pixez/fluent/component/context_menu.dart';
 import 'package:pixez/fluent/component/painter_avatar.dart';
@@ -39,53 +39,56 @@ class GestureMe extends GestureRecognizer {
   void rejectGesture(int pointer) {}
 }
 
-class IllustDetailBody extends StatelessWidget {
+class IllustDetailBody extends ConsumerWidget {
   final Illusts illust;
 
   IllustDetailBody({Key? key, required this.illust}) : super(key: key);
 
-  Widget colorText(String text, BuildContext context) => Text(
-        text,
-        style: TextStyle(color: FluentTheme.of(context).accentColor),
-      );
+  Widget colorText(String text, BuildContext context) =>
+      Text(text, style: TextStyle(color: FluentTheme.of(context).accentColor));
 
   Widget _buildNameAvatar(
-      BuildContext context, Illusts illust, IllustDetailStore _store) {
+    BuildContext context,
+    Illusts illust,
+    IllustDetailState detailState,
+    VoidCallback followUser,
+  ) {
     return ContextMenu(
       child: Row(
         mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           Padding(
-              child: Container(
-                height: 70,
-                width: 70,
-                child: Stack(
-                  children: <Widget>[
-                    Center(
-                      child: SizedBox(
-                        height: 70,
-                        width: 70,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _store.isFollow
-                                ? Colors.yellow
-                                : FluentTheme.of(context).accentColor,
-                          ),
+            child: Container(
+              height: 70,
+              width: 70,
+              child: Stack(
+                children: <Widget>[
+                  Center(
+                    child: SizedBox(
+                      height: 70,
+                      width: 70,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: detailState.isFollow
+                              ? Colors.yellow
+                              : FluentTheme.of(context).accentColor,
                         ),
                       ),
                     ),
-                    Center(
-                      child: PainterAvatar(
-                        url: illust.user.profileImageUrls.medium,
-                        id: illust.user.id,
-                      ),
+                  ),
+                  Center(
+                    child: PainterAvatar(
+                      url: illust.user.profileImageUrls.medium,
+                      id: illust.user.id,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              padding: EdgeInsets.all(8.0)),
+            ),
+            padding: EdgeInsets.all(8.0),
+          ),
           Expanded(
             child: Padding(
               padding: EdgeInsets.all(8.0),
@@ -95,12 +98,11 @@ class IllustDetailBody extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     illust.title,
-                    style:
-                        TextStyle(color: FluentTheme.of(context).accentColor),
+                    style: TextStyle(
+                      color: FluentTheme.of(context).accentColor,
+                    ),
                   ),
-                  Container(
-                    height: 4.0,
-                  ),
+                  Container(height: 4.0),
                   Text(
                     illust.user.name,
                     style: FluentTheme.of(context).typography.body,
@@ -118,10 +120,10 @@ class IllustDetailBody extends StatelessWidget {
       items: [
         MenuFlyoutItem(
           text: Text(I18n.of(context).follow),
-          onPressed: () async {
-            await _store.followUser();
+          onPressed: () {
+            followUser();
           },
-        )
+        ),
       ],
     );
   }
@@ -136,107 +138,98 @@ class IllustDetailBody extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final IllustDetailStore _store = IllustDetailStore(illust);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detailProvider = illustDetailStoreProvider(illust);
+    final detailState = ref.watch(detailProvider);
     return SelectionArea(
-      child: Observer(builder: (context) {
-        return Container(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _buildNameAvatar(context, illust, _store),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Column(
-                  children: <Widget>[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: <Widget>[
-                        Text(I18n.of(context).illust_id),
-                        Container(
-                          width: 10.0,
-                        ),
-                        colorText(illust.id.toString(), context),
-                        Container(
-                          width: 20.0,
-                        ),
-                        Text(I18n.of(context).pixel),
-                        Container(
-                          width: 10.0,
-                        ),
-                        colorText("${illust.width}x${illust.height}", context)
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: <Widget>[
-                        Text(I18n.of(context).total_view),
-                        Container(
-                          width: 10.0,
-                        ),
-                        colorText(illust.totalView.toString(), context),
-                        Container(
-                          width: 20.0,
-                        ),
-                        Text(I18n.of(context).total_bookmark),
-                        Container(
-                          width: 10.0,
-                        ),
-                        colorText("${illust.totalBookmarks}", context)
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 2, // gap between adjacent chips
-                  runSpacing: 0, // gap between lines
-                  children: [
-                    if (illust.illustAIType == 2)
-                      Text("${I18n.of(context).ai_generated}",
-                          style: FluentTheme.of(context)
-                              .typography
-                              .caption!
-                              .copyWith(
-                                  color: FluentTheme.of(context).accentColor)),
-                    for (var f in illust.tags) buildRow(context, f)
-                  ],
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: SelectableHtml(
-                    data: illust.caption.isEmpty ? "~" : illust.caption,
+      child: Container(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _buildNameAvatar(
+              context,
+              illust,
+              detailState,
+              () => ref.read(detailProvider.notifier).followUser(),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Column(
+                children: <Widget>[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: <Widget>[
+                      Text(I18n.of(context).illust_id),
+                      Container(width: 10.0),
+                      colorText(illust.id.toString(), context),
+                      Container(width: 20.0),
+                      Text(I18n.of(context).pixel),
+                      Container(width: 10.0),
+                      colorText("${illust.width}x${illust.height}", context),
+                    ],
                   ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: <Widget>[
+                      Text(I18n.of(context).total_view),
+                      Container(width: 10.0),
+                      colorText(illust.totalView.toString(), context),
+                      Container(width: 20.0),
+                      Text(I18n.of(context).total_bookmark),
+                      Container(width: 10.0),
+                      colorText("${illust.totalBookmarks}", context),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 2, // gap between adjacent chips
+                runSpacing: 0, // gap between lines
+                children: [
+                  if (illust.illustAIType == 2)
+                    Text(
+                      "${I18n.of(context).ai_generated}",
+                      style: FluentTheme.of(context).typography.caption!
+                          .copyWith(color: FluentTheme.of(context).accentColor),
+                    ),
+                  for (var f in illust.tags) buildRow(context, f),
+                ],
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: SelectableHtml(
+                  data: illust.caption.isEmpty ? "~" : illust.caption,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: HyperlinkButton(
-                  child: Text(I18n.of(context).view_comment,
-                      textAlign: TextAlign.center,
-                      style: FluentTheme.of(context).typography.body!),
-                  onPressed: () {
-                    Leader.push(
-                      context,
-                      CommentPage(
-                        id: illust.id,
-                      ),
-                      icon: Icon(FluentIcons.comment),
-                      title: Text(I18n.of(context).view_comment),
-                    );
-                  },
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: HyperlinkButton(
+                child: Text(
+                  I18n.of(context).view_comment,
+                  textAlign: TextAlign.center,
+                  style: FluentTheme.of(context).typography.body!,
                 ),
-              )
-            ],
-          ),
-        );
-      }),
+                onPressed: () {
+                  Leader.push(
+                    context,
+                    CommentPage(id: illust.id),
+                    icon: Icon(FluentIcons.comment),
+                    title: Text(I18n.of(context).view_comment),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -23,28 +23,22 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pixez/constants.dart';
-import 'package:pixez/er/fetcher.dart';
+import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/illust_cacher.dart';
-import 'package:pixez/fluent/fluentui.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/page/novel/history/novel_history_store.dart';
+import 'package:pixez/fluent/fluentui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pixez/page/splash/splash_page.dart';
-import 'package:pixez/page/splash/splash_store.dart';
-import 'package:pixez_paths/pixez_paths.dart';
-import 'package:pixez/single_instance_plugin.dart';
-import 'package:pixez/src/generated/i18n/app_localizations.dart';
 import 'package:pixez/store/account_store.dart';
 import 'package:pixez/store/book_tag_store.dart';
-import 'package:pixez/store/fullscreen_store.dart';
 import 'package:pixez/store/mute_store.dart';
-import 'package:pixez/store/save_store.dart';
-import 'package:pixez/store/tag_history_store.dart';
 import 'package:pixez/store/top_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/src/generated/i18n/app_localizations.dart';
+import 'package:pixez_paths/pixez_paths.dart';
+import 'package:pixez/single_instance_plugin.dart';
 import 'package:pixez_win32/pixez_win32.dart';
 import 'package:rhttp/rhttp.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -53,17 +47,6 @@ import 'package:pixez/utils/tray_manager_helper.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver =
     RouteObserver<ModalRoute<void>>();
-final UserSetting userSetting = UserSetting();
-final SaveStore saveStore = SaveStore();
-final MuteStore muteStore = MuteStore();
-final AccountStore accountStore = AccountStore();
-final TagHistoryStore tagHistoryStore = TagHistoryStore();
-final NovelHistoryStore novelHistoryStore = NovelHistoryStore();
-final TopStore topStore = TopStore();
-final BookTagStore bookTagStore = BookTagStore();
-final SplashStore splashStore = SplashStore();
-final Fetcher fetcher = new Fetcher();
-final FullScreenStore fullScreenStore = FullScreenStore();
 
 main(List<String> args) async {
   await Rhttp.init();
@@ -91,10 +74,15 @@ main(List<String> args) async {
     await TrayManagerHelper.instance.init();
   }
 
-  runApp(ProviderScope(child: MyApp(arguments: args)));
+  runApp(
+    UncontrolledProviderScope(
+      container: appContainer,
+      child: MyApp(arguments: args),
+    ),
+  );
 }
 
-class MyApp extends StatefulWidget {
+class MyApp extends ConsumerStatefulWidget {
   final List<String> arguments;
 
   const MyApp({super.key, required this.arguments});
@@ -102,7 +90,7 @@ class MyApp extends StatefulWidget {
   _MyAppState createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   AppLifecycleState? _appState;
 
   @override
@@ -117,28 +105,27 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     TrayManagerHelper.instance.dispose();
-    saveStore.dispose();
-    topStore.dispose();
-    fetcher.stop();
-    subscription.cancel();
+    fetcherSubscription.cancel();
     if (Platform.isIOS) WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  late StreamSubscription<String> subscription;
+  late StreamSubscription<String> fetcherSubscription;
 
   @override
   void initState() {
-    subscription = topStore.topStream.listen((event) {
+    fetcherSubscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "main") {
         setState(() {});
       }
     });
-    userSetting.askInit();
-    userSetting.init();
-    accountStore.fetch();
-    bookTagStore.init();
-    muteStore.init();
+    Future.microtask(() {
+      ref.read(userSettingProvider.notifier).askInit();
+      ref.read(userSettingProvider.notifier).init();
+      ref.read(accountStoreProvider.notifier).fetch();
+      ref.read(bookTagStoreProvider.notifier).init();
+      ref.read(muteStoreProvider.notifier).init();
+    });
 
     super.initState();
     if (Platform.isIOS) WidgetsBinding.instance.addObserver(this);
@@ -149,12 +136,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     return Constants.isFluent
-        ? buildFluentUI(context)
-        : _buildMaterial(context);
+        ? buildFluentUI(context, userSetting)
+        : _buildMaterial(context, userSetting);
   }
 
-  Widget _buildMaterial(BuildContext context) {
+  Widget _buildMaterial(BuildContext context, UserSettingState userSetting) {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
@@ -167,110 +155,98 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final botToastBuilder = BotToastInit();
     return DynamicColorBuilder(
       builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-        return Observer(
-          builder: (context) {
-            ColorScheme lightColorScheme;
-            ColorScheme darkColorScheme;
-            if (userSetting.useDynamicColor &&
-                lightDynamic != null &&
-                darkDynamic != null) {
-              lightColorScheme = lightDynamic.harmonized();
-              darkColorScheme = darkDynamic.harmonized();
-            } else {
-              Color primary = userSetting.seedColor;
-              lightColorScheme = ColorScheme.fromSeed(seedColor: primary);
-              darkColorScheme = ColorScheme.fromSeed(
-                seedColor: primary,
-                brightness: Brightness.dark,
+        ColorScheme lightColorScheme;
+        ColorScheme darkColorScheme;
+        if (userSetting.useDynamicColor &&
+            lightDynamic != null &&
+            darkDynamic != null) {
+          lightColorScheme = lightDynamic.harmonized();
+          darkColorScheme = darkDynamic.harmonized();
+        } else {
+          Color primary = userSetting.seedColor;
+          lightColorScheme = ColorScheme.fromSeed(seedColor: primary);
+          darkColorScheme = ColorScheme.fromSeed(
+            seedColor: primary,
+            brightness: Brightness.dark,
+          );
+        }
+        final brightness =
+            SchedulerBinding.instance.platformDispatcher.platformBrightness;
+        if (userSetting.themeInitState != 1) {
+          return Container(
+            color: brightness == Brightness.dark ? Colors.black : Colors.white,
+            child: Center(child: Material(child: CircularProgressIndicator())),
+          );
+        }
+        return MaterialApp(
+          navigatorObservers: [BotToastNavigatorObserver(), routeObserver],
+          locale: userSetting.locale,
+          home: Builder(
+            builder: (context) {
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarContrastEnforced: false,
+                  statusBarColor: Colors.transparent,
+                ),
+                child: SplashPage(),
               );
-            }
-            final brightness =
-                SchedulerBinding.instance.platformDispatcher.platformBrightness;
-            if (userSetting.themeInitState != 1) {
-              return Container(
-                color: brightness == Brightness.dark
-                    ? Colors.black
-                    : Colors.white,
-                child: Center(
-                  child: Material(child: CircularProgressIndicator()),
-                ),
-              );
-            }
-            return MaterialApp(
-              navigatorObservers: [BotToastNavigatorObserver(), routeObserver],
-              locale: userSetting.locale,
-              home: Builder(
-                builder: (context) {
-                  return AnnotatedRegion<SystemUiOverlayStyle>(
-                    value: SystemUiOverlayStyle(
-                      systemNavigationBarColor: Colors.transparent,
-                      systemNavigationBarDividerColor: Colors.transparent,
-                      systemNavigationBarContrastEnforced: false,
-                      statusBarColor: Colors.transparent,
-                    ),
-                    child: SplashPage(),
-                  );
-                },
-              ),
-              title: 'PixEz',
-              builder: (context, child) {
-                if (Platform.isIOS) child = _buildMaskBuilder(context, child);
-                child = botToastBuilder(context, child);
-                I18n.context = context;
-                return child;
-              },
-              themeMode: userSetting.themeMode,
-              theme: ThemeData(
-                brightness: Brightness.light,
-                useMaterial3: true,
-                pageTransitionsTheme: const PageTransitionsTheme(
-                  builders: {
-                    TargetPlatform.android: ZoomPageTransitionsBuilder(),
-                    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-                  },
-                ),
-                primaryColor: lightColorScheme.primary,
-                colorScheme: lightColorScheme,
-                scaffoldBackgroundColor: lightColorScheme.surface,
-                cardColor: lightColorScheme.surfaceContainer,
-                chipTheme: ChipThemeData(
-                  backgroundColor: lightColorScheme.surface,
-                ),
-                canvasColor: lightColorScheme.surfaceContainer,
-                dialogTheme: DialogThemeData(
-                  backgroundColor: lightColorScheme.surfaceContainer,
-                ),
-              ),
-              darkTheme: ThemeData(
-                brightness: Brightness.dark,
-                useMaterial3: true,
-                pageTransitionsTheme: const PageTransitionsTheme(
-                  builders: {
-                    TargetPlatform.android: ZoomPageTransitionsBuilder(),
-                    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-                  },
-                ),
-                scaffoldBackgroundColor: userSetting.isAMOLED
-                    ? Colors.black
-                    : null,
-                // tabBarTheme: TabBarTheme(dividerColor: Colors.transparent),
-                tabBarTheme: TabBarThemeData(dividerColor: Colors.transparent),
-                colorScheme: darkColorScheme,
-              ),
-              localizationsDelegates: [
-                AppLocalizations.delegate,
-                ...GlobalMaterialLocalizations.delegates,
-              ],
-              supportedLocales: AppLocalizations.supportedLocales,
-            );
+            },
+          ),
+          title: 'PixEz',
+          builder: (context, child) {
+            if (Platform.isIOS) child = _buildMaskBuilder(context, child);
+            child = botToastBuilder(context, child);
+            I18n.context = context;
+            return child;
           },
+          themeMode: userSetting.themeMode,
+          theme: ThemeData(
+            brightness: Brightness.light,
+            useMaterial3: true,
+            pageTransitionsTheme: const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: ZoomPageTransitionsBuilder(),
+                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              },
+            ),
+            primaryColor: lightColorScheme.primary,
+            colorScheme: lightColorScheme,
+            scaffoldBackgroundColor: lightColorScheme.surface,
+            cardColor: lightColorScheme.surfaceContainer,
+            chipTheme: ChipThemeData(backgroundColor: lightColorScheme.surface),
+            canvasColor: lightColorScheme.surfaceContainer,
+            dialogTheme: DialogThemeData(
+              backgroundColor: lightColorScheme.surfaceContainer,
+            ),
+          ),
+          darkTheme: ThemeData(
+            brightness: Brightness.dark,
+            useMaterial3: true,
+            pageTransitionsTheme: const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: ZoomPageTransitionsBuilder(),
+                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              },
+            ),
+            scaffoldBackgroundColor: userSetting.isAMOLED ? Colors.black : null,
+            // tabBarTheme: TabBarTheme(dividerColor: Colors.transparent),
+            tabBarTheme: TabBarThemeData(dividerColor: Colors.transparent),
+            colorScheme: darkColorScheme,
+          ),
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
         );
       },
     );
   }
 
   Widget? _buildMaskBuilder(BuildContext context, Widget? widget) {
-    if (!userSetting.nsfwMask) return widget;
+    if (!ref.read(userSettingProvider).nsfwMask) return widget;
     final needShowMask = _appState == AppLifecycleState.inactive;
     return Stack(
       children: [

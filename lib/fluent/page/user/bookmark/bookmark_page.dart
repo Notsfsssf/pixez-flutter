@@ -17,16 +17,18 @@
 import 'dart:async';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/fluent/component/sort_group.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/fluent/lighting/fluent_lighting_page.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/fluent/page/user/bookmark/tag/user_bookmark_tag_page.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/top_store.dart';
 
-class BookmarkPage extends StatefulWidget {
+class BookmarkPage extends ConsumerStatefulWidget {
   final int id;
   final String restrict;
   final bool isNested;
@@ -41,14 +43,14 @@ class BookmarkPage extends StatefulWidget {
   }) : super(key: key);
 
   @override
-  _BookmarkPageState createState() => _BookmarkPageState();
+  ConsumerState<BookmarkPage> createState() => _BookmarkPageState();
 }
 
 class BookmarkPageMethodRelay {
   late Function sort;
 }
 
-class _BookmarkPageState extends State<BookmarkPage>
+class _BookmarkPageState extends ConsumerState<BookmarkPage>
     with AutomaticKeepAliveClientMixin {
   late LightSource futureGet;
   String restrict = 'public';
@@ -61,10 +63,10 @@ class _BookmarkPageState extends State<BookmarkPage>
     _scrollController = ScrollController();
     restrict = widget.restrict;
     futureGet = ApiForceSource(
-        futureGet: (e) =>
-            apiClient.getBookmarksIllust(widget.id, restrict, null));
+      futureGet: (e) => apiClient.getBookmarksIllust(widget.id, restrict, null),
+    );
     super.initState();
-    subscription = topStore.topStream.listen((event) {
+    subscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "302") {
         if (_scrollController.hasClients) _scrollController.position.jumpTo(0);
       }
@@ -81,19 +83,18 @@ class _BookmarkPageState extends State<BookmarkPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (accountStore.now != null) {
-      if (int.parse(accountStore.now!.userId) == widget.id) {
+    final accountNow = ref.watch(accountStoreProvider).now;
+    if (accountNow != null) {
+      if (int.parse(accountNow.userId) == widget.id) {
         return Stack(
           children: [
             LightingList(
               source: futureGet,
               scrollController: _scrollController,
               isNested: widget.isNested,
-              header: Container(
-                height: 45,
-              ),
+              header: Container(height: 45),
             ),
-            buildTopChip(context)
+            buildTopChip(context),
           ],
         );
       }
@@ -120,14 +121,22 @@ class _BookmarkPageState extends State<BookmarkPage>
               if (index == 0)
                 setState(() {
                   futureGet = ApiForceSource(
-                      futureGet: (bool e) => apiClient.getBookmarksIllust(
-                          widget.id, restrict = 'public', null));
+                    futureGet: (bool e) => apiClient.getBookmarksIllust(
+                      widget.id,
+                      restrict = 'public',
+                      null,
+                    ),
+                  );
                 });
               if (index == 1)
                 setState(() {
                   futureGet = ApiForceSource(
-                      futureGet: (bool e) => apiClient.getBookmarksIllust(
-                          widget.id, restrict = 'private', null));
+                    futureGet: (bool e) => apiClient.getBookmarksIllust(
+                      widget.id,
+                      restrict = 'private',
+                      null,
+                    ),
+                  );
                 });
             },
           ),
@@ -148,8 +157,9 @@ class _BookmarkPageState extends State<BookmarkPage>
                 String restrict = result['restrict'];
                 setState(() {
                   futureGet = ApiForceSource(
-                      futureGet: (bool e) => apiClient.getBookmarksIllust(
-                          widget.id, restrict, tag));
+                    futureGet: (bool e) =>
+                        apiClient.getBookmarksIllust(widget.id, restrict, tag),
+                  );
                 });
               },
               icon: Icon(FluentIcons.sort),
@@ -172,8 +182,9 @@ class _BookmarkPageState extends State<BookmarkPage>
       String restrict = result['restrict'];
       setState(() {
         futureGet = ApiForceSource(
-            futureGet: (bool e) =>
-                apiClient.getBookmarksIllust(widget.id, restrict, tag));
+          futureGet: (bool e) =>
+              apiClient.getBookmarksIllust(widget.id, restrict, tag),
+        );
       });
     }
   }

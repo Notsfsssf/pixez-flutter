@@ -24,12 +24,14 @@ import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
+import 'package:pixez/er/app_container.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/novel_web_response.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/picture/illust_lighting_page.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 //这一堆都是专门给小说特殊约定写的
@@ -80,6 +82,7 @@ class UploadedImageSpan extends WidgetSpan {
     String url,
   ) async {
     try {
+      final userSetting = appContainer.read(userSettingProvider);
       final sourceUrl = PixivImageSource.resolve(
         url,
         networkMode: userSetting.networkMode,
@@ -101,9 +104,8 @@ class UploadedImageSpan extends WidgetSpan {
         );
         final list = response.data;
         if (list == null || list.isEmpty) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(I18n.of(context).failed)));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(I18n.of(context).failed)));
           return;
         }
         data = Uint8List.fromList(list);
@@ -119,17 +121,17 @@ class UploadedImageSpan extends WidgetSpan {
         fileName = '$fileName.jpg';
       }
 
-      await saveStore.saveToGalleryWithUser(data, 'novel', 0, 0, fileName);
+      await appContainer
+          .read(saveStoreProvider)
+          .saveToGalleryWithUser(data, 'novel', 0, 0, fileName);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(I18n.of(context).saved)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(I18n.of(context).saved)));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(I18n.of(context).failed)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(I18n.of(context).failed)));
       }
     }
   }

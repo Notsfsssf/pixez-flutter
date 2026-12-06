@@ -2,54 +2,63 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/export_tag_history_data.dart';
 import 'package:pixez_saf/pixez_saf.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'book_tag_store.freezed.dart';
 part 'book_tag_store.g.dart';
 
-class BookTagStore = _BookTagStoreBase with _$BookTagStore;
+@freezed
+abstract class BookTagState with _$BookTagState {
+  const factory BookTagState({
+    @Default([]) List<String> bookTagList,
+  }) = _BookTagState;
+}
 
-abstract class _BookTagStoreBase with Store {
+@Riverpod(keepAlive: true)
+class BookTagStore extends _$BookTagStore {
   static const BOOK_TAG_LIST = 'book_tag_list';
-  @observable
-  ObservableList<String> bookTagList = ObservableList();
+  static const EXPORT_TYPE = "book_tags";
 
-  @action
+  @override
+  BookTagState build() {
+    return const BookTagState();
+  }
+
   Future<void> init() async {
     try {
       await Prefer.init();
       final bookList = Prefer.getStringList(BOOK_TAG_LIST) ?? [];
-      bookTagList.clear();
-      bookTagList.addAll(bookList);
+      state = state.copyWith(bookTagList: bookList);
     } catch (e) {}
   }
 
-  @action
   Future<void> bookTag(String tag) async {
-    if (bookTagList.contains(tag)) return;
-    await Prefer.setStringList(BOOK_TAG_LIST, bookTagList..add(tag));
+    if (state.bookTagList.contains(tag)) return;
+    final list = [...state.bookTagList, tag];
+    await Prefer.setStringList(BOOK_TAG_LIST, list);
+    state = state.copyWith(bookTagList: list);
   }
 
-  @action
   Future<void> unBookTag(String tag) async {
-    await Prefer.setStringList(BOOK_TAG_LIST, bookTagList..remove(tag));
+    final list = [...state.bookTagList]..remove(tag);
+    await Prefer.setStringList(BOOK_TAG_LIST, list);
+    state = state.copyWith(bookTagList: list);
   }
 
-  @action
   Future<void> adjustBookTag(List<String> list) async {
     await Prefer.setStringList(BOOK_TAG_LIST, list);
+    state = state.copyWith(bookTagList: list);
   }
 
-  @action
-  reset() async {
+  Future<void> reset() async {
     await Prefer.remove(BOOK_TAG_LIST);
-    bookTagList.clear();
+    state = const BookTagState();
   }
-
-  final EXPORT_TYPE = "book_tags";
 
   Future<void> importData() async {
     final result = await SAFPlugin.openFile();
@@ -67,7 +76,7 @@ abstract class _BookTagStoreBase with Store {
   }
 
   Future<void> exportData(BuildContext context) async {
-    final exportData = ExportData(bookTags: bookTagList.toList());
+    final exportData = ExportData(bookTags: state.bookTagList.toList());
     final uint8List = utf8.encode(jsonEncode(exportData));
     if (Platform.isIOS) {
       await Sharer.exportUint8List(context, uint8List, '${EXPORT_TYPE}.json');

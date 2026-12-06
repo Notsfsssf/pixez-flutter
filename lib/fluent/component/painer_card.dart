@@ -15,7 +15,6 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/exts.dart';
@@ -25,7 +24,6 @@ import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/models/user_preview.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
-import 'package:pixez/page/user/user_store.dart';
 import 'package:pixez/fluent/page/user/users_page.dart';
 
 class PainterCard extends StatelessWidget {
@@ -33,7 +31,7 @@ class PainterCard extends StatelessWidget {
   final bool isNovel;
 
   const PainterCard({Key? key, required this.user, this.isNovel = false})
-      : super(key: key);
+    : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -42,41 +40,37 @@ class PainterCard extends StatelessWidget {
         physics: NeverScrollableScrollPhysics(),
         slivers: [
           SliverGrid(
-              gridDelegate:
-                  SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3),
-              delegate: SliverChildBuilderDelegate((context, index) {
-                if (index >= user.illusts.length) return Container();
-                return Observer(
-                  builder: (_) {
-                    final illust = user.illusts[index];
-                    if (illust.hIsNotAllow()) {
-                      return Image.asset(Constants.no_h, fit: BoxFit.cover);
-                    }
-                    return PixivImage(
-                      illust.imageUrls.squareMedium,
-                      fit: BoxFit.cover,
-                    );
-                  },
-                );
-              }, childCount: user.illusts.length)),
-          SliverToBoxAdapter(child: buildPadding(context))
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              if (index >= user.illusts.length) return Container();
+              final illust = user.illusts[index];
+              if (illust.hIsNotAllow()) {
+                return Image.asset(Constants.no_h, fit: BoxFit.cover);
+              }
+              return PixivImage(
+                illust.imageUrls.squareMedium,
+                fit: BoxFit.cover,
+              );
+            }, childCount: user.illusts.length),
+          ),
+          SliverToBoxAdapter(child: buildPadding(context)),
         ],
       ),
       onPressed: () {
         Widget widget;
         if (isNovel) {
-          widget = NovelUsersPage(
-            id: user.user.id,
-          );
+          widget = NovelUsersPage(id: user.user.id);
         } else {
-          widget = UsersPage(
-            id: user.user.id,
-            userStore: UserStore(user.user.id, null, user.user),
-          );
+          widget = UsersPage(id: user.user.id);
         }
-        Leader.push(context, widget,
-            title: Text(I18n.of(context).painter_id + ': ${user.user.id}'),
-            icon: Icon(FluentIcons.account_browser));
+        Leader.push(
+          context,
+          widget,
+          title: Text(I18n.of(context).painter_id + ': ${user.user.id}'),
+          icon: Icon(FluentIcons.account_browser),
+        );
       },
     );
   }
@@ -96,20 +90,21 @@ class PainterCard extends StatelessWidget {
               onTap: () {
                 Widget widget;
                 if (isNovel) {
-                  widget = NovelUsersPage(
-                    id: user.user.id,
-                  );
+                  widget = NovelUsersPage(id: user.user.id);
                 } else {
                   widget = UsersPage(
                     id: user.user.id,
-                    userStore: UserStore(user.user.id, null, user.user),
                     heroTag: this.hashCode.toString(),
                   );
                 }
-                Leader.push(context, widget,
-                    title:
-                        Text(I18n.of(context).painter_id + ': ${user.user.id}'),
-                    icon: Icon(FluentIcons.account_browser));
+                Leader.push(
+                  context,
+                  widget,
+                  title: Text(
+                    I18n.of(context).painter_id + ': ${user.user.id}',
+                  ),
+                  icon: Icon(FluentIcons.account_browser),
+                );
               },
             ),
           ),

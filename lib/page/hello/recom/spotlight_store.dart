@@ -16,64 +16,72 @@
 
 import 'package:dio/dio.dart';
 import 'package:easy_refresh/easy_refresh.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/spotlight_response.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'spotlight_store.freezed.dart';
 part 'spotlight_store.g.dart';
 
-class SpotlightStore = _SpotlightStoreBase with _$SpotlightStore;
+@freezed
+abstract class SpotlightState with _$SpotlightState {
+  const factory SpotlightState({@Default([]) List<SpotlightArticle> articles}) =
+      _SpotlightState;
+}
 
-abstract class _SpotlightStoreBase with Store {
-  final ApiClient client = apiClient;
-  ObservableList<SpotlightArticle> articles = ObservableList();
+@Riverpod(keepAlive: true)
+class SpotlightStore extends _$SpotlightStore {
   String? nextUrl;
-  final EasyRefreshController? _controller;
-
-  _SpotlightStoreBase(this._controller);
-
+  EasyRefreshController? controller;
   bool _lock = false;
-  @action
+
+  @override
+  SpotlightState build() {
+    return const SpotlightState();
+  }
+
   Future<bool> fetch() async {
     if (_lock) return false;
     _lock = true;
     nextUrl = null;
     try {
-      Response response = await client.getSpotlightArticles("all");
+      Response response = await apiClient.getSpotlightArticles("all");
       final result = SpotlightResponse.fromJson(response.data);
-      articles.clear();
-      articles.addAll(result.spotlightArticles);
+      state = SpotlightState(articles: [...result.spotlightArticles]);
       nextUrl = result.nextUrl;
-      _controller?.finishRefresh(IndicatorResult.success);
+      controller?.finishRefresh(IndicatorResult.success);
       return true;
     } catch (e) {
-      _controller?.finishRefresh(IndicatorResult.fail);
+      controller?.finishRefresh(IndicatorResult.fail);
       return false;
     } finally {
       _lock = false;
     }
   }
 
-  @action
   Future<bool> next() async {
     if (_lock) return false;
     _lock = true;
     try {
       if (nextUrl != null && nextUrl!.isNotEmpty) {
         try {
-          Response response = await client.getNext(nextUrl!);
+          Response response = await apiClient.getNext(nextUrl!);
           final results = SpotlightResponse.fromJson(response.data);
           nextUrl = results.nextUrl;
-          articles.addAll(results.spotlightArticles);
-          _controller?.finishLoad(nextUrl == null
-              ? IndicatorResult.noMore
-              : IndicatorResult.success);
+          state = state.copyWith(
+            articles: [...state.articles, ...results.spotlightArticles],
+          );
+          controller?.finishLoad(
+            nextUrl == null ? IndicatorResult.noMore : IndicatorResult.success,
+          );
           return true;
         } catch (e) {
-          _controller?.finishLoad(IndicatorResult.fail);
+          controller?.finishLoad(IndicatorResult.fail);
           return false;
         }
       } else {
-        _controller?.finishLoad(IndicatorResult.noMore);
+        controller?.finishLoad(IndicatorResult.noMore);
         return true;
       }
     } finally {

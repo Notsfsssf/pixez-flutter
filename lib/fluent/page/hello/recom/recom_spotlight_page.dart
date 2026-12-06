@@ -20,7 +20,7 @@ import 'dart:math';
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/exts.dart';
@@ -33,32 +33,40 @@ import 'package:pixez/fluent/page/spotlight/spotlight_page.dart';
 import 'package:pixez/utils.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/spotlight_response.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/hello/recom/recom_user_store.dart';
 import 'package:pixez/page/hello/recom/spotlight_store.dart';
+import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class RecomSpolightPage extends StatefulWidget {
+class RecomSpolightPage extends ConsumerStatefulWidget {
   RecomSpolightPage({Key? key}) : super(key: key);
 
   @override
   _RecomSpolightPageState createState() => _RecomSpolightPageState();
 }
 
-class _RecomSpolightPageState extends State<RecomSpolightPage>
+class _RecomSpolightPageState extends ConsumerState<RecomSpolightPage>
     with AutomaticKeepAliveClientMixin {
-  final SpotlightStore spotlightStore = SpotlightStore(null);
-  final LightingStore _lightingStore = LightingStore(
-    ApiForceSource(
-        futureGet: (e) => apiClient.getRecommend(), glanceKey: "recom"),
+  late final String _tag = '${identityHashCode(this)}';
+  late final ApiForceSource _source = ApiForceSource(
+    futureGet: (e) => apiClient.getRecommend(),
+    glanceKey: "recom",
   );
-  final RecomUserStore _recomUserStore = RecomUserStore(null);
   late StreamSubscription<String> subscription;
   final EasyRefreshController _easyRefreshController = EasyRefreshController(
-      controlFinishLoad: true, controlFinishRefresh: true);
+    controlFinishLoad: true,
+    controlFinishRefresh: true,
+  );
   final ScrollController _scrollController = ScrollController();
+
+  LightingStore get _lightingStore =>
+      ref.read(lightingStoreProvider(_tag).notifier);
+
+  LightingState get _lightingState => ref.watch(lightingStoreProvider(_tag));
 
   @override
   void dispose() {
@@ -71,9 +79,11 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
   @override
   void initState() {
     _lightingStore.easyRefreshController = _easyRefreshController;
+    ref.read(recomUserStoreProvider.notifier).controller =
+        _easyRefreshController;
     initializeScrollController(_scrollController, _lightingStore.fetchNext);
     super.initState();
-    subscription = topStore.topStream.listen((event) {
+    subscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "100") {
         _scrollController.position.jumpTo(0);
       }
@@ -81,9 +91,9 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
   }
 
   Future<void> fetchT() async {
-    await spotlightStore.fetch();
-    _lightingStore.fetch();
-    _recomUserStore.fetch();
+    await ref.read(spotlightStoreProvider.notifier).fetch();
+    await _lightingStore.bind(_source);
+    ref.read(recomUserStoreProvider.notifier).fetch();
   }
 
   @override
@@ -106,15 +116,14 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
       onLoad: () async {
         await _lightingStore.fetchNext();
       },
-      childBuilder: (context, physics) => Observer(
-        builder: (context) => _buildWaterFall(context, physics),
-      ),
+      childBuilder: (context, physics) => _buildWaterFall(context, physics),
     );
   }
 
   Widget _buildWaterFall(BuildContext context, ScrollPhysics physics) {
-    _lightingStore.iStores
-        .removeWhere((element) => element.illusts!.hateByUser());
+    final iStores = _lightingState.iStores
+        .where((element) => !element.hateByUser())
+        .toList();
     return NotificationListener<ScrollNotification>(
       onNotification: (ScrollNotification notification) {
         ScrollMetrics metrics = notification.metrics;
@@ -129,36 +138,39 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
         controller: _scrollController,
         physics: physics,
         slivers: [
-          SliverToBoxAdapter(
-            child: Container(height: 16.0),
-          ),
-          SliverToBoxAdapter(
-            child: _buildFirstRow(context),
-          ),
-          SliverToBoxAdapter(
-            child: _buidTagSpotlightRow(context),
-          ),
+          SliverToBoxAdapter(child: Container(height: 16.0)),
+          SliverToBoxAdapter(child: _buildFirstRow(context)),
+          SliverToBoxAdapter(child: _buidTagSpotlightRow(context)),
           SliverToBoxAdapter(
             child: _buildSecondRow(context, I18n.of(context).recommend_for_you),
           ),
-          _buildWaterfall(context, MediaQuery.of(context).orientation)
+          _buildWaterfall(context, MediaQuery.of(context).orientation, iStores),
         ],
       ),
     );
   }
 
   int _buildSliderValue(BuildContext context, Orientation orientation) {
-    final currentValue = (orientation == Orientation.portrait
-            ? userSetting.crossAdapterWidth
-            : userSetting.hCrossAdapterWidth)
-        .toDouble();
+    final userSetting = ref.watch(userSettingProvider);
+    final currentValue =
+        (orientation == Orientation.portrait
+                ? userSetting.crossAdapterWidth
+                : userSetting.hCrossAdapterWidth)
+            .toDouble();
     var nowAdaptWidth = max(currentValue, 250.0);
     nowAdaptWidth = min(nowAdaptWidth, 2160);
-    return max((MediaQuery.of(context).size.width / nowAdaptWidth), 1.0)
-        .toInt();
+    return max(
+      (MediaQuery.of(context).size.width / nowAdaptWidth),
+      1.0,
+    ).toInt();
   }
 
-  Widget _buildWaterfall(BuildContext context, Orientation orientation) {
+  Widget _buildWaterfall(
+    BuildContext context,
+    Orientation orientation,
+    List<Illusts> iStores,
+  ) {
+    final userSetting = ref.watch(userSettingProvider);
     var count = 2;
     if (orientation == Orientation.portrait
         ? userSetting.crossAdapt
@@ -169,123 +181,127 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
           ? userSetting.crossCount
           : userSetting.hCrossCount;
     }
-    return _lightingStore.iStores.isNotEmpty
+    final errorMessage = _lightingState.errorMessage;
+    return iStores.isNotEmpty
         ? SliverWaterfallFlow(
             gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
               crossAxisCount: count,
             ),
-            delegate:
-                SliverChildBuilderDelegate((BuildContext context, int index) {
+            delegate: SliverChildBuilderDelegate((
+              BuildContext context,
+              int index,
+            ) {
               return IllustCard(
-                lightingStore: _lightingStore,
-                store: _lightingStore.iStores[index],
-                iStores: _lightingStore.iStores,
+                illusts: iStores[index],
+                lightingStoreTag: _tag,
+                illustsList: iStores,
               );
-            }, childCount: _lightingStore.iStores.length),
+            }, childCount: iStores.length),
           )
-        : (_lightingStore.errorMessage?.isNotEmpty == true
-            ? SliverToBoxAdapter(
-                child: Container(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.max,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      Container(
-                        height: 50,
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Text(':(',
-                            style: FluentTheme.of(context).typography.body),
-                      ),
-                      HyperlinkButton(
+        : (errorMessage?.isNotEmpty == true
+              ? SliverToBoxAdapter(
+                  child: Container(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.max,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        Container(height: 50),
+                        Padding(
+                          padding: const EdgeInsets.all(8.0),
+                          child: Text(
+                            ':(',
+                            style: FluentTheme.of(context).typography.body,
+                          ),
+                        ),
+                        HyperlinkButton(
                           onPressed: () {
                             _lightingStore.fetch(force: true);
                           },
-                          child: Text(I18n.of(context).retry)),
-                      Padding(
+                          child: Text(I18n.of(context).retry),
+                        ),
+                        Padding(
                           padding: const EdgeInsets.all(16.0),
                           child: Text(
-                            (_lightingStore.errorMessage?.contains("400") ==
-                                    true
-                                ? '${I18n.of(context).error_400_hint}\n ${_lightingStore.errorMessage}'
-                                : '${_lightingStore.errorMessage}'),
-                          ))
-                    ],
+                            (errorMessage?.contains("400") == true
+                                ? '${I18n.of(context).error_400_hint}\n ${errorMessage}'
+                                : '${errorMessage}'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              )
-            : SliverToBoxAdapter(
-                child: Container(
-                  height: 30,
-                ),
-              ));
+                )
+              : SliverToBoxAdapter(child: Container(height: 30)));
   }
 
   Widget _buidTagSpotlightRow(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          var expectCardWidget = constraints.maxWidth * 0.7;
-          expectCardWidget = expectCardWidget > 244 ? 244 : expectCardWidget;
-          final expectCardHeight = expectCardWidget * 0.525;
-          return Container(
-            height: expectCardHeight,
-            padding: EdgeInsets.only(left: 0.0),
-            child: spotlightStore.articles.isNotEmpty
-                ? ListView.builder(
-                    itemBuilder: (context, index) {
-                      final spotlight = spotlightStore.articles[index];
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          top: 8.0,
-                          bottom: 8.0,
-                          right: 2.0,
-                        ),
-                        child: Hero(
-                          tag: "spotlight_image_${spotlight.hashCode}",
-                          child: ButtonTheme(
-                            data: ButtonThemeData(
-                              iconButtonStyle: ButtonStyle(
-                                padding: WidgetStateProperty.all(EdgeInsets.zero),
-                                backgroundColor:
-                                    WidgetStateProperty.all(Colors.transparent),
-                              ),
-                            ),
-                            child: PixEzButton(
-                              onPressed: () {
-                                Leader.push(
-                                  context,
-                                  SoupPage(
-                                    url: spotlight.articleUrl,
-                                    spotlight: spotlight,
-                                    heroTag:
-                                        'spotlight_image_${spotlight.hashCode}',
-                                  ),
-                                  icon: const Icon(FluentIcons.image_pixel),
-                                  title: Text(
-                                      "${I18n.of(context).spotlight}: ${spotlight.id}"),
-                                );
-                              },
-                              child: _buildContent(
-                                expectCardWidget,
-                                expectCardHeight,
-                                spotlight,
-                              ),
+    builder: (context, constraints) {
+      var expectCardWidget = constraints.maxWidth * 0.7;
+      expectCardWidget = expectCardWidget > 244 ? 244 : expectCardWidget;
+      final expectCardHeight = expectCardWidget * 0.525;
+      final articles = ref.watch(
+        spotlightStoreProvider.select((s) => s.articles),
+      );
+      return Container(
+        height: expectCardHeight,
+        padding: EdgeInsets.only(left: 0.0),
+        child: articles.isNotEmpty
+            ? ListView.builder(
+                itemBuilder: (context, index) {
+                  final spotlight = articles[index];
+                  return Padding(
+                    padding: EdgeInsets.only(top: 8.0, bottom: 8.0, right: 2.0),
+                    child: Hero(
+                      tag: "spotlight_image_${spotlight.hashCode}",
+                      child: ButtonTheme(
+                        data: ButtonThemeData(
+                          iconButtonStyle: ButtonStyle(
+                            padding: WidgetStateProperty.all(EdgeInsets.zero),
+                            backgroundColor: WidgetStateProperty.all(
+                              Colors.transparent,
                             ),
                           ),
                         ),
-                      );
-                    },
-                    itemCount: spotlightStore.articles.length,
-                    scrollDirection: Axis.horizontal,
-                  )
-                : Container(),
-          );
-        },
+                        child: PixEzButton(
+                          onPressed: () {
+                            Leader.push(
+                              context,
+                              SoupPage(
+                                url: spotlight.articleUrl,
+                                spotlight: spotlight,
+                                heroTag:
+                                    'spotlight_image_${spotlight.hashCode}',
+                              ),
+                              icon: const Icon(FluentIcons.image_pixel),
+                              title: Text(
+                                "${I18n.of(context).spotlight}: ${spotlight.id}",
+                              ),
+                            );
+                          },
+                          child: _buildContent(
+                            expectCardWidget,
+                            expectCardHeight,
+                            spotlight,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                itemCount: articles.length,
+                scrollDirection: Axis.horizontal,
+              )
+            : Container(),
       );
+    },
+  );
 
-  Widget _buildContent(double expectCardWidget, double expectCardHeight,
-      SpotlightArticle spotlight) {
+  Widget _buildContent(
+    double expectCardWidget,
+    double expectCardHeight,
+    SpotlightArticle spotlight,
+  ) {
     return Builder(
       builder: (context) {
         double opacity = 0.5;
@@ -308,9 +324,7 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
                 decoration: BoxDecoration(
                   image: DecorationImage(
                     fit: BoxFit.cover,
-                    image: PixivProvider.url(
-                      spotlight.thumbnail,
-                    ),
+                    image: PixivProvider.url(spotlight.thumbnail),
                   ),
                 ),
                 child: Container(
@@ -329,7 +343,9 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8.0, vertical: 8.0),
+                          horizontal: 8.0,
+                          vertical: 8.0,
+                        ),
                         child: Row(
                           mainAxisSize: MainAxisSize.max,
                           children: [
@@ -375,10 +391,10 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
               child: Text(
                 I18n.of(context).spotlight,
                 style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 24.0,
-                    color:
-                        FluentTheme.of(context).typography.titleLarge!.color),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 24.0,
+                  color: FluentTheme.of(context).typography.titleLarge!.color,
+                ),
               ),
               padding: EdgeInsets.only(left: 20.0, bottom: 10.0),
             ),
@@ -399,7 +415,7 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
               },
             ),
             padding: EdgeInsets.all(8.0),
-          )
+          ),
         ],
       ),
     );
@@ -420,7 +436,7 @@ class _RecomSpolightPageState extends State<RecomSpolightPage>
           ),
           padding: EdgeInsets.only(left: 20.0),
         ),
-        Expanded(child: RecomUserRoad())
+        Expanded(child: RecomUserRoad()),
       ],
     );
   }

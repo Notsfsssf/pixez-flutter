@@ -5,7 +5,7 @@ class SortGroup extends StatefulWidget {
   final Function onChange;
 
   const SortGroup({Key? key, required this.children, required this.onChange})
-      : super(key: key);
+    : super(key: key);
 
   @override
   _SortGroupState createState() => _SortGroupState();
@@ -31,9 +31,10 @@ class _SortGroupState extends State<SortGroup> {
     final text = Text(
       i,
       style: TextStyle(
-          color: index == widget.children.indexOf(i)
-              ? Colors.white
-              : FluentTheme.of(context).typography.body!.color),
+        color: index == widget.children.indexOf(i)
+            ? Colors.white
+            : FluentTheme.of(context).typography.body!.color,
+      ),
     );
     final onPressed = () {
       int ii = widget.children.indexOf(i);

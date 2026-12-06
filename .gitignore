@@ -118,3 +118,5 @@ msic
 *.pfx
 
 /lib/src/generated/
+# Widget Preview related
+.widget_preview/

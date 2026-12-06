@@ -24,7 +24,8 @@ import 'package:dio/dio.dart';
 import 'package:dio_compatibility_layer/dio_compatibility_layer.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/network/oauth_client.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
@@ -135,9 +136,9 @@ class AccountClient {
     final compatibleClient = await r.RhttpCompatibleClient.create(
       settings: PixezNetworkSettings.forHost(
         BASE_API_URL_HOST,
-        userSetting.oauthNetworkMode,
-        echLookupUrl: userSetting.echLookupUrl,
-        proxyUrl: userSetting.proxyUrl,
+        appContainer.read(userSettingProvider).oauthNetworkMode,
+        echLookupUrl: appContainer.read(userSettingProvider).echLookupUrl,
+        proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
       ),
     );
     dio.httpClientAdapter = ConversionLayerAdapter(compatibleClient);

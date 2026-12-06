@@ -14,7 +14,8 @@
  */
 
 import 'package:flutter/services.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez_document/pixez_document.dart';
 
 class DocumentPlugin {
@@ -29,7 +30,7 @@ class DocumentPlugin {
     return _api.save(
       uint8list,
       fileName,
-      saveMode ?? userSetting.saveMode,
+      saveMode ?? appContainer.read(userSettingProvider).saveMode,
       clearOld,
     );
   }
@@ -43,7 +44,7 @@ class DocumentPlugin {
     return _api.saveFromPath(
       sourcePath,
       fileName,
-      saveMode ?? userSetting.saveMode,
+      saveMode ?? appContainer.read(userSettingProvider).saveMode,
       clearOld,
     );
   }
@@ -61,12 +62,13 @@ class DocumentPlugin {
   }
 
   static Future<bool?> exist(String fileName, {int? saveMode}) async {
-    return _api.exist(fileName, saveMode ?? userSetting.saveMode);
+    return _api.exist(fileName,
+        saveMode ?? appContainer.read(userSettingProvider).saveMode);
   }
 
-  static Future<String?> getPath({int? saveMode}) =>
-      _api.getPath(saveMode ?? userSetting.saveMode);
+  static Future<String?> getPath({int? saveMode}) => _api.getPath(
+      saveMode ?? appContainer.read(userSettingProvider).saveMode);
 
-  static Future<String?> choiceFolder({int? saveMode}) =>
-      _api.choiceFolder(saveMode ?? userSetting.saveMode);
+  static Future<String?> choiceFolder({int? saveMode}) => _api.choiceFolder(
+      saveMode ?? appContainer.read(userSettingProvider).saveMode);
 }

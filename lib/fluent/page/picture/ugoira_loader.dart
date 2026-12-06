@@ -15,7 +15,7 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart' hide Image;
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/fluent/component/context_menu.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/component/ugoira_painter.dart';
@@ -23,30 +23,24 @@ import 'package:pixez/i18n.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/ugoira_store.dart';
 
-class UgoiraLoader extends StatefulWidget {
+class UgoiraLoader extends ConsumerStatefulWidget {
   final int id;
   final Illusts illusts;
 
   const UgoiraLoader({Key? key, required this.id, required this.illusts})
-      : super(key: key);
+    : super(key: key);
 
   @override
-  _UgoiraLoaderState createState() => _UgoiraLoaderState();
+  ConsumerState<UgoiraLoader> createState() => _UgoiraLoaderState();
 }
 
-class _UgoiraLoaderState extends State<UgoiraLoader> {
-  late UgoiraStore _store;
-
-  @override
-  void initState() {
-    _store = UgoiraStore(widget.id);
-    super.initState();
-  }
-
+class _UgoiraLoaderState extends ConsumerState<UgoiraLoader> {
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      return Observer(builder: (_) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final ugoiraState = ref.watch(ugoiraStoreProvider(widget.id));
+        final store = ref.read(ugoiraStoreProvider(widget.id).notifier);
         final illWidth = widget.illusts.width.toDouble();
         final illHeight = widget.illusts.height.toDouble();
         // 计算高度
@@ -58,14 +52,18 @@ class _UgoiraLoaderState extends State<UgoiraLoader> {
           width = illWidth / illHeight * height;
         }
 
-        if (_store.status == UgoiraStatus.play) {
+        if (ugoiraState.status == UgoiraStatus.play) {
           return ContextMenu(
             child: UgoiraWidget(
-              delay: _store
-                  .ugoiraMetadataResponse!.ugoiraMetadata.frames.first.delay,
-              ugoiraMetadataResponse: _store.ugoiraMetadataResponse!,
+              delay: ugoiraState
+                  .ugoiraMetadataResponse!
+                  .ugoiraMetadata
+                  .frames
+                  .first
+                  .delay,
+              ugoiraMetadataResponse: ugoiraState.ugoiraMetadataResponse!,
               size: Size(width, height),
-              drawPools: _store.drawPool,
+              drawPools: ugoiraState.drawPool,
             ),
             items: [
               MenuFlyoutItem(
@@ -76,23 +74,23 @@ class _UgoiraLoaderState extends State<UgoiraLoader> {
               MenuFlyoutItem(
                 text: Text(I18n.of(context).encode),
                 onPressed: () async {
-                  await _store.encodeGif(widget.illusts);
+                  await store.encodeGif(widget.illusts);
                 },
               ),
               MenuFlyoutItem(
                 text: Text(I18n.of(context).export),
                 onPressed: () async {
-                  await _store.export(widget.illusts);
+                  await store.export(widget.illusts);
                 },
               ),
             ],
           );
         }
-        if (_store.status == UgoiraStatus.progress)
+        if (ugoiraState.status == UgoiraStatus.progress)
           return Column(
             children: <Widget>[
               PixivImage(widget.illusts.imageUrls.medium),
-              ProgressBar(value: _store.count / _store.total)
+              ProgressBar(value: ugoiraState.count / ugoiraState.total),
             ],
           );
         return Container(
@@ -103,9 +101,7 @@ class _UgoiraLoaderState extends State<UgoiraLoader> {
                 widget.illusts.imageUrls.medium,
                 height: height,
                 width: width,
-                placeWidget: Container(
-                  height: height,
-                ),
+                placeWidget: Container(height: height),
               ),
               Align(
                 alignment: Alignment.bottomCenter,
@@ -113,16 +109,17 @@ class _UgoiraLoaderState extends State<UgoiraLoader> {
                   height: 72.0,
                   width: 72.0,
                   child: IconButton(
-                      icon: Icon(FluentIcons.play),
-                      onPressed: () {
-                        _store.downloadAndUnzip();
-                      }),
+                    icon: Icon(FluentIcons.play),
+                    onPressed: () {
+                      store.downloadAndUnzip();
+                    },
+                  ),
                 ),
-              )
+              ),
             ],
           ),
         );
-      });
-    });
+      },
+    );
   }
 }

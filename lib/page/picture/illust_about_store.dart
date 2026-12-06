@@ -17,31 +17,35 @@
 import 'package:dio/dio.dart';
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:flutter/foundation.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/recommend.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'illust_about_store.freezed.dart';
 part 'illust_about_store.g.dart';
 
-class IllustAboutStore = _IllustAboutStoreBase with _$IllustAboutStore;
+@freezed
+abstract class IllustAboutState with _$IllustAboutState {
+  const factory IllustAboutState({
+    @Default([]) List<Illusts> illusts,
+    String? errorMessage,
+  }) = _IllustAboutState;
+}
 
-abstract class _IllustAboutStoreBase with Store {
-  final int id;
-  bool fetching = false;
-  EasyRefreshController? refreshController;
-
-  _IllustAboutStoreBase(this.id, this.refreshController);
-
-  @observable
-  String? errorMessage;
-
+@riverpod
+class IllustAboutStore extends _$IllustAboutStore {
+  EasyRefreshController? controller;
   String? _nextUrl;
+  bool fetching = false;
 
-  ObservableList<Illusts> illusts = ObservableList();
+  @override
+  IllustAboutState build(int id) {
+    return const IllustAboutState();
+  }
 
-  @action
   Future<bool> next() async {
     if (fetching) {
       return false;
@@ -51,23 +55,30 @@ abstract class _IllustAboutStoreBase with Store {
       Response response = _nextUrl == null || _nextUrl!.isEmpty
           ? await apiClient.getIllustRelated(id)
           : await apiClient.getNext(_nextUrl!);
+      if (!ref.mounted) return false;
       Recommend recommend = Recommend.fromJson(response.data);
       _nextUrl = recommend.nextUrl;
       final resultIllusts = recommend.illusts;
       if (resultIllusts.isEmpty) {
-        refreshController?.finishLoad(IndicatorResult.noMore);
+        controller?.finishLoad(IndicatorResult.noMore);
         return true;
       }
-      illusts.addAll(resultIllusts.takeWhile((value) => !value.hateByUser()));
+      state = state.copyWith(
+        illusts: [
+          ...state.illusts,
+          ...resultIllusts.takeWhile((value) => !value.hateByUser()),
+        ],
+      );
       if (_nextUrl == null || _nextUrl!.isEmpty || recommend.illusts.isEmpty) {
-        refreshController?.finishLoad(IndicatorResult.noMore);
+        controller?.finishLoad(IndicatorResult.noMore);
       } else {
-        refreshController?.finishLoad(IndicatorResult.success);
+        controller?.finishLoad(IndicatorResult.success);
       }
       debugPrint('nextUrl: $_nextUrl');
       return true;
     } catch (e) {
-      refreshController?.finishLoad(IndicatorResult.fail);
+      if (!ref.mounted) return false;
+      controller?.finishLoad(IndicatorResult.fail);
       debugPrint('failed to load next: $e');
       return false;
     } finally {

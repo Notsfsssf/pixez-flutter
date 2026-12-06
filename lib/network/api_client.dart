@@ -26,7 +26,8 @@ import 'package:dio_compatibility_layer/dio_compatibility_layer.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:pixez/component/pixiv_image.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/models/follow_detail.dart';
 import 'package:pixez/models/illust_bookmark_tags_response.dart';
 import 'package:pixez/models/tags.dart';
@@ -72,9 +73,9 @@ class ApiClient {
     final compatibleClient = await r.RhttpCompatibleClient.create(
       settings: PixezNetworkSettings.forHost(
         BASE_API_URL_HOST,
-        userSetting.networkMode,
-        echLookupUrl: userSetting.echLookupUrl,
-        proxyUrl: userSetting.proxyUrl,
+        appContainer.read(userSettingProvider).networkMode,
+        echLookupUrl: appContainer.read(userSettingProvider).echLookupUrl,
+        proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
       ),
     );
     httpClient.httpClientAdapter = ConversionLayerAdapter(compatibleClient);
@@ -94,9 +95,9 @@ class ApiClient {
   static Future<ConversionLayerAdapter> createCompatibleClient() async {
     final compatibleClient = await r.RhttpCompatibleClient.create(
       settings: PixezNetworkSettings.forImages(
-        userSetting.pictureSource,
-        userSetting.networkMode,
-        proxyUrl: userSetting.proxyUrl,
+        appContainer.read(userSettingProvider).pictureSource,
+        appContainer.read(userSettingProvider).networkMode,
+        proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
       ),
     );
     return ConversionLayerAdapter(compatibleClient);

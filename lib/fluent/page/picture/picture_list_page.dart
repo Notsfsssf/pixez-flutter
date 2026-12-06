@@ -15,43 +15,37 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/lighting/lighting_store.dart';
+import 'package:pixez/models/illust.dart';
 import 'package:pixez/fluent/page/picture/illust_lighting_page.dart';
-import 'package:pixez/page/picture/illust_store.dart';
 
-class PictureListPage extends StatefulWidget {
-  final IllustStore store;
-  final List<IllustStore> iStores;
+class PictureListPage extends ConsumerStatefulWidget {
+  final Illusts illusts;
+  final List<Illusts> illustsList;
   final String? heroString;
-  final LightingStore? lightingStore;
+  final String? lightingStoreTag;
 
-  const PictureListPage(
-      {Key? key,
-      required this.lightingStore,
-      required this.store,
-      required this.iStores,
-      this.heroString})
-      : super(key: key);
+  const PictureListPage({
+    Key? key,
+    required this.illusts,
+    required this.illustsList,
+    this.heroString,
+    this.lightingStoreTag,
+  }) : super(key: key);
 
   @override
-  _PictureListPageState createState() => _PictureListPageState();
+  ConsumerState<PictureListPage> createState() => _PictureListPageState();
 }
 
-class _PictureListPageState extends State<PictureListPage> {
+class _PictureListPageState extends ConsumerState<PictureListPage> {
   late PageController _pageController;
   late int nowPosition;
-  late LightingStore? _lightingStore;
-  late List<IllustStore> _iStores;
-  late IllustStore _store;
   double screenWidth = 0;
 
   @override
   void initState() {
-    _store = widget.store;
-    _iStores = widget.iStores;
-    _lightingStore = widget.lightingStore;
-    nowPosition = _iStores.indexOf(_store);
+    nowPosition = widget.illustsList.indexOf(widget.illusts);
     _pageController = PageController(initialPage: nowPosition);
     super.initState();
   }
@@ -69,27 +63,26 @@ class _PictureListPageState extends State<PictureListPage> {
         screenWidth = constraints.maxWidth / 2;
         return Stack(
           children: [
-            Observer(builder: (_) {
-              return PageView.builder(
-                controller: _pageController,
-                physics: NeverScrollableScrollPhysics(),
-                itemBuilder: (BuildContext context, int index) {
-                  if (index == _iStores.length && _lightingStore != null) {
-                    return PictureListNextPage(
-                      lightingStore: _lightingStore!,
-                    );
-                  }
-                  final f = _iStores[index];
-                  String? tag = nowPosition == index ? widget.heroString : null;
-                  return IllustLightingPage(
-                    id: f.id,
-                    heroString: tag,
-                    store: f,
+            PageView.builder(
+              controller: _pageController,
+              physics: NeverScrollableScrollPhysics(),
+              itemBuilder: (BuildContext context, int index) {
+                if (index == widget.illustsList.length &&
+                    widget.lightingStoreTag != null) {
+                  return PictureListNextPage(
+                    lightingStoreTag: widget.lightingStoreTag!,
                   );
-                },
-                itemCount: _iStores.length + 1,
-              );
-            }),
+                }
+                final f = widget.illustsList[index];
+                String? tag = nowPosition == index ? widget.heroString : null;
+                return IllustLightingPage(
+                  id: f.id,
+                  heroString: tag,
+                  illusts: f,
+                );
+              },
+              itemCount: widget.illustsList.length + 1,
+            ),
             Container(
               margin: EdgeInsets.all(24),
               child: GestureDetector(
@@ -103,10 +96,14 @@ class _PictureListPageState extends State<PictureListPage> {
                       result++;
                     else
                       result--;
-                    _pageController.animateToPage(result,
-                        duration: Duration(milliseconds: 200),
-                        curve: Curves.easeInOut);
-                    if (result >= _iStores.length) result = _iStores.length - 1;
+                    _pageController.animateToPage(
+                      result,
+                      duration: Duration(milliseconds: 200),
+                      curve: Curves.easeInOut,
+                    );
+                    if (result >= widget.illustsList.length) {
+                      result = widget.illustsList.length - 1;
+                    }
                     if (result < 0) result = 0;
                     setState(() {
                       nowPosition = result;
@@ -114,7 +111,7 @@ class _PictureListPageState extends State<PictureListPage> {
                   }
                 },
               ),
-            )
+            ),
           ],
         );
       },
@@ -122,20 +119,23 @@ class _PictureListPageState extends State<PictureListPage> {
   }
 }
 
-class PictureListNextPage extends StatefulWidget {
-  final LightingStore lightingStore;
-  const PictureListNextPage({super.key, required this.lightingStore});
+class PictureListNextPage extends ConsumerStatefulWidget {
+  final String lightingStoreTag;
+  const PictureListNextPage({super.key, required this.lightingStoreTag});
 
   @override
-  State<PictureListNextPage> createState() => _PictureListNextPageState();
+  ConsumerState<PictureListNextPage> createState() =>
+      _PictureListNextPageState();
 }
 
-class _PictureListNextPageState extends State<PictureListNextPage> {
-  late LightingStore _lightingStore;
+class _PictureListNextPageState extends ConsumerState<PictureListNextPage> {
   bool? loadResult;
+
+  LightingStore get _lightingStore =>
+      ref.read(lightingStoreProvider(widget.lightingStoreTag).notifier);
+
   @override
   void initState() {
-    _lightingStore = widget.lightingStore;
     super.initState();
     _maybeFetch(true);
   }
@@ -169,22 +169,22 @@ class _PictureListNextPageState extends State<PictureListNextPage> {
       return ScaffoldPage(
         header: PageHeader(),
         content: Container(
-            child: Center(
-          child: Column(children: [
-            Text("Load Failed"),
-            HyperlinkButton(
-                onPressed: () {
-                  _maybeFetch(false);
-                },
-                child: Text("Retry"))
-          ]),
-        )),
+          child: Center(
+            child: Column(
+              children: [
+                Text("Load Failed"),
+                HyperlinkButton(
+                  onPressed: () {
+                    _maybeFetch(false);
+                  },
+                  child: Text("Retry"),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
-    return ScaffoldPage(
-      content: Center(
-        child: ProgressRing(),
-      ),
-    );
+    return ScaffoldPage(content: Center(child: ProgressRing()));
   }
 }

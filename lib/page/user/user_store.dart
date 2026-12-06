@@ -17,44 +17,47 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/user_detail.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'user_store.freezed.dart';
 part 'user_store.g.dart';
 
-class UserStore = _UserStoreBase with _$UserStore;
+@freezed
+abstract class UserState with _$UserState {
+  const factory UserState({
+    UserDetail? userDetail,
+    User? user,
+    @Default(false) bool isFollow,
+    @Default(0) int value,
+    String? errorMessage,
+  }) = _UserState;
+}
 
-abstract class _UserStoreBase with Store {
-  final ApiClient client = apiClient;
-  final int id;
-  @observable
-  UserDetail? userDetail;
-  @observable
-  User? user;
-  @observable
-  bool isFollow = false;
-  @observable
-  int value = 0;
-
-  _UserStoreBase(this.id, this.userDetail, this.user) {
-    this.isFollow = user?.isFollowed ?? false;
+@riverpod
+class UserStore extends _$UserStore {
+  @override
+  UserState build(int id, User? user) {
+    return UserState(user: user, isFollow: user?.isFollowed ?? false);
   }
 
-  @action
   Future<void> followWithRestrict(bool follow, String restrict) async {
     try {
       if (!follow) {
-        await client.postUnFollowUser(id);
-        userDetail?.user.isFollowed = false;
-        user?.isFollowed = false;
-        isFollow = false;
+        await apiClient.postUnFollowUser(id);
+        if (!ref.mounted) return;
+        state.userDetail?.user.isFollowed = false;
+        state.user?.isFollowed = false;
+        state = state.copyWith(isFollow: false);
       } else {
-        await client.postUserFollowAdd(id, restrict);
-        userDetail?.user.isFollowed = true;
-        user?.isFollowed = true;
-        isFollow = true;
+        await apiClient.postUserFollowAdd(id, restrict);
+        if (!ref.mounted) return;
+        state.userDetail?.user.isFollowed = true;
+        state.user?.isFollowed = true;
+        state = state.copyWith(isFollow: true);
       }
     } on DioException catch (e) {
       if (e.response != null &&
@@ -62,14 +65,14 @@ abstract class _UserStoreBase with Store {
     }
   }
 
-  @action
   Future<void> follow({bool needPrivate = false}) async {
-    if (user!.isFollowed!) {
+    if (state.user!.isFollowed!) {
       try {
-        await client.postUnFollowUser(id);
-        userDetail?.user.isFollowed = false;
-        user?.isFollowed = false;
-        isFollow = false;
+        await apiClient.postUnFollowUser(id);
+        if (!ref.mounted) return;
+        state.userDetail?.user.isFollowed = false;
+        state.user?.isFollowed = false;
+        state = state.copyWith(isFollow: false);
       } on DioException catch (e) {
         if (e.response != null &&
             e.response!.statusCode == HttpStatus.badRequest) {}
@@ -78,20 +81,22 @@ abstract class _UserStoreBase with Store {
     }
     if (needPrivate) {
       try {
-        await client.postFollowUser(id, 'private');
-        userDetail?.user.isFollowed = true;
-        user?.isFollowed = true;
-        isFollow = true;
+        await apiClient.postFollowUser(id, 'private');
+        if (!ref.mounted) return;
+        state.userDetail?.user.isFollowed = true;
+        state.user?.isFollowed = true;
+        state = state.copyWith(isFollow: true);
       } on DioException catch (e) {
         if (e.response != null &&
             e.response!.statusCode == HttpStatus.badRequest) {}
       }
     } else {
       try {
-        await client.postFollowUser(id, 'public');
-        userDetail?.user.isFollowed = true;
-        user?.isFollowed = true;
-        isFollow = true;
+        await apiClient.postFollowUser(id, 'public');
+        if (!ref.mounted) return;
+        state.userDetail?.user.isFollowed = true;
+        state.user?.isFollowed = true;
+        state = state.copyWith(isFollow: true);
       } on DioException catch (e) {
         if (e.response != null &&
             e.response!.statusCode == HttpStatus.badRequest) {}
@@ -99,24 +104,24 @@ abstract class _UserStoreBase with Store {
     }
   }
 
-  @observable
-  String? errorMessage;
-
-  @action
   Future<void> firstFetch() async {
     try {
-      errorMessage = null;
-      Response response = await client.getUser(id);
+      state = state.copyWith(errorMessage: null);
+      Response response = await apiClient.getUser(id);
+      if (!ref.mounted) return;
       UserDetail userDetail = UserDetail.fromJson(response.data);
-      this.userDetail = userDetail;
-      user?.isFollowed = userDetail.user.isFollowed;
-      this.user = userDetail.user;
-      this.isFollow = this.userDetail!.user.isFollowed ?? false;
+      state.user?.isFollowed = userDetail.user.isFollowed;
+      state = state.copyWith(
+        userDetail: userDetail,
+        user: userDetail.user,
+        isFollow: userDetail.user.isFollowed ?? false,
+      );
     } on DioException catch (e) {
+      if (!ref.mounted) return;
       if (e.response != null && e.response!.statusCode == HttpStatus.notFound) {
-        errorMessage = '404';
+        state = state.copyWith(errorMessage: '404');
       } else {
-        errorMessage = e.toString();
+        state = state.copyWith(errorMessage: e.toString());
       }
     }
   }

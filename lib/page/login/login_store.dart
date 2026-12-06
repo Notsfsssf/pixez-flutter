@@ -1,12 +1,23 @@
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/network/oauth_client.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'login_store.freezed.dart';
 part 'login_store.g.dart';
 
-class LoginStore = _LoginStoreBase with _$LoginStore;
+@freezed
+abstract class LoginState with _$LoginState {
+  const factory LoginState({String? errorMessage}) = _LoginState;
+}
 
-abstract class _LoginStoreBase with Store {
+@riverpod
+class LoginStore extends _$LoginStore {
   final OAuthClient client = oAuthClient;
+
+  @override
+  LoginState build() {
+    return const LoginState();
+  }
 
   int bti(bool bool) {
     if (bool) {
@@ -15,11 +26,7 @@ abstract class _LoginStoreBase with Store {
       return 0;
   }
 
-  @observable
-  String? errorMessage;
-
-/*  @action
-  Future<bool> auth(String username, password, {String? deviceToken}) async {
+  /*  Future<bool> auth(String username, password, {String? deviceToken}) async {
     try {
       final response = await client.postAuthToken(username, password,
           deviceToken: deviceToken!);
@@ -47,10 +54,11 @@ abstract class _LoginStoreBase with Store {
         return false;
       }
       if (e.response != null && e.response!.data != null)
-        errorMessage =
-            LoginErrorResponse.fromJson(e.response!.data).errors.system.message;
+        state = state.copyWith(
+            errorMessage:
+                LoginErrorResponse.fromJson(e.response!.data).errors.system.message);
       else
-        errorMessage = e.message;
+        state = state.copyWith(errorMessage: e.message);
       return false;
     }
   }*/

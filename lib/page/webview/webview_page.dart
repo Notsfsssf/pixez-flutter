@@ -4,11 +4,12 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixez/utils/webview.dart';
 import 'package:pixez_custom_tab/pixez_custom_tab.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/weiss_plugin.dart';
 
-class WebViewPage extends StatefulWidget {
+class WebViewPage extends ConsumerStatefulWidget {
   final String url;
 
   const WebViewPage({Key? key, required this.url}) : super(key: key);
@@ -17,7 +18,7 @@ class WebViewPage extends StatefulWidget {
   _WebViewPageState createState() => _WebViewPageState();
 }
 
-class _WebViewPageState extends State<WebViewPage> {
+class _WebViewPageState extends ConsumerState<WebViewPage> {
   late final WebViewController _webViewController;
   double progressValue = 0.0;
 
@@ -39,7 +40,10 @@ class _WebViewPageState extends State<WebViewPage> {
         onPageFinished: (String url) async {
           if (!mounted) return;
           final uri = Uri.parse(url);
-          if (userSetting.oauthNetworkMode.usesCompatibleConnection &&
+          if (ref
+                  .read(userSettingProvider)
+                  .oauthNetworkMode
+                  .usesCompatibleConnection &&
               uri.host == "accounts.pixiv.net") {
             _webViewController.runJavaScript("""
 javascript:(function() {

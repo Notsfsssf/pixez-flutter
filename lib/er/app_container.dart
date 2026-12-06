@@ -14,11 +14,12 @@
  *
  */
 
-import 'package:mobx/mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-part 'result_illust_store.g.dart';
-
-class ResultIllustStore = _ResultIllustStoreBase with _$ResultIllustStore;
-
-abstract class _ResultIllustStoreBase with Store {
-}
+/// Global provider container shared with the root [ProviderScope].
+///
+/// Widget code must never use this: read and watch state through
+/// `ConsumerWidget`/`HookConsumerWidget` [ref] instead. This container only
+/// exists for plain Dart code that has no [Ref], such as the network layer,
+/// background services and platform plugin wrappers.
+final ProviderContainer appContainer = ProviderContainer();

@@ -23,12 +23,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:pixez/network/pixiv_cache_manager.dart';
 
+import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/illust_cacher.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:rhttp/rhttp.dart' as r;
 
 const ImageHost = "i.pximg.net";
@@ -79,6 +80,7 @@ class PixivImage extends StatefulWidget {
   static final _networkRevision = ValueNotifier<int>(0);
 
   static Future<void> generatePixivCache() async {
+    final userSetting = appContainer.read(userSettingProvider);
     final client = await r.RhttpCompatibleClient.createSync(
       settings: PixezNetworkSettings.forImages(
         userSetting.pictureSource,
@@ -95,8 +97,9 @@ class PixivImage extends StatefulWidget {
     final dio = Dio();
     dio.interceptors.add(
       PixivImageSourceInterceptor(
-        networkMode: () => userSetting.networkMode,
-        pictureSource: () => userSetting.pictureSource,
+        networkMode: () => appContainer.read(userSettingProvider).networkMode,
+        pictureSource: () =>
+            appContainer.read(userSettingProvider).pictureSource,
       ),
     );
     dio.httpClientAdapter = ConversionLayerAdapter(client);

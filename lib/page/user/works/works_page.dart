@@ -19,181 +19,194 @@ import 'dart:math';
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/illust_card.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/component/sort_group.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class WorksPage extends StatefulWidget {
+class WorksPage extends ConsumerStatefulWidget {
   final int id;
   final String portal;
-  final LightingStore store;
+
+  /// Family key of the [lightingStoreProvider] instance that backs this tab.
+  final String storeTag;
   final String workType;
   final ValueChanged<String> onWorkTypeChange;
 
-  const WorksPage(
-      {Key? key,
-      required this.id,
-      required this.store,
-      required this.portal,
-      required this.workType,
-      required this.onWorkTypeChange})
-      : super(key: key);
+  const WorksPage({
+    Key? key,
+    required this.id,
+    required this.storeTag,
+    required this.portal,
+    required this.workType,
+    required this.onWorkTypeChange,
+  }) : super(key: key);
 
   @override
-  _WorksPageState createState() => _WorksPageState();
+  ConsumerState<WorksPage> createState() => _WorksPageState();
 }
 
-class _WorksPageState extends State<WorksPage> {
-  late LightingStore _store;
+class _WorksPageState extends ConsumerState<WorksPage> {
   late EasyRefreshController _easyRefreshController;
   late String _workType;
+
+  LightingStore get _storeNotifier =>
+      ref.read(lightingStoreProvider(widget.storeTag).notifier);
 
   @override
   void initState() {
     _easyRefreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    _store = widget.store;
-    _store.easyRefreshController = _easyRefreshController;
+      controlFinishLoad: true,
+      controlFinishRefresh: true,
+    );
     super.initState();
-    _store.fetch();
+    final notifier = ref.read(lightingStoreProvider(widget.storeTag).notifier);
+    notifier.easyRefreshController = _easyRefreshController;
+    Future.microtask(() => notifier.bind(
+      ApiForceSource(
+        futureGet: (bool e) =>
+            apiClient.getUserIllusts(widget.id, widget.workType),
+      ),
+    ));
     _workType = widget.workType;
   }
 
   @override
   void dispose() {
     _easyRefreshController.dispose();
-    _store.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (_) {
-      return _buildContent(context);
-    });
+    final lightingState = ref.watch(lightingStoreProvider(widget.storeTag));
+    // Re-run the mute filters below when the mute lists change.
+    ref.watch(muteStoreProvider);
+    return _buildContent(lightingState, context);
   }
 
-  Widget _buildContent(context) {
-    return _store.errorMessage != null && _store.iStores.isEmpty
-        ? _buildErrorContent(context)
-        : _buildWorks(context);
+  Widget _buildContent(LightingState lightingState, BuildContext context) {
+    return lightingState.errorMessage != null && lightingState.iStores.isEmpty
+        ? _buildErrorContent(lightingState, context)
+        : _buildWorks(lightingState, context);
   }
 
-  Widget _buildErrorContent(context) {
+  Widget _buildErrorContent(LightingState lightingState, BuildContext context) {
     return Container(
       child: Column(
         mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Container(
-            height: 50,
-          ),
+          Container(height: 50),
           Padding(
             padding: const EdgeInsets.all(8.0),
-            child:
-                Text(':(', style: Theme.of(context).textTheme.headlineMedium),
+            child: Text(
+              ':(',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
           ),
           TextButton(
-              onPressed: () {
-                _store.fetch(force: true);
-              },
-              child: Text(I18n.of(context).retry)),
+            onPressed: () {
+              _storeNotifier.fetch(force: true);
+            },
+            child: Text(I18n.of(context).retry),
+          ),
           Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Text(
-                (_store.errorMessage?.contains("400") == true
-                    ? '${I18n.of(context).error_400_hint}\n ${_store.errorMessage}'
-                    : '${_store.errorMessage}'),
-              ))
+            padding: const EdgeInsets.all(16.0),
+            child: Text(
+              (lightingState.errorMessage?.contains("400") == true
+                  ? '${I18n.of(context).error_400_hint}\n ${lightingState.errorMessage}'
+                  : '${lightingState.errorMessage}'),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildWorks(BuildContext context) {
+  Widget _buildWorks(LightingState lightingState, BuildContext context) {
     return SafeArea(
-        top: false,
-        bottom: false,
-        child: Builder(
-          builder: (BuildContext context) {
-            return EasyRefresh.builder(
-                controller: _easyRefreshController,
-                onLoad: () {
-                  _store.fetchNext();
-                },
-                onRefresh: () {
-                  _store.fetch(force: true);
-                },
-                header: PixezDefault.header(
-                  context,
-                  position: IndicatorPosition.locator,
-                  safeArea: false,
-                ),
-                footer: PixezDefault.footer(
-                  context,
-                  position: IndicatorPosition.locator,
-                ),
-                childBuilder: (context, phy) {
-                  return Observer(builder: (_) {
-                    return CustomScrollView(
-                      physics: phy,
-                      key: PageStorageKey<String>(widget.portal),
-                      slivers: [
-                        SliverPinnedOverlapInjector(
-                          handle:
-                              NestedScrollView.sliverOverlapAbsorberHandleFor(
-                                  context),
-                        ),
-                        const HeaderLocator.sliver(),
-                        SliverPersistentHeader(
-                            delegate: SliverChipDelegate(
-                                Container(
-                                  child: Center(
-                                    child: _buildSortChip(),
-                                  ),
-                                ),
-                                height: 52),
-                            pinned: true),
-                        if (_store.refreshing && _store.iStores.isEmpty)
-                          SliverToBoxAdapter(
-                            child: Container(
-                              height: 200,
-                              child: Center(
-                                child: CircularProgressIndicator(),
-                              ),
-                            ),
-                          ),
-                        SliverWaterfallFlow(
-                          gridDelegate: _buildGridDelegate(),
-                          delegate: _buildSliverChildBuilderDelegate(context),
-                        ),
-                        const FooterLocator.sliver(),
-                      ],
-                    );
-                  });
-                });
-          },
-        ));
+      top: false,
+      bottom: false,
+      child: Builder(
+        builder: (BuildContext context) {
+          return EasyRefresh.builder(
+            controller: _easyRefreshController,
+            onLoad: () {
+              _storeNotifier.fetchNext();
+            },
+            onRefresh: () {
+              _storeNotifier.fetch(force: true);
+            },
+            header: PixezDefault.header(
+              context,
+              position: IndicatorPosition.locator,
+              safeArea: false,
+            ),
+            footer: PixezDefault.footer(
+              context,
+              position: IndicatorPosition.locator,
+            ),
+            childBuilder: (context, phy) {
+              return CustomScrollView(
+                physics: phy,
+                key: PageStorageKey<String>(widget.portal),
+                slivers: [
+                  SliverPinnedOverlapInjector(
+                    handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                      context,
+                    ),
+                  ),
+                  const HeaderLocator.sliver(),
+                  SliverPersistentHeader(
+                    delegate: SliverChipDelegate(
+                      Container(child: Center(child: _buildSortChip())),
+                      height: 52,
+                    ),
+                    pinned: true,
+                  ),
+                  if (lightingState.refreshing && lightingState.iStores.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Container(
+                        height: 200,
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    ),
+                  SliverWaterfallFlow(
+                    gridDelegate: _buildGridDelegate(),
+                    delegate: _buildSliverChildBuilderDelegate(
+                      lightingState,
+                      context,
+                    ),
+                  ),
+                  const FooterLocator.sliver(),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 
   SliverWaterfallFlowDelegate _buildGridDelegate() {
     var count = 2;
     if (MediaQuery.of(context).orientation == Orientation.portrait
-        ? userSetting.crossAdapt
-        : userSetting.hCrossAdapt) {
+        ? ref.watch(userSettingProvider.select((state) => state.crossAdapt))
+        : ref.watch(userSettingProvider.select((state) => state.hCrossAdapt))) {
       count = _buildSliderValue();
     } else {
       count = (MediaQuery.of(context).orientation == Orientation.portrait)
-          ? userSetting.crossCount
-          : userSetting.hCrossCount;
+          ? ref.watch(userSettingProvider.select((state) => state.crossCount))
+          : ref.watch(userSettingProvider.select((state) => state.hCrossCount));
     }
     return SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
       crossAxisCount: count,
@@ -201,23 +214,34 @@ class _WorksPageState extends State<WorksPage> {
   }
 
   SliverChildBuilderDelegate _buildSliverChildBuilderDelegate(
-      BuildContext context) {
-    _store.iStores
-        .removeWhere((element) => element.illusts!.hateByUser(ai: false));
+    LightingState lightingState,
+    BuildContext context,
+  ) {
+    final iStores = lightingState.iStores
+        .where((element) => !element.hateByUser(ai: false))
+        .toList();
     return SliverChildBuilderDelegate((BuildContext context, int index) {
       return IllustCard(
-        lightingStore: _store,
-        store: _store.iStores[index],
-        iStores: _store.iStores,
+        illusts: iStores[index],
+        lightingStoreTag: widget.storeTag,
+        illustsList: iStores,
       );
-    }, childCount: _store.iStores.length);
+    }, childCount: iStores.length);
   }
 
   int _buildSliderValue() {
     final currentValue =
         (MediaQuery.of(context).orientation == Orientation.portrait
-                ? userSetting.crossAdapterWidth
-                : userSetting.hCrossAdapterWidth)
+                ? ref.watch(
+                    userSettingProvider.select(
+                      (state) => state.crossAdapterWidth,
+                    ),
+                  )
+                : ref.watch(
+                    userSettingProvider.select(
+                      (state) => state.hCrossAdapterWidth,
+                    ),
+                  ))
             .toDouble();
     var nowAdaptWidth = max(currentValue, 50.0);
     nowAdaptWidth = min(nowAdaptWidth, 2160.0);
@@ -234,32 +258,27 @@ class _WorksPageState extends State<WorksPage> {
           _workType = type;
         });
         widget.onWorkTypeChange(_workType);
-        _store.source = ApiForceSource(
-            futureGet: (bool e) => apiClient.getUserIllusts(widget.id, type));
-        _store.fetch();
+        _storeNotifier.update(
+          ApiForceSource(
+            futureGet: (bool e) => apiClient.getUserIllusts(widget.id, type),
+          ),
+        );
       },
-      children: [
-        I18n.of(context).illust,
-        I18n.of(context).manga,
-      ],
+      children: [I18n.of(context).illust, I18n.of(context).manga],
       initIndex: _workType == 'illust' ? 0 : 1,
     );
   }
 }
 
 class SliverPinnedOverlapInjector extends SingleChildRenderObjectWidget {
-  const SliverPinnedOverlapInjector({
-    required this.handle,
-    Key? key,
-  }) : super(key: key);
+  const SliverPinnedOverlapInjector({required this.handle, Key? key})
+    : super(key: key);
 
   final SliverOverlapAbsorberHandle handle;
 
   @override
   RenderSliverPinnedOverlapInjector createRenderObject(BuildContext context) {
-    return RenderSliverPinnedOverlapInjector(
-      handle: handle,
-    );
+    return RenderSliverPinnedOverlapInjector(handle: handle);
   }
 
   @override
@@ -291,7 +310,8 @@ class RenderSliverPinnedOverlapInjector extends RenderSliver {
     if (attached) {
       handle.addListener(markNeedsLayout);
       if (handle.layoutExtent != _currentLayoutExtent ||
-          handle.scrollExtent != _currentMaxExtent) markNeedsLayout();
+          handle.scrollExtent != _currentMaxExtent)
+        markNeedsLayout();
     }
   }
 
@@ -300,7 +320,8 @@ class RenderSliverPinnedOverlapInjector extends RenderSliver {
     super.attach(owner);
     handle.addListener(markNeedsLayout);
     if (handle.layoutExtent != _currentLayoutExtent ||
-        handle.scrollExtent != _currentMaxExtent) markNeedsLayout();
+        handle.scrollExtent != _currentMaxExtent)
+      markNeedsLayout();
   }
 
   @override
@@ -344,7 +365,10 @@ class SliverChipDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
     return child;
   }
 

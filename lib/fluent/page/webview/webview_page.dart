@@ -4,12 +4,13 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:pixez/utils/webview.dart';
 import 'package:pixez_custom_tab/pixez_custom_tab.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/navigation_framework.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/weiss_plugin.dart';
 
-class WebViewPage extends StatefulWidget {
+class WebViewPage extends ConsumerStatefulWidget {
   final String url;
   final bool returnRedirectUrl;
 
@@ -23,7 +24,7 @@ class WebViewPage extends StatefulWidget {
   _WebViewPageState createState() => _WebViewPageState();
 }
 
-class _WebViewPageState extends State<WebViewPage> with RouteAware {
+class _WebViewPageState extends ConsumerState<WebViewPage> with RouteAware {
   late final WebViewController _webViewController;
   double progressValue = 0.0;
   RouteObserver<ModalRoute<dynamic>>? _routeObserver;
@@ -83,7 +84,10 @@ class _WebViewPageState extends State<WebViewPage> with RouteAware {
           // The login-result route keeps the forms used by the former
           // native Linux login page.
           if (!widget.returnRedirectUrl &&
-              userSetting.oauthNetworkMode.usesCompatibleConnection &&
+              ref
+                  .read(userSettingProvider)
+                  .oauthNetworkMode
+                  .usesCompatibleConnection &&
               uri.host == "accounts.pixiv.net") {
             _webViewController.runJavaScript("""
 javascript:(function() {

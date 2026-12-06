@@ -1,12 +1,13 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/network_mode.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
+import 'package:pixez/page/splash/splash_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class NetworkPage extends StatefulWidget {
+class NetworkPage extends ConsumerStatefulWidget {
   final bool? automaticallyImplyLeading;
 
   const NetworkPage({Key? key, this.automaticallyImplyLeading})
@@ -16,13 +17,13 @@ class NetworkPage extends StatefulWidget {
   _NetworkPageState createState() => _NetworkPageState();
 }
 
-class _NetworkPageState extends State<NetworkPage> {
+class _NetworkPageState extends ConsumerState<NetworkPage> {
   late TextEditingController _textEditingController;
 
   @override
   void initState() {
     _textEditingController = TextEditingController(
-      text: userSetting.pictureSource,
+      text: ref.read(userSettingProvider).pictureSource,
     );
     super.initState();
   }
@@ -35,36 +36,35 @@ class _NetworkPageState extends State<NetworkPage> {
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     return ScaffoldPage(
       header: PageHeader(title: Text(I18n.of(context).network)),
-      content: Observer(
-        builder: (context) => ListView(
-          children: [
-            ListTile(title: Text(I18n.of(context).network_tip)),
-            ListTile(
-              title: Text(I18n.of(context).proxy_address),
-              subtitle: Text(
-                userSetting.proxyUrl ?? I18n.of(context).proxy_address_system,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(FluentIcons.edit),
-              onPressed: _editProxyUrl,
+      content: ListView(
+        children: [
+          ListTile(title: Text(I18n.of(context).network_tip)),
+          ListTile(
+            title: Text(I18n.of(context).proxy_address),
+            subtitle: Text(
+              userSetting.proxyUrl ?? I18n.of(context).proxy_address_system,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            ListTile(
-              title: Text(I18n.of(context).ech_lookup_url),
-              subtitle: Text(
-                userSetting.echLookupUrl ??
-                    PixezNetworkSettings.defaultEchLookupUrl,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(FluentIcons.edit),
-              onPressed: _editEchLookupUrl,
+            trailing: const Icon(FluentIcons.edit),
+            onPressed: _editProxyUrl,
+          ),
+          ListTile(
+            title: Text(I18n.of(context).ech_lookup_url),
+            subtitle: Text(
+              userSetting.echLookupUrl ??
+                  PixezNetworkSettings.defaultEchLookupUrl,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            _buildNetworkModeSetting(context),
-          ],
-        ),
+            trailing: const Icon(FluentIcons.edit),
+            onPressed: _editEchLookupUrl,
+          ),
+          _buildNetworkModeSetting(context, userSetting),
+        ],
       ),
     );
   }
@@ -93,7 +93,7 @@ class _NetworkPageState extends State<NetworkPage> {
               const SizedBox(height: 8),
               TextFormBox(
                 key: fieldKey,
-                initialValue: userSetting.proxyUrl,
+                initialValue: ref.read(userSettingProvider).proxyUrl,
                 autofocus: true,
                 autocorrect: false,
                 keyboardType: TextInputType.url,
@@ -122,7 +122,7 @@ class _NetworkPageState extends State<NetworkPage> {
     );
     if (value == null) return;
     try {
-      await userSetting.setProxyUrl(value);
+      await ref.read(userSettingProvider.notifier).setProxyUrl(value);
     } catch (_) {
       if (!mounted) return;
       final labels = I18n.of(context);
@@ -160,7 +160,7 @@ class _NetworkPageState extends State<NetworkPage> {
               const SizedBox(height: 8),
               TextFormBox(
                 key: fieldKey,
-                initialValue: userSetting.echLookupUrl,
+                initialValue: ref.read(userSettingProvider).echLookupUrl,
                 autofocus: true,
                 autocorrect: false,
                 keyboardType: TextInputType.url,
@@ -189,7 +189,7 @@ class _NetworkPageState extends State<NetworkPage> {
     );
     if (value == null) return;
     try {
-      await userSetting.setEchLookupUrl(value);
+      await ref.read(userSettingProvider.notifier).setEchLookupUrl(value);
     } catch (_) {
       if (!mounted) return;
       final labels = I18n.of(context);
@@ -203,7 +203,10 @@ class _NetworkPageState extends State<NetworkPage> {
     }
   }
 
-  Widget _buildNetworkModeSetting(BuildContext context) {
+  Widget _buildNetworkModeSetting(
+    BuildContext context,
+    UserSettingState userSetting,
+  ) {
     final widget = Expander(
       initiallyExpanded: true,
       header: Column(
@@ -219,14 +222,17 @@ class _NetworkPageState extends State<NetworkPage> {
             context,
             title: I18n.of(context).network_mode_oauth,
             groupValue: userSetting.oauthNetworkMode,
-            onChanged: userSetting.setOAuthNetworkMode,
+            onChanged: (value) => ref
+                .read(userSettingProvider.notifier)
+                .setOAuthNetworkMode(value),
           ),
           const SizedBox(height: 12),
           _buildModeGroup(
             context,
             title: I18n.of(context).network_mode_api_service,
             groupValue: userSetting.networkMode,
-            onChanged: userSetting.setNetworkMode,
+            onChanged: (value) =>
+                ref.read(userSettingProvider.notifier).setNetworkMode(value),
           ),
         ],
       ),
@@ -243,10 +249,10 @@ class _NetworkPageState extends State<NetworkPage> {
                   trailing: IconButton(
                     icon: Icon(FluentIcons.refresh),
                     onPressed: () async {
-                      userSetting.setPictureSource(ImageHost);
-                      splashStore.setHost(ImageHost);
-                      splashStore.helloWord = "= w =";
-                      splashStore.maybeFetch();
+                      ref
+                          .read(userSettingProvider.notifier)
+                          .setPictureSource(ImageHost);
+                      _resetSplashAndMaybeFetch(ImageHost);
                     },
                   ),
                 ),
@@ -254,20 +260,20 @@ class _NetworkPageState extends State<NetworkPage> {
                   title: Text(I18n.of(context).default_title),
                   selected: userSetting.pictureSource == ImageHost,
                   onSelectionChange: (value) async {
-                    userSetting.setPictureSource(ImageHost);
-                    splashStore.setHost(ImageHost);
-                    splashStore.helloWord = "= w =";
-                    splashStore.maybeFetch();
+                    ref
+                        .read(userSettingProvider.notifier)
+                        .setPictureSource(ImageHost);
+                    _resetSplashAndMaybeFetch(ImageHost);
                   },
                 ),
                 ListTile.selectable(
                   title: Text(ImageCatHost),
                   selected: userSetting.pictureSource == ImageCatHost,
                   onSelectionChange: (value) async {
-                    await userSetting.setPictureSource(ImageCatHost);
-                    splashStore.setHost(ImageCatHost);
-                    splashStore.helloWord = "= w =";
-                    splashStore.maybeFetch();
+                    await ref
+                        .read(userSettingProvider.notifier)
+                        .setPictureSource(ImageCatHost);
+                    _resetSplashAndMaybeFetch(ImageCatHost);
                   },
                 ),
                 ListTile.selectable(
@@ -292,7 +298,9 @@ class _NetworkPageState extends State<NetworkPage> {
                         return;
                       }
                       final host = _textEditingController.text.trim();
-                      await userSetting.setPictureSource(host);
+                      await ref
+                          .read(userSettingProvider.notifier)
+                          .setPictureSource(host);
                       FocusScope.of(context).requestFocus(FocusNode());
                     },
                     icon: Icon(FluentIcons.check_mark),
@@ -303,6 +311,12 @@ class _NetworkPageState extends State<NetworkPage> {
           : const SizedBox.shrink(),
     );
     return widget;
+  }
+
+  void _resetSplashAndMaybeFetch(String host) {
+    final splashStore = ref.read(splashStoreProvider.notifier);
+    splashStore.setHost(host);
+    splashStore.maybeFetch();
   }
 
   Widget _buildModeGroup(

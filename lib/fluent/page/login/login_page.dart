@@ -19,22 +19,23 @@ import 'dart:io';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:pixez_custom_tab/pixez_custom_tab.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/fluent_leader.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/page/login/token_page.dart';
 import 'package:pixez/fluent/page/webview/webview_page.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/oauth_client.dart';
 import 'package:pixez/fluent/page/about/about_page.dart';
 import 'package:pixez/fluent/page/hello/setting/setting_quality_page.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class LoginPage extends StatefulWidget {
+class LoginPage extends ConsumerStatefulWidget {
   @override
   _LoginPageState createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends ConsumerState<LoginPage> {
   TextEditingController userNameController = TextEditingController();
   TextEditingController passWordController = TextEditingController();
 
@@ -184,7 +185,10 @@ class _LoginPageState extends State<LoginPage> {
       }
       return;
     }
-    if (userSetting.oauthNetworkMode.usesCompatibleConnection) {
+    if (ref
+        .read(userSettingProvider)
+        .oauthNetworkMode
+        .usesCompatibleConnection) {
       // await WeissServer.listener();
       // await WeissPlugin.start();
       // await WeissPlugin.proxy();

@@ -17,31 +17,127 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
-import 'package:mobx/mobx.dart';
-import 'package:pixez/constants.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pixez/component/picker/utils.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/constants.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/prefer.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/network/network_mode.dart';
 import 'package:pixez/network/oauth_client.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
 import 'package:pixez/page/about/languages.dart';
-import 'package:pixez_secure/pixez_secure.dart';
+import 'package:pixez/page/splash/splash_store.dart';
 import 'package:pixez/store/welcome_page_type.dart';
 import 'package:pixez/utils/tray_manager_helper.dart';
+import 'package:pixez_secure/pixez_secure.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+part 'user_setting.freezed.dart';
 part 'user_setting.g.dart';
 
-class UserSetting = _UserSetting with _$UserSetting;
+@freezed
+abstract class UserSettingState with _$UserSettingState {
+  const factory UserSettingState({
+    @Default(true) bool minimizeOnExit,
+    @Default(0) double dragStartX,
+    @Default(false) bool illustDetailSaveSkipLongPress,
+    @Default(100) int crossAdapterWidth,
+    @Default(false) bool crossAdapt,
+    @Default(100) int hCrossAdapterWidth,
+    @Default(false) bool hCrossAdapt,
+    @Default(
+      "title:{title}\npainter:{user_name}\nillust id:{illust_id}",
+    )
+    String copyInfoText,
+    @Default(true) bool animContainer,
+    @Default(false) bool isClearOldFormatFile,
+    @Default(false) bool isReturnAgainToExit,
+    @Default(false) bool? isHelplessWay,
+    @Default(0) int saveMode,
+    @Default(false) bool isAMOLED,
+    // fluent ui
+    @Default(false) bool isTopMode,
+    String? storePath,
+    @Default(false) bool isBangs,
+    @Default(0) int zoomQuality,
+    @Default(0) int feedPreviewQuality,
+    @Default(0) int pictureQuality,
+    @Default(0) int mangaQuality,
+    @Default(0) int languageNum,
+    @Default(WelcomePageType.home) WelcomePageType welcomePageType,
+    @Default(2) int crossCount,
+    @Default(4) int hCrossCount,
+    int? displayMode,
+    @Default(NetworkMode.ech) NetworkMode networkMode,
+    @Default(NetworkMode.ech) NetworkMode oauthNetworkMode,
+    String? echLookupUrl,
+    String? proxyUrl,
+    @Default(false) bool singleFolder,
+    @Default(false) bool overSanityLevelFolder,
+    @Default(false) bool hIsNotAllow,
+    @Default(false) bool followAfterStar,
+    @Default(ImageHost) String pictureSource,
+    @Default(16.0) double novelFontsize,
+    @Default(Locale('en', 'US')) Locale locale,
+    @Default(TextStyle()) TextStyle novelTextStyle,
+    @Default(2) int maxRunningTask,
+    @Default(false) bool nsfwMask,
+    @Default(false) bool saveAfterStar,
+    @Default(false) bool starAfterSave,
+    @Default(0) int saveEffect,
+    @Default(false) bool saveEffectEnable,
+    @Default(0) int padMode,
+    @Default(0) int fileNameEval,
+    String? nameEval,
+    @Default(false) bool defaultPrivateLike,
+    @Default(false) bool longPressSaveConfirm,
+    @Default(0) int imagePickerType,
+    @Default(0) int themeInitState,
+    @Default(false) bool swipeChangeArtwork,
+    @Default(false) bool useSaunceNaoWebview,
+    @Default("") String format,
+    @Default(false) bool feedAIBadge,
+    String? ignoreUpdateVersion,
+    @Default(false) bool autoTagWhenStar,
+    @Default(true) bool hapticFeedback,
+    @Default(Color(0xFF42A5F5)) Color seedColor,
+    @Default(true) bool useDynamicColor,
+    @Default(ThemeMode.system) ThemeMode themeMode,
+  }) = _UserSettingState;
 
-abstract class _UserSetting with Store {
+  const UserSettingState._();
+
+  bool get needsCompatibleDnsFetch => networkMode == NetworkMode.compat;
+
+  List<WelcomePageType> get materialWelcomePages => materialWelcomePageTypes;
+
+  WelcomePageType get materialWelcomePageType =>
+      welcomePageType.normalizeFor(WelcomePagePlatform.material);
+
+  int get materialWelcomePageIndex {
+    return WelcomePagePlatform.material.indexOf(welcomePageType);
+  }
+
+  List<WelcomePageType> get fluentWelcomePages => fluentWelcomePageTypes;
+
+  WelcomePageType get fluentWelcomePageType =>
+      welcomePageType.normalizeFor(WelcomePagePlatform.fluent);
+
+  int get fluentWelcomePageIndex {
+    return WelcomePagePlatform.fluent.indexOf(welcomePageType);
+  }
+}
+
+@Riverpod(keepAlive: true)
+class UserSetting extends _$UserSetting {
   late SharedPreferences prefs;
   Future<void> _pendingNetworkSettings = Future<void>.value();
   static const String ZOOM_QUALITY_KEY = "zoom_quality";
@@ -106,389 +202,236 @@ abstract class _UserSetting with Store {
   static const String AUTO_TAG_WHEN_STAR_KEY = "auto_tag_when_star";
   static const String HAPTIC_FEEDBACK_KEY = "haptic_feedback";
   static const String MINIMIZE_ON_EXIT_KEY = "minimize_on_exit";
-
-  @observable
-  bool minimizeOnExit = true;
-  @observable
-  double dragStartX = 0;
-  @observable
-  bool illustDetailSaveSkipLongPress = false;
-  @observable
-  int crossAdapterWidth = 100;
-  @observable
-  bool crossAdapt = false;
-  @observable
-  int hCrossAdapterWidth = 100;
-  @observable
-  bool hCrossAdapt = false;
-  @observable
-  String copyInfoText =
-      "title:{title}\npainter:{user_name}\nillust id:{illust_id}";
-  @observable
-  bool animContainer = true;
-  @observable
-  bool isClearOldFormatFile = false;
-  @observable
-  bool isReturnAgainToExit = false;
-  @observable
-  bool? isHelplessWay = false;
-  @observable
-  int saveMode = 0;
-  @observable
-  bool isAMOLED = false;
-  // fluent ui
-  @observable
-  bool isTopMode = false;
-  @observable
-  String? storePath = null;
-  @observable
-  bool isBangs = false;
-  @observable
-  int zoomQuality = 0;
-  @observable
-  int feedPreviewQuality = 0;
-  @observable
-  int pictureQuality = 0;
-  @observable
-  int mangaQuality = 0;
-  @observable
-  int languageNum = 0;
-  @observable
-  WelcomePageType welcomePageType = WelcomePageType.home;
-  @observable
-  int crossCount = 2;
-  @observable
-  int hCrossCount = 4;
-  @observable
-  int? displayMode;
-  @observable
-  NetworkMode networkMode = NetworkMode.ech;
-  @observable
-  NetworkMode oauthNetworkMode = NetworkMode.ech;
-  @observable
-  String? echLookupUrl;
-  @observable
-  String? proxyUrl;
-  @observable
-  bool singleFolder = false;
-  @observable
-  bool overSanityLevelFolder = false;
-  @observable
-  bool hIsNotAllow = false;
-  @observable
-  bool followAfterStar = false;
-  @observable
-  String? pictureSource = ImageHost;
-
-  bool get needsCompatibleDnsFetch => networkMode == NetworkMode.compat;
-  @observable
-  double novelFontsize = 16.0;
-  @observable
-  dynamic locale = Locale('en', 'US'); //stupid mobx generator
-  @observable
-  TextStyle novelTextStyle = TextStyle();
-  @observable
-  int maxRunningTask = 2;
-  @observable
-  bool nsfwMask = false;
-  @observable
-  bool saveAfterStar = false;
-  @observable
-  bool starAfterSave = false;
-  @observable
-  int saveEffect = 0;
-  @observable
-  bool saveEffectEnable = false;
-  @observable
-  int padMode = 0;
-  @observable
-  int fileNameEval = 0;
-  @observable
-  String? nameEval;
-  @observable
-  bool defaultPrivateLike = false;
-  @observable
-  bool longPressSaveConfirm = false;
-  @observable
-  int imagePickerType = 0;
-  @observable
-  int themeInitState = 0;
-  @observable
-  bool swipeChangeArtwork = false;
-  @observable
-  bool useSaunceNaoWebview = false;
-  @observable
-  String? format = "";
-  @observable
-  bool feedAIBadge = false;
-  @observable
-  String? ignoreUpdateVersion;
-  @observable
-  bool autoTagWhenStar = false;
-  @observable
-  bool hapticFeedback = true;
   static const String intialFormat = "{illust_id}_p{part}";
 
-  @action
-  setHapticFeedback(bool value) async {
+  final languageList = Languages.map((e) => e.language).toList();
+  List<Locale> iSupportedLocales = Languages.map((e) => e.locale).toList();
+
+  @override
+  UserSettingState build() => const UserSettingState();
+
+  Future<void> setHapticFeedback(bool value) async {
     await prefs.setBool(HAPTIC_FEEDBACK_KEY, value);
-    hapticFeedback = value;
+    state = state.copyWith(hapticFeedback: value);
   }
 
-  @action
-  setFeedAIBadge(bool value) async {
+  Future<void> setFeedAIBadge(bool value) async {
     await prefs.setBool(FEED_AI_BADGE_KEY, value);
-    feedAIBadge = value;
+    state = state.copyWith(feedAIBadge: value);
   }
 
-  @action
-  setIgnoreUpdateVersion(String? value) async {
+  Future<void> setIgnoreUpdateVersion(String? value) async {
     if (value == null || value.isEmpty) {
       await prefs.remove(IGNORE_UPDATE_VERSION_KEY);
     } else {
       await prefs.setString(IGNORE_UPDATE_VERSION_KEY, value);
     }
-    ignoreUpdateVersion = value;
+    state = state.copyWith(ignoreUpdateVersion: value);
   }
 
-  @action
-  setCrossAdapt(bool value) async {
-    crossAdapt = value;
+  Future<void> setCrossAdapt(bool value) async {
+    state = state.copyWith(crossAdapt: value);
     await prefs.setBool(CROSS_ADAPT_KEY, value);
   }
 
-  @action
-  setCrossAdapterWidth(int value) async {
-    crossAdapterWidth = value;
+  Future<void> setCrossAdapterWidth(int value) async {
+    state = state.copyWith(crossAdapterWidth: value);
   }
 
-  persisitCrossAdapterWidth(int value) async {
+  Future<void> persisitCrossAdapterWidth(int value) async {
     await prefs.setInt(CROSS_ADAPT_WIDTH_KEY, value);
   }
 
-  @action
-  setHCrossAdapt(bool value) async {
-    hCrossAdapt = value;
+  Future<void> setHCrossAdapt(bool value) async {
+    state = state.copyWith(hCrossAdapt: value);
     await prefs.setBool(H_CROSS_ADAPT_KEY, value);
   }
 
-  @action
-  setHCrossAdapterWidth(int value) async {
-    hCrossAdapterWidth = value;
+  Future<void> setHCrossAdapterWidth(int value) async {
+    state = state.copyWith(hCrossAdapterWidth: value);
   }
 
-  persisitHCrossAdapterWidth(int value) async {
+  Future<void> persisitHCrossAdapterWidth(int value) async {
     await prefs.setInt(H_CROSS_ADAPT_WIDTH_KEY, value);
   }
 
-  @action
-  setNameEval(String value) async {
+  Future<void> setNameEval(String value) async {
     await prefs.setString(NAME_EVAL_KEY, value);
-    nameEval = value;
+    state = state.copyWith(nameEval: value);
   }
 
-  @action
-  setIsClearnOldFormatFile(bool v) async {
+  Future<void> setIsClearnOldFormatFile(bool v) async {
     await prefs.setBool(IS_CLEAR_OLD_FORMAT_FILE_KEY, v);
-    isClearOldFormatFile = v;
+    state = state.copyWith(isClearOldFormatFile: v);
   }
 
-  @action
-  setOverSanityLevelFolder(bool v) async {
+  Future<void> setOverSanityLevelFolder(bool v) async {
     await prefs.setBool(IS_OVER_SANITY_LEVEL_FOLDER, v);
-    overSanityLevelFolder = v;
+    state = state.copyWith(overSanityLevelFolder: v);
   }
 
-  @action
-  setIsReturnAgainToExit(bool value) async {
+  Future<void> setIsReturnAgainToExit(bool value) async {
     await prefs.setBool(IS_RETURN_AGAIN_TO_EXIT_KEY, value);
-    this.isReturnAgainToExit = value;
+    state = state.copyWith(isReturnAgainToExit: value);
   }
 
-  @action
-  setStorePath(String path) async {
+  Future<void> setStorePath(String path) async {
     await prefs.setString(STORE_PATH_KEY, path);
-    storePath = path;
+    state = state.copyWith(storePath: path);
   }
 
-  @action
-  setFollowAfterStar(bool value) async {
+  Future<void> setFollowAfterStar(bool value) async {
     await prefs.setBool(IS_FOLLOW_AFTER_STAR, value);
-    followAfterStar = value;
+    state = state.copyWith(followAfterStar: value);
   }
 
-  @action
-  setFileNameEval(int value) async {
+  Future<void> setFileNameEval(int value) async {
     await prefs.setInt("file_name_eval", value);
-    fileNameEval = value;
+    state = state.copyWith(fileNameEval: value);
   }
 
-  @observable
-  Color seedColor = Colors.blue[400]!;
-
-  @observable
-  bool useDynamicColor = true;
-
-  @observable
-  ThemeMode themeMode = ThemeMode.system;
-
-  @action
-  setUseDynamicColor(bool value) async {
+  Future<void> setUseDynamicColor(bool value) async {
     await prefs.setBool(USE_DYNAMIC_COLOR_KEY, value);
-    useDynamicColor = value;
+    state = state.copyWith(useDynamicColor: value);
   }
 
-  @action
-  setThemeMode(int themeMode) async {
+  Future<void> setThemeMode(int themeMode) async {
     await prefs.setInt(THEME_MODE_KEY, themeMode);
-    this.themeMode = ThemeMode.values[themeMode];
+    state = state.copyWith(themeMode: ThemeMode.values[themeMode]);
   }
 
-  @action
-  setIsBangs(bool v) async {
+  Future<void> setIsBangs(bool v) async {
     await prefs.setBool(IS_BANGS_KEY, v);
-    isBangs = v;
+    state = state.copyWith(isBangs: v);
   }
 
-  @action
-  setIsAMOLED(bool v) async {
+  Future<void> setIsAMOLED(bool v) async {
     await prefs.setBool(IS_AMOLED_KEY, v);
-    isAMOLED = v;
+    state = state.copyWith(isAMOLED: v);
   }
 
-  @action
-  setIsTopMode(bool v) async {
+  Future<void> setIsTopMode(bool v) async {
     await prefs.setBool(IS_TOPMODE_KEY, v);
-    isTopMode = v;
+    state = state.copyWith(isTopMode: v);
   }
 
-  @action
-  setDefaultPrivateLike(bool v) async {
+  Future<void> setDefaultPrivateLike(bool v) async {
     await prefs.setBool(DEFAULT_PRIVATE_LIKE_KEY, v);
-    defaultPrivateLike = v;
+    state = state.copyWith(defaultPrivateLike: v);
   }
 
-  @action
-  setPictureSource(String value) async {
+  Future<void> setPictureSource(String value) async {
     await prefs.setString(PICTURE_SOURCE_KEY, value);
-    pictureSource = value;
+    state = state.copyWith(pictureSource: value);
   }
 
-  @action
-  setSaveMode(int value) async {
+  Future<void> setSaveMode(int value) async {
     await prefs.setInt(SAVE_MODE_KEY, value);
-    saveMode = value;
+    state = state.copyWith(saveMode: value);
   }
 
-  @action
-  setMaxRunningTask(int value) async {
+  Future<void> setMaxRunningTask(int value) async {
     await prefs.setInt(MAX_RUNNING_TASK_KEY, value);
-    maxRunningTask = value;
+    state = state.copyWith(maxRunningTask: value);
   }
 
-  @action
-  setNovelFontsizeWithoutSave(double v) async {
-    novelFontsize = v;
-    novelTextStyle = novelTextStyle.copyWith(fontSize: novelFontsize);
+  Future<void> setNovelFontsizeWithoutSave(double v) async {
+    state = state.copyWith(
+      novelFontsize: v,
+      novelTextStyle: state.novelTextStyle.copyWith(fontSize: v),
+    );
   }
 
-  @action
-  setNovelFontsize(double v) async {
+  Future<void> setNovelFontsize(double v) async {
     await prefs.setDouble(NOVEL_FONT_SIZE_KEY, v);
-    novelFontsize = v;
-    novelTextStyle = novelTextStyle.copyWith(fontSize: novelFontsize);
+    state = state.copyWith(
+      novelFontsize: v,
+      novelTextStyle: state.novelTextStyle.copyWith(fontSize: v),
+    );
   }
 
-  @action
-  setSwipeChangeArtwork(bool v) async {
+  Future<void> setSwipeChangeArtwork(bool v) async {
     await prefs.setBool(SWIPE_CHANGE_ARTWORK_KEY, v);
-    swipeChangeArtwork = v;
+    state = state.copyWith(swipeChangeArtwork: v);
   }
 
-  @action
-  setUseSaunceNaoWebview(bool v) async {
+  Future<void> setUseSaunceNaoWebview(bool v) async {
     await prefs.setBool(USE_SAUNCE_NAO_WEBVIEW, v);
-    useSaunceNaoWebview = v;
+    state = state.copyWith(useSaunceNaoWebview: v);
   }
 
-  @action
-  setIllustDetailSaveSkipLongPress(bool v) async {
+  Future<void> setIllustDetailSaveSkipLongPress(bool v) async {
     await prefs.setBool(ILLUST_DETAIL_SAVE_SKIP_LONG_PRESS_KEY, v);
-    illustDetailSaveSkipLongPress = v;
+    state = state.copyWith(illustDetailSaveSkipLongPress: v);
   }
 
-  @action
-  setAutoTagWhenStar(bool v) async {
+  Future<void> setAutoTagWhenStar(bool v) async {
     await prefs.setBool(AUTO_TAG_WHEN_STAR_KEY, v);
-    autoTagWhenStar = v;
+    state = state.copyWith(autoTagWhenStar: v);
   }
 
-  List<WelcomePageType> get materialWelcomePages => materialWelcomePageTypes;
-
-  WelcomePageType get materialWelcomePageType =>
-      welcomePageType.normalizeFor(WelcomePagePlatform.material);
-
-  int get materialWelcomePageIndex {
-    return WelcomePagePlatform.material.indexOf(welcomePageType);
-  }
-
-  List<WelcomePageType> get fluentWelcomePages => fluentWelcomePageTypes;
-
-  WelcomePageType get fluentWelcomePageType =>
-      welcomePageType.normalizeFor(WelcomePagePlatform.fluent);
-
-  int get fluentWelcomePageIndex {
-    return WelcomePagePlatform.fluent.indexOf(welcomePageType);
-  }
-
-  @action
-  askInit() async {
+  Future<void> askInit() async {
     prefs = await Prefer.getInstance();
     await _restoreWelcomePageType();
     int themeModeIndex = prefs.getInt(THEME_MODE_KEY) ?? 0;
+    ThemeMode mode = ThemeMode.system;
     for (var i in ThemeMode.values) {
       if (i.index == themeModeIndex) {
-        this.themeMode = i;
+        mode = i;
         break;
       }
     }
-    useDynamicColor = prefs.getBool(USE_DYNAMIC_COLOR_KEY) ?? true;
-    var colors = prefs.getInt(SEED_COLOR_KEY);
+    final useDynamic = prefs.getBool(USE_DYNAMIC_COLOR_KEY) ?? true;
+    Color seed = const Color(0xFF42A5F5);
+    final colors = prefs.getInt(SEED_COLOR_KEY);
     if (colors != null) {
       try {
-        seedColor = Color(colors);
+        seed = Color(colors);
       } catch (e) {
         print(e);
       }
     }
-    isAMOLED = prefs.getBool(IS_AMOLED_KEY) ?? false;
-    isTopMode = prefs.getBool(IS_TOPMODE_KEY) ?? false;
-    languageNum = prefs.getInt(LANGUAGE_NUM_KEY) ?? 0;
+    final amoled = prefs.getBool(IS_AMOLED_KEY) ?? false;
+    final topMode = prefs.getBool(IS_TOPMODE_KEY) ?? false;
+    final langNum = prefs.getInt(LANGUAGE_NUM_KEY) ?? 0;
     await _restoreNetworkMode();
-    pictureSource = networkMode.allowsImageSource
+    final networkMode = state.networkMode;
+    final source = networkMode.allowsImageSource
         ? (prefs.getString(PICTURE_SOURCE_KEY) ?? ImageHost)
         : ImageHost;
-    ApiClient.Accept_Language = languageList[languageNum];
+    ApiClient.Accept_Language = languageList[langNum];
     await _applyNetworkClients();
     apiClient.httpClient.options.headers[HttpHeaders.acceptLanguageHeader] =
         ApiClient.Accept_Language;
-    locale = iSupportedLocales[languageNum];
+    final locale = iSupportedLocales[langNum];
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
       TrayManagerHelper.instance.updateMenuLabels();
     }
-    crossAdapt = prefs.getBool(CROSS_ADAPT_KEY) ?? false;
-    hCrossAdapt = prefs.getBool(H_CROSS_ADAPT_KEY) ?? false;
+    final crossAdaptValue = prefs.getBool(CROSS_ADAPT_KEY) ?? false;
+    final hCrossAdaptValue = prefs.getBool(H_CROSS_ADAPT_KEY) ?? false;
     final crossAdapterV = prefs.getInt(CROSS_ADAPT_WIDTH_KEY) ?? 100;
     final hCrossAdapterV = prefs.getInt(H_CROSS_ADAPT_WIDTH_KEY) ?? 100;
-    crossAdapterWidth = min(2160, max(50, crossAdapterV));
-    hCrossAdapterWidth = min(2160, max(50, hCrossAdapterV));
-    crossCount = prefs.getInt(CROSS_COUNT_KEY) ?? 2;
-    hCrossCount = prefs.getInt(H_CROSS_COUNT_KEY) ?? 4;
-    feedAIBadge = prefs.getBool(FEED_AI_BADGE_KEY) ?? true;
-    padMode = prefs.getInt(PAD_MODE_KEY) ?? 0;
+    state = state.copyWith(
+      themeMode: mode,
+      useDynamicColor: useDynamic,
+      seedColor: seed,
+      isAMOLED: amoled,
+      isTopMode: topMode,
+      languageNum: langNum,
+      pictureSource: source,
+      locale: locale,
+      crossAdapt: crossAdaptValue,
+      hCrossAdapt: hCrossAdaptValue,
+      crossAdapterWidth: min(2160, max(50, crossAdapterV)),
+      hCrossAdapterWidth: min(2160, max(50, hCrossAdapterV)),
+      crossCount: prefs.getInt(CROSS_COUNT_KEY) ?? 2,
+      hCrossCount: prefs.getInt(H_CROSS_COUNT_KEY) ?? 4,
+      feedAIBadge: prefs.getBool(FEED_AI_BADGE_KEY) ?? true,
+      padMode: prefs.getInt(PAD_MODE_KEY) ?? 0,
+    );
     await Hoster.initMap();
-    themeInitState = 1;
-    fetcher.start(pictureSource!);
+    state = state.copyWith(themeInitState: 1);
+    appContainer.read(fetcherProvider).start(source);
   }
 
   Future<void> _applyNetworkClients({
@@ -496,10 +439,10 @@ abstract class _UserSetting with Store {
     bool force = false,
   }) async {
     if (!echOnly) await PixivImage.generatePixivCache();
-    if (force || !echOnly || oauthNetworkMode == NetworkMode.ech) {
+    if (force || !echOnly || state.oauthNetworkMode == NetworkMode.ech) {
       await oAuthClient.createDioClient();
     }
-    if (force || !echOnly || networkMode == NetworkMode.ech) {
+    if (force || !echOnly || state.networkMode == NetworkMode.ech) {
       await apiClient.createDioClient();
     }
   }
@@ -515,17 +458,23 @@ abstract class _UserSetting with Store {
 
   Future<void> _restoreNetworkMode() async {
     final migratedMode = _migratedNetworkModeFromLegacy();
-    networkMode = _restoreMode(API_NETWORK_MODE_KEY, migratedMode);
-    oauthNetworkMode = _restoreMode(OAUTH_NETWORK_MODE_KEY, migratedMode);
+    final networkMode = _restoreMode(API_NETWORK_MODE_KEY, migratedMode);
+    final oauthNetworkMode = _restoreMode(OAUTH_NETWORK_MODE_KEY, migratedMode);
     final lookupUrl = prefs.getString(ECH_LOOKUP_URL_KEY);
-    echLookupUrl =
+    final echLookupUrl =
         lookupUrl != null && PixezNetworkSettings.isValidEchLookupUrl(lookupUrl)
         ? lookupUrl
         : null;
     final proxy = prefs.getString(PROXY_URL_KEY)?.trim();
-    proxyUrl = proxy != null && PixezNetworkSettings.isValidProxyUrl(proxy)
+    final proxyUrl = proxy != null && PixezNetworkSettings.isValidProxyUrl(proxy)
         ? proxy
         : null;
+    state = state.copyWith(
+      networkMode: networkMode,
+      oauthNetworkMode: oauthNetworkMode,
+      echLookupUrl: echLookupUrl,
+      proxyUrl: proxyUrl,
+    );
     await prefs.setString(API_NETWORK_MODE_KEY, networkMode.code);
     await prefs.setString(OAUTH_NETWORK_MODE_KEY, oauthNetworkMode.code);
     await prefs.remove(NETWORK_MODE_KEY);
@@ -556,15 +505,18 @@ abstract class _UserSetting with Store {
   Future<void> _restoreWelcomePageType() async {
     final storedType = prefs.getString(WELCOME_PAGE_TYPE_KEY);
     if (storedType != null && storedType.isNotEmpty) {
-      welcomePageType = WelcomePageType.fromCode(storedType);
+      state = state.copyWith(
+        welcomePageType: WelcomePageType.fromCode(storedType),
+      );
       return;
     }
 
     final legacyValue = prefs.getInt(LEGACY_WELCOME_PAGE_NUM_KEY);
-    welcomePageType = welcomePageTypeFromLegacyIndex(
+    final welcomePageType = welcomePageTypeFromLegacyIndex(
       legacyValue,
       legacyLayout: _legacyWelcomePageLayout(),
     );
+    state = state.copyWith(welcomePageType: welcomePageType);
     await prefs.setString(WELCOME_PAGE_TYPE_KEY, welcomePageType.code);
     if (legacyValue != null) {
       await prefs.remove(LEGACY_WELCOME_PAGE_NUM_KEY);
@@ -585,61 +537,78 @@ abstract class _UserSetting with Store {
     return WelcomePageLegacyLayout.material;
   }
 
-  @action
   Future<void> init() async {
     prefs = await Prefer.getInstance();
-    zoomQuality = prefs.getInt(ZOOM_QUALITY_KEY) ?? 0;
-    feedPreviewQuality = prefs.getInt(FEED_PREVIEW_QUALITY) ?? 0;
-    singleFolder = prefs.getBool(SINGLE_FOLDER_KEY) ?? false;
-    displayMode = prefs.getInt('display_mode');
-    hIsNotAllow = prefs.getBool('h_is_not_allow') ?? false;
-    pictureQuality = prefs.getInt(PICTURE_QUALITY_KEY) ?? 0;
-    mangaQuality = prefs.getInt(MANGA_QUALITY_KEY) ?? 0;
-    isBangs = prefs.getBool(IS_BANGS_KEY) ?? false;
-    isHelplessWay = prefs.getBool(ISHELPLESSWAY_KEY);
-    maxRunningTask = prefs.getInt(MAX_RUNNING_TASK_KEY) ?? 2;
-    isReturnAgainToExit = prefs.getBool(IS_RETURN_AGAIN_TO_EXIT_KEY) ?? false;
-    isClearOldFormatFile = prefs.getBool(IS_CLEAR_OLD_FORMAT_FILE_KEY) ?? false;
-    overSanityLevelFolder = prefs.getBool(IS_OVER_SANITY_LEVEL_FOLDER) ?? false;
-    followAfterStar = prefs.getBool(IS_FOLLOW_AFTER_STAR) ?? false;
-    nsfwMask = prefs.getBool(NSFW_MASK_KEY) ?? false;
-    saveAfterStar = prefs.getBool(SAVE_AFTER_STAR) ?? false;
-    starAfterSave = prefs.getBool(STAR_AFTER_SAVE) ?? false;
-    novelFontsize = prefs.getDouble(NOVEL_FONT_SIZE_KEY) ?? 16.0;
-    novelTextStyle = novelTextStyle.copyWith(fontSize: novelFontsize);
-    saveMode =
+    final isHelplessWay = prefs.getBool(ISHELPLESSWAY_KEY);
+    final saveMode =
         prefs.getInt(SAVE_MODE_KEY) ??
-        (isHelplessWay == null ? 0 : (isHelplessWay! ? 2 : 1));
-
-    splashStore.setHost(pictureSource!);
-    saveEffect = prefs.getInt(SAVE_EFFECT_KEY) ?? 0;
-    saveEffectEnable = prefs.getBool(SAVE_EFFECT_ENABLE_KEY) ?? false;
-    copyInfoText = prefs.getString(COPY_INFO_TEXT_KEY) ?? copyInfoText;
-    fileNameEval = prefs.getInt("file_name_eval") ?? 0;
-    nameEval = prefs.getString(NAME_EVAL_KEY);
-    defaultPrivateLike = prefs.getBool(DEFAULT_PRIVATE_LIKE_KEY) ?? false;
-    longPressSaveConfirm = prefs.getBool(LONG_PRESS_SAVE_CONFIRM_KEY) ?? false;
-    imagePickerType = prefs.getInt(IMAGE_PICKER_TYPE_KEY) ?? 0;
-    swipeChangeArtwork = prefs.getBool(SWIPE_CHANGE_ARTWORK_KEY) ?? true;
-    useSaunceNaoWebview = prefs.getBool(USE_SAUNCE_NAO_WEBVIEW) ?? false;
-    dragStartX = prefs.getDouble(DRAG_START_X_KEY) ?? 0;
-    autoTagWhenStar = prefs.getBool(AUTO_TAG_WHEN_STAR_KEY) ?? false;
-    hapticFeedback = prefs.getBool(HAPTIC_FEEDBACK_KEY) ?? true;
-    ignoreUpdateVersion = prefs.getString(IGNORE_UPDATE_VERSION_KEY);
-    illustDetailSaveSkipLongPress =
-        prefs.getBool(ILLUST_DETAIL_SAVE_SKIP_LONG_PRESS_KEY) ?? false;
-    minimizeOnExit = prefs.getBool(MINIMIZE_ON_EXIT_KEY) ?? true;
+        (isHelplessWay == null ? 0 : (isHelplessWay ? 2 : 1));
+    state = state.copyWith(
+      zoomQuality: prefs.getInt(ZOOM_QUALITY_KEY) ?? 0,
+      feedPreviewQuality: prefs.getInt(FEED_PREVIEW_QUALITY) ?? 0,
+      singleFolder: prefs.getBool(SINGLE_FOLDER_KEY) ?? false,
+      displayMode: prefs.getInt('display_mode'),
+      hIsNotAllow: prefs.getBool('h_is_not_allow') ?? false,
+      pictureQuality: prefs.getInt(PICTURE_QUALITY_KEY) ?? 0,
+      mangaQuality: prefs.getInt(MANGA_QUALITY_KEY) ?? 0,
+      isBangs: prefs.getBool(IS_BANGS_KEY) ?? false,
+      isHelplessWay: isHelplessWay,
+      maxRunningTask: prefs.getInt(MAX_RUNNING_TASK_KEY) ?? 2,
+      isReturnAgainToExit: prefs.getBool(IS_RETURN_AGAIN_TO_EXIT_KEY) ?? false,
+      isClearOldFormatFile:
+          prefs.getBool(IS_CLEAR_OLD_FORMAT_FILE_KEY) ?? false,
+      overSanityLevelFolder:
+          prefs.getBool(IS_OVER_SANITY_LEVEL_FOLDER) ?? false,
+      followAfterStar: prefs.getBool(IS_FOLLOW_AFTER_STAR) ?? false,
+      nsfwMask: prefs.getBool(NSFW_MASK_KEY) ?? false,
+      saveAfterStar: prefs.getBool(SAVE_AFTER_STAR) ?? false,
+      starAfterSave: prefs.getBool(STAR_AFTER_SAVE) ?? false,
+      novelFontsize: prefs.getDouble(NOVEL_FONT_SIZE_KEY) ?? 16.0,
+      saveMode: saveMode,
+      saveEffect: prefs.getInt(SAVE_EFFECT_KEY) ?? 0,
+      saveEffectEnable: prefs.getBool(SAVE_EFFECT_ENABLE_KEY) ?? false,
+      copyInfoText:
+          prefs.getString(COPY_INFO_TEXT_KEY) ?? state.copyInfoText,
+      fileNameEval: prefs.getInt("file_name_eval") ?? 0,
+      nameEval: prefs.getString(NAME_EVAL_KEY),
+      defaultPrivateLike: prefs.getBool(DEFAULT_PRIVATE_LIKE_KEY) ?? false,
+      longPressSaveConfirm:
+          prefs.getBool(LONG_PRESS_SAVE_CONFIRM_KEY) ?? false,
+      imagePickerType: prefs.getInt(IMAGE_PICKER_TYPE_KEY) ?? 0,
+      swipeChangeArtwork: prefs.getBool(SWIPE_CHANGE_ARTWORK_KEY) ?? true,
+      useSaunceNaoWebview: prefs.getBool(USE_SAUNCE_NAO_WEBVIEW) ?? false,
+      dragStartX: prefs.getDouble(DRAG_START_X_KEY) ?? 0,
+      autoTagWhenStar: prefs.getBool(AUTO_TAG_WHEN_STAR_KEY) ?? false,
+      hapticFeedback: prefs.getBool(HAPTIC_FEEDBACK_KEY) ?? true,
+      ignoreUpdateVersion: prefs.getString(IGNORE_UPDATE_VERSION_KEY),
+      illustDetailSaveSkipLongPress:
+          prefs.getBool(ILLUST_DETAIL_SAVE_SKIP_LONG_PRESS_KEY) ?? false,
+      minimizeOnExit: prefs.getBool(MINIMIZE_ON_EXIT_KEY) ?? true,
+      format: prefs.getString(SAVE_FORMAT_KEY) ?? state.format,
+    );
+    state = state.copyWith(
+      novelTextStyle: state.novelTextStyle.copyWith(
+        fontSize: state.novelFontsize,
+      ),
+    );
+    appContainer
+        .read(splashStoreProvider.notifier)
+        .setHost(state.pictureSource);
     if (Platform.isAndroid) {
       try {
-        await SecurePlugin.configSecureWindow(nsfwMask);
+        await SecurePlugin.configSecureWindow(state.nsfwMask);
         var modeList = await FlutterDisplayMode.supported;
-        if (displayMode != null && modeList.length > displayMode!) {
-          await FlutterDisplayMode.setPreferredMode(modeList[displayMode!]);
+        if (state.displayMode != null && modeList.length > state.displayMode!) {
+          await FlutterDisplayMode.setPreferredMode(
+            modeList[state.displayMode!],
+          );
         }
       } catch (e) {}
     }
-    format = prefs.getString(SAVE_FORMAT_KEY);
-    if (format == null || format!.isEmpty) format = intialFormat;
+    final format = state.format;
+    if (format.isEmpty) {
+      state = state.copyWith(format: intialFormat);
+    }
   }
 
   int toRealLanguageNum(int num) {
@@ -654,102 +623,92 @@ abstract class _UserSetting with Store {
     return num;
   }
 
-  @action
-  setDragStartX(double value) async {
-    dragStartX = value;
+  Future<void> setDragStartX(double value) async {
+    state = state.copyWith(dragStartX: value);
     prefs.setDouble(DRAG_START_X_KEY, value);
   }
 
-  @action
-  setImagePickerType(int value) async {
+  Future<void> setImagePickerType(int value) async {
     await prefs.setInt(IMAGE_PICKER_TYPE_KEY, value);
-    imagePickerType = value;
+    state = state.copyWith(imagePickerType: value);
   }
 
   bool imagePickerHasChoose() {
     return prefs.getInt(IMAGE_PICKER_TYPE_KEY) != null;
   }
 
-  @action
-  setThemeData(Color data) async {
+  Future<void> setThemeData(Color data) async {
     await prefs.setInt(SEED_COLOR_KEY, data.toInt());
-    seedColor = data;
+    state = state.copyWith(seedColor: data);
   }
 
-  @action
-  setMangaQuality(int value) async {
+  Future<void> setMangaQuality(int value) async {
     await prefs.setInt(MANGA_QUALITY_KEY, value);
-    mangaQuality = value;
+    state = state.copyWith(mangaQuality: value);
   }
 
-  @action
-  setPictureQuality(int value) async {
+  Future<void> setPictureQuality(int value) async {
     await prefs.setInt(PICTURE_QUALITY_KEY, value);
-    pictureQuality = value;
+    state = state.copyWith(pictureQuality: value);
   }
 
-  @action
-  setCrossCount(int value) async {
-    crossCount = value;
+  Future<void> setCrossCount(int value) async {
+    state = state.copyWith(crossCount: value);
     await prefs.setInt(CROSS_COUNT_KEY, value);
   }
 
-  @action
-  setHCrossCount(int value) async {
-    hCrossCount = value;
+  Future<void> setHCrossCount(int value) async {
+    state = state.copyWith(hCrossCount: value);
     await prefs.setInt(H_CROSS_COUNT_KEY, value);
   }
 
-  @action
   Future<void> setWelcomePageType(WelcomePageType value) async {
     await prefs.setString(WELCOME_PAGE_TYPE_KEY, value.code);
     await prefs.remove(LEGACY_WELCOME_PAGE_NUM_KEY);
-    welcomePageType = value;
+    state = state.copyWith(welcomePageType: value);
   }
 
-  @action
   Future<void> setMaterialWelcomePageIndex(int value) async {
     await setWelcomePageType(WelcomePagePlatform.material.typeAt(value));
   }
 
-  @action
   Future<void> setFluentWelcomePageType(WelcomePageType value) async {
     await setWelcomePageType(value.normalizeFor(WelcomePagePlatform.fluent));
   }
 
-  @action
-  setHIsNotAllow(bool value) async {
+  Future<void> setHIsNotAllow(bool value) async {
     await prefs.setBool('h_is_not_allow', value);
-    hIsNotAllow = value;
+    state = state.copyWith(hIsNotAllow: value);
   }
 
-  @action
   Future<void> setNetworkMode(NetworkMode value) async {
     await _updateNetworkSettings(() async {
       await prefs.setString(API_NETWORK_MODE_KEY, value.code);
-      networkMode = value;
       if (!value.allowsImageSource) {
-        pictureSource = ImageHost;
-        splashStore.setHost(ImageHost);
+        state = state.copyWith(networkMode: value, pictureSource: ImageHost);
+        appContainer
+            .read(splashStoreProvider.notifier)
+            .setHost(ImageHost);
       } else {
-        pictureSource = prefs.getString(PICTURE_SOURCE_KEY) ?? ImageHost;
-        splashStore.setHost(pictureSource!);
+        final source = prefs.getString(PICTURE_SOURCE_KEY) ?? ImageHost;
+        state = state.copyWith(networkMode: value, pictureSource: source);
+        appContainer
+            .read(splashStoreProvider.notifier)
+            .setHost(source);
       }
       await _applyNetworkClients();
-      fetcher.reloadNetwork();
+      appContainer.read(fetcherProvider).reloadNetwork();
     });
   }
 
-  @action
   Future<void> setOAuthNetworkMode(NetworkMode value) async {
     await _updateNetworkSettings(() async {
       await prefs.setString(OAUTH_NETWORK_MODE_KEY, value.code);
-      oauthNetworkMode = value;
+      state = state.copyWith(oauthNetworkMode: value);
       await _applyNetworkClients();
     });
   }
 
-  @action
   Future<void> setEchLookupUrl(String value) async {
     await _updateNetworkSettings(() async {
       final input = value.trim();
@@ -757,7 +716,7 @@ abstract class _UserSetting with Store {
           input.isEmpty || input == PixezNetworkSettings.defaultEchLookupUrl
           ? null
           : input;
-      if (url == echLookupUrl) return;
+      if (url == state.echLookupUrl) return;
       if (url != null && !PixezNetworkSettings.isValidEchLookupUrl(url)) {
         throw ArgumentError.value(value, 'value', 'Invalid ECH lookup URL');
       }
@@ -767,17 +726,16 @@ abstract class _UserSetting with Store {
       if (!saved) {
         throw StateError('Could not save the ECH lookup URL');
       }
-      echLookupUrl = url;
+      state = state.copyWith(echLookupUrl: url);
       await _applyNetworkClients(echOnly: true);
     });
   }
 
-  @action
   Future<void> setProxyUrl(String value) async {
     await _updateNetworkSettings(() async {
       final input = value.trim();
       final url = input.isEmpty ? null : input;
-      if (url == proxyUrl) return;
+      if (url == state.proxyUrl) return;
       if (url != null && !PixezNetworkSettings.isValidProxyUrl(url)) {
         throw ArgumentError.value(value, 'value', 'Invalid proxy URL');
       }
@@ -787,121 +745,103 @@ abstract class _UserSetting with Store {
       if (!saved) {
         throw StateError('Could not save the proxy URL');
       }
-      proxyUrl = url;
+      state = state.copyWith(proxyUrl: url);
       await _applyNetworkClients(force: true);
-      fetcher.reloadNetwork();
+      appContainer.read(fetcherProvider).reloadNetwork();
     });
   }
 
-  @action
-  setDisplayMode(int value) async {
+  Future<void> setDisplayMode(int value) async {
     await prefs.setInt('display_mode', value);
-    displayMode = value;
+    state = state.copyWith(displayMode: value);
   }
 
-  @action
   Future<void> setSingleFolder(bool value) async {
     await prefs.setBool(SINGLE_FOLDER_KEY, value);
-    singleFolder = value;
+    state = state.copyWith(singleFolder: value);
   }
 
-  final languageList = Languages.map((e) => e.language).toList();
-
-  List<Locale> iSupportedLocales = Languages.map((e) => e.locale).toList();
-
-  @action
-  setLanguageNum(int value) async {
+  Future<void> setLanguageNum(int value) async {
     await prefs.setInt(LANGUAGE_NUM_KEY, value);
-    languageNum = value;
-    ApiClient.Accept_Language = languageList[languageNum];
+    ApiClient.Accept_Language = languageList[value];
     apiClient.httpClient.options.headers[HttpHeaders.acceptLanguageHeader] =
         ApiClient.Accept_Language;
-    locale = iSupportedLocales[languageNum];
+    state = state.copyWith(
+      languageNum: value,
+      locale: iSupportedLocales[value],
+    );
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
       TrayManagerHelper.instance.updateMenuLabels();
     }
   }
 
-  @action
-  setFormat(String format) async {
+  Future<void> setFormat(String format) async {
     await prefs.setString(SAVE_FORMAT_KEY, format.trim());
-    this.format = format;
+    state = state.copyWith(format: format);
   }
 
-  @action
   Future<void> change(int value) async {
     await prefs.setInt(ZOOM_QUALITY_KEY, value);
-    zoomQuality = value;
+    state = state.copyWith(zoomQuality: value);
   }
 
-  @action
   Future<void> changeFeedPreviewQuality(int value) async {
     await prefs.setInt(FEED_PREVIEW_QUALITY, value);
-    feedPreviewQuality = value;
+    state = state.copyWith(feedPreviewQuality: value);
   }
 
-  @action
   Future<void> changeNsfwMask(bool value) async {
     await prefs.setBool(NSFW_MASK_KEY, value);
-    nsfwMask = value;
+    state = state.copyWith(nsfwMask: value);
     await SecurePlugin.configSecureWindow(value);
   }
 
-  @action
   Future<void> setSaveAfterStar(bool value) async {
     await prefs.setBool(SAVE_AFTER_STAR, value);
-    saveAfterStar = value;
+    state = state.copyWith(saveAfterStar: value);
   }
 
-  @action
   Future<void> setStarAfterSave(bool value) async {
     await prefs.setBool(STAR_AFTER_SAVE, value);
-    starAfterSave = value;
+    state = state.copyWith(starAfterSave: value);
   }
 
-  @action
   Future<void> setSaveEffectEnable(bool value) async {
     await prefs.setBool(SAVE_EFFECT_ENABLE_KEY, value);
-    saveEffectEnable = value;
+    state = state.copyWith(saveEffectEnable: value);
   }
 
-  @action
   Future<void> setSaveEffect(int value) async {
     await prefs.setInt(SAVE_EFFECT_KEY, value);
-    saveEffect = value;
+    state = state.copyWith(saveEffect: value);
   }
 
-  @action
   Future<void> setPadMode(int value) async {
     await prefs.setInt(PAD_MODE_KEY, value);
-    padMode = value;
+    state = state.copyWith(padMode: value);
   }
 
-  @action
   Future<void> setAnimContainer(bool anim) async {
-    animContainer = anim;
+    state = state.copyWith(animContainer: anim);
   }
 
-  @action
   Future<void> setCopyInfoText(String text) async {
-    copyInfoText = text;
+    state = state.copyWith(copyInfoText: text);
     await prefs.setString(COPY_INFO_TEXT_KEY, text);
   }
 
-  @action
   Future<void> setLongPressSaveConfirm(bool value) async {
     await prefs.setBool(LONG_PRESS_SAVE_CONFIRM_KEY, value);
-    longPressSaveConfirm = value;
+    state = state.copyWith(longPressSaveConfirm: value);
   }
 
-  @action
   Future<void> setMinimizeOnExit(bool value) async {
-    minimizeOnExit = value;
+    state = state.copyWith(minimizeOnExit: value);
     await prefs.setBool(MINIMIZE_ON_EXIT_KEY, value);
   }
 
   String illustToShareInfoText(Illusts illusts) {
-    final str = copyInfoText
+    final str = state.copyInfoText
         .replaceAll('{illust_id}', illusts.id.toString())
         .replaceAll("{user_name}", illusts.user.name)
         .replaceAll("{tags}", illusts.tags.map((e) => e.name).join(', '))

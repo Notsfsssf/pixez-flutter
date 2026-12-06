@@ -4,7 +4,8 @@ import 'package:dio_compatibility_layer/dio_compatibility_layer.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/er/prefer.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/page/splash/splash_store.dart';
 import 'package:pixez/models/onezero_response.dart';
 import 'package:rhttp/rhttp.dart' as r;
 
@@ -134,7 +135,7 @@ class Hoster {
   }
 
   static String host(String url) {
-    return splashStore.host;
+    return appContainer.read(splashStoreProvider).host;
   }
 
   static Map<String, String> header({String? url}) {

@@ -27,7 +27,6 @@ import 'package:pixez/fluent/page/picture/illust_lighting_page.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/models/illust_persist.dart';
 import 'package:pixez/page/history/history_store.dart';
-import 'package:pixez/page/picture/illust_store.dart';
 
 class HistoryPage extends HookConsumerWidget {
   const HistoryPage({super.key});
@@ -155,10 +154,7 @@ class _HistoryItem extends HookConsumerWidget {
   void _navigateTo(BuildContext context) {
     Leader.push(
       context,
-      IllustLightingPage(
-        id: reIllust[index].illustId,
-        store: IllustStore(reIllust[index].illustId, null),
-      ),
+      IllustLightingPage(id: reIllust[index].illustId),
       icon: Icon(FluentIcons.picture),
       title: Text(I18n.of(context).illust_id + ': ${reIllust[index].illustId}'),
     );

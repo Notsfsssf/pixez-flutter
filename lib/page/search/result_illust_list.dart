@@ -18,32 +18,21 @@ import 'dart:async';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_page.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
-import 'package:pixez/page/search/result_illust_store.dart';
 import 'package:pixez/page/search/suggest/search_suggestion_page.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/top_store.dart';
 
-enum UgoiraFilter {
-  all,
-  onlyUgoira,
-  noUgoira,
-}
+enum UgoiraFilter { all, onlyUgoira, noUgoira }
 
-enum SearchDatePreset {
-  none,
-  day1,
-  week1,
-  month1,
-  month6,
-  year1,
-  custom,
-}
+enum SearchDatePreset { none, day1, week1, month1, month6, year1, custom }
 
-class ResultIllustList extends StatefulWidget {
+class ResultIllustList extends ConsumerStatefulWidget {
   final String word;
 
   const ResultIllustList({Key? key, required this.word}) : super(key: key);
@@ -52,8 +41,7 @@ class ResultIllustList extends StatefulWidget {
   _ResultIllustListState createState() => _ResultIllustListState();
 }
 
-class _ResultIllustListState extends State<ResultIllustList> {
-  late ResultIllustStore resultIllustStore;
+class _ResultIllustListState extends ConsumerState<ResultIllustList> {
   late ApiForceSource futureGet;
   late ScrollController _scrollController;
   late StreamSubscription<String> listen;
@@ -62,12 +50,12 @@ class _ResultIllustListState extends State<ResultIllustList> {
     "date_asc",
     "popular_desc",
     "popular_male_desc",
-    "popular_female_desc"
+    "popular_female_desc",
   ];
   static List<String> search_target = [
     "partial_match_for_tags",
     "exact_match_for_tags",
-    "title_and_caption"
+    "title_and_caption",
   ];
   String searchTarget = search_target[0];
   String selectSort = "date_desc";
@@ -111,7 +99,7 @@ class _ResultIllustListState extends State<ResultIllustList> {
     _scrollController = ScrollController();
     checkInit();
     super.initState();
-    listen = topStore.topStream.listen((event) {
+    listen = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "401") {
         _scrollController.position.jumpTo(0);
       }
@@ -165,6 +153,9 @@ class _ResultIllustListState extends State<ResultIllustList> {
 
   @override
   Widget build(BuildContext context) {
+    final isPremium = ref.watch(
+      accountStoreProvider.select((s) => s.now?.isPremium == 1),
+    );
     return Container(
       child: Column(
         children: <Widget>[
@@ -173,19 +164,18 @@ class _ResultIllustListState extends State<ResultIllustList> {
               Expanded(
                 child: InkWell(
                   onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (context) => SearchSuggestionPage(
-                              preword: widget.word,
-                            )));
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            SearchSuggestionPage(preword: widget.word),
+                      ),
+                    );
                   },
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Padding(
                       padding: EdgeInsets.only(left: 16.0),
-                      child: Text(
-                        widget.word,
-                        textAlign: TextAlign.center,
-                      ),
+                      child: Text(widget.word, textAlign: TextAlign.center),
                     ),
                   ),
                 ),
@@ -193,12 +183,15 @@ class _ResultIllustListState extends State<ResultIllustList> {
               Align(
                 alignment: Alignment.centerRight,
                 child: Padding(
-                  padding:
-                      const EdgeInsets.only(top: 8.0, bottom: 8.0, right: 8.0),
+                  padding: const EdgeInsets.only(
+                    top: 8.0,
+                    bottom: 8.0,
+                    right: 8.0,
+                  ),
                   child: Row(
                     children: [
                       _buildDateRangeButton(),
-                      if (accountStore.now?.isPremium == 1)
+                      if (isPremium)
                         Padding(
                           padding: const EdgeInsets.all(4.0),
                           child: _buildPremiumStar(),
@@ -208,33 +201,35 @@ class _ResultIllustListState extends State<ResultIllustList> {
                         child: _buildStar(),
                       ),
                       InkWell(
-                          child: Padding(
-                            padding: const EdgeInsets.all(4.0),
-                            child: Icon(Icons.filter_alt_outlined),
-                          ),
-                          onTap: () {
-                            _buildShowBottomSheet(context);
-                          }),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4.0),
+                          child: Icon(Icons.filter_alt_outlined),
+                        ),
+                        onTap: () {
+                          _buildShowBottomSheet(context);
+                        },
+                      ),
                     ],
                   ),
                 ),
-              )
+              ),
             ],
           ),
           Expanded(
-              child: !inited
-                  ? Container()
-                  : LightingList(
-                      source: futureGet,
-                      scrollController: _scrollController,
-                      filter: (illust) {
-                        return switch (ugoiraFilter) {
-                          UgoiraFilter.all => true,
-                          UgoiraFilter.onlyUgoira => illust.type == 'ugoira',
-                          UgoiraFilter.noUgoira => illust.type != 'ugoira',
-                        };
-                      },
-                    ))
+            child: !inited
+                ? Container()
+                : LightingList(
+                    source: futureGet,
+                    scrollController: _scrollController,
+                    filter: (illust) {
+                      return switch (ugoiraFilter) {
+                        UgoiraFilter.all => true,
+                        UgoiraFilter.onlyUgoira => illust.type == 'ugoira',
+                        UgoiraFilter.noUgoira => illust.type != 'ugoira',
+                      };
+                    },
+                  ),
+          ),
         ],
       ),
     );
@@ -276,25 +271,25 @@ class _ResultIllustListState extends State<ResultIllustList> {
           _dateTimeRange = switch (preset) {
             SearchDatePreset.none => null,
             SearchDatePreset.day1 => DateTimeRange(
-                start: now.subtract(const Duration(days: 1)),
-                end: now,
-              ),
+              start: now.subtract(const Duration(days: 1)),
+              end: now,
+            ),
             SearchDatePreset.week1 => DateTimeRange(
-                start: now.subtract(const Duration(days: 7)),
-                end: now,
-              ),
+              start: now.subtract(const Duration(days: 7)),
+              end: now,
+            ),
             SearchDatePreset.month1 => DateTimeRange(
-                start: now.subtract(const Duration(days: 30)),
-                end: now,
-              ),
+              start: now.subtract(const Duration(days: 30)),
+              end: now,
+            ),
             SearchDatePreset.month6 => DateTimeRange(
-                start: now.subtract(const Duration(days: 180)),
-                end: now,
-              ),
+              start: now.subtract(const Duration(days: 180)),
+              end: now,
+            ),
             SearchDatePreset.year1 => DateTimeRange(
-                start: now.subtract(const Duration(days: 365)),
-                end: now,
-              ),
+              start: now.subtract(const Duration(days: 365)),
+              end: now,
+            ),
             SearchDatePreset.custom => _dateTimeRange,
           };
         });
@@ -315,10 +310,11 @@ class _ResultIllustListState extends State<ResultIllustList> {
 
   Future _buildShowDateRange(BuildContext context) async {
     DateTimeRange? dateTimeRange = await showDateRangePicker(
-        context: context,
-        initialDateRange: _dateTimeRange,
-        firstDate: DateTime(2007, 8),
-        lastDate: DateTime.now());
+      context: context,
+      initialDateRange: _dateTimeRange,
+      firstDate: DateTime(2007, 8),
+      lastDate: DateTime.now(),
+    );
     if (dateTimeRange != null) {
       _dateTimeRange = dateTimeRange;
       setState(() {
@@ -330,70 +326,80 @@ class _ResultIllustListState extends State<ResultIllustList> {
   _changeQueryParams() {
     if (_starValue == 0)
       futureGet = ApiForceSource(
-          futureGet: (bool e) => apiClient.getSearchIllust(widget.word,
-              search_target: searchTarget,
-              sort: selectSort,
-              start_date: _dateTimeRange?.start,
-              end_date: _dateTimeRange?.end,
-              bookmark_num: _bookmarkNumList,
-              search_ai_type: searchAIType));
+        futureGet: (bool e) => apiClient.getSearchIllust(
+          widget.word,
+          search_target: searchTarget,
+          sort: selectSort,
+          start_date: _dateTimeRange?.start,
+          end_date: _dateTimeRange?.end,
+          bookmark_num: _bookmarkNumList,
+          search_ai_type: searchAIType,
+        ),
+      );
     else
       futureGet = ApiForceSource(
-          futureGet: (bool e) => apiClient.getSearchIllust(
-              '${widget.word} ${_starValue}users入り',
-              search_target: searchTarget,
-              sort: selectSort,
-              start_date: _dateTimeRange?.start,
-              end_date: _dateTimeRange?.end,
-              bookmark_num: _bookmarkNumList,
-              search_ai_type: searchAIType));
+        futureGet: (bool e) => apiClient.getSearchIllust(
+          '${widget.word} ${_starValue}users入り',
+          search_target: searchTarget,
+          sort: selectSort,
+          start_date: _dateTimeRange?.start,
+          end_date: _dateTimeRange?.end,
+          bookmark_num: _bookmarkNumList,
+          search_ai_type: searchAIType,
+        ),
+      );
   }
 
   void _buildShowBottomSheet(BuildContext context) {
     var resultIllustSortWidget = ResultIllustSortWidget(
-        searchAIType: searchAIType,
-        selectSort: selectSort,
-        searchTarget: searchTarget,
-        ugoiraFilter: ugoiraFilter,
-        onPremium: () {
-          setState(() {
-            futureGet = ApiForceSource(
-                futureGet: (bool e) =>
-                    apiClient.getPopularPreview(widget.word));
-          });
-        },
-        onApply: () {
-          setState(() {
-            _changeQueryParams();
-          });
-        },
-        onSateChange: (
-            {required bool recordRememberCurrentSelection,
+      searchAIType: searchAIType,
+      selectSort: selectSort,
+      searchTarget: searchTarget,
+      ugoiraFilter: ugoiraFilter,
+      onPremium: () {
+        setState(() {
+          futureGet = ApiForceSource(
+            futureGet: (bool e) => apiClient.getPopularPreview(widget.word),
+          );
+        });
+      },
+      onApply: () {
+        setState(() {
+          _changeQueryParams();
+        });
+      },
+      onSateChange:
+          ({
+            required bool recordRememberCurrentSelection,
             required int searchAIType,
             required String searchTarget,
             required String selectSort,
-            required UgoiraFilter ugoiraFilter}) {
-          setState(() {
-            this.searchAIType = searchAIType;
-            this.searchTarget = searchTarget;
-            this.selectSort = selectSort;
-            this.ugoiraFilter = ugoiraFilter;
-            this.recordRememberCurrentSelection =
-                recordRememberCurrentSelection;
-          });
-          if (recordRememberCurrentSelection) {
-            record();
-          }
-        });
+            required UgoiraFilter ugoiraFilter,
+          }) {
+            setState(() {
+              this.searchAIType = searchAIType;
+              this.searchTarget = searchTarget;
+              this.selectSort = selectSort;
+              this.ugoiraFilter = ugoiraFilter;
+              this.recordRememberCurrentSelection =
+                  recordRememberCurrentSelection;
+            });
+            if (recordRememberCurrentSelection) {
+              record();
+            }
+          },
+    );
     // showDialog(context: context, builder: (context) => resultIllustSortWidget);
     showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(8.0))),
-        builder: (context) {
-          return resultIllustSortWidget;
-        });
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(8.0)),
+      ),
+      builder: (context) {
+        return resultIllustSortWidget;
+      },
+    );
   }
 
   int _starValue = 0;
@@ -401,11 +407,10 @@ class _ResultIllustListState extends State<ResultIllustList> {
   Widget _buildPremiumStar() {
     return PopupMenuButton<List<int>>(
       initialValue: _bookmarkNumList,
-      child: Icon(
-        Icons.format_list_numbered,
-      ),
+      child: Icon(Icons.format_list_numbered),
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16.0))),
+        borderRadius: BorderRadius.all(Radius.circular(16.0)),
+      ),
       itemBuilder: (context) {
         return premiumStarNum.map((List<int> value) {
           if (value.isEmpty) {
@@ -446,11 +451,10 @@ class _ResultIllustListState extends State<ResultIllustList> {
   Widget _buildStar() {
     return PopupMenuButton(
       initialValue: _starValue,
-      child: Icon(
-        Icons.sort,
-      ),
+      child: Icon(Icons.sort),
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16.0))),
+        borderRadius: BorderRadius.all(Radius.circular(16.0)),
+      ),
       itemBuilder: (context) {
         return starNum.map((int value) {
           if (value > 0) {
@@ -482,34 +486,39 @@ class _ResultIllustListState extends State<ResultIllustList> {
   }
 }
 
-class ResultIllustSortWidget extends StatefulWidget {
+class ResultIllustSortWidget extends ConsumerStatefulWidget {
   final int searchAIType;
   final String selectSort;
   final String searchTarget;
   final UgoiraFilter ugoiraFilter;
   final Function onPremium;
   final Function onApply;
-  final Function(
-      {required String searchTarget,
-      required String selectSort,
-      required int searchAIType,
-      required UgoiraFilter ugoiraFilter,
-      required bool recordRememberCurrentSelection}) onSateChange;
-  const ResultIllustSortWidget(
-      {super.key,
-      required this.searchAIType,
-      required this.selectSort,
-      required this.searchTarget,
-      required this.ugoiraFilter,
-      required this.onPremium,
-      required this.onApply,
-      required this.onSateChange});
+  final Function({
+    required String searchTarget,
+    required String selectSort,
+    required int searchAIType,
+    required UgoiraFilter ugoiraFilter,
+    required bool recordRememberCurrentSelection,
+  })
+  onSateChange;
+  const ResultIllustSortWidget({
+    super.key,
+    required this.searchAIType,
+    required this.selectSort,
+    required this.searchTarget,
+    required this.ugoiraFilter,
+    required this.onPremium,
+    required this.onApply,
+    required this.onSateChange,
+  });
 
   @override
-  State<ResultIllustSortWidget> createState() => _ResultIllustSortWidgetState();
+  ConsumerState<ResultIllustSortWidget> createState() =>
+      _ResultIllustSortWidgetState();
 }
 
-class _ResultIllustSortWidgetState extends State<ResultIllustSortWidget> {
+class _ResultIllustSortWidgetState
+    extends ConsumerState<ResultIllustSortWidget> {
   late int searchAIType = widget.searchAIType;
   late String selectSort = widget.selectSort;
   late String searchTarget = widget.searchTarget;
@@ -519,12 +528,12 @@ class _ResultIllustSortWidgetState extends State<ResultIllustSortWidget> {
     "date_asc",
     "popular_desc",
     "popular_male_desc",
-    "popular_female_desc"
+    "popular_female_desc",
   ];
   static List<String> search_target = [
     "partial_match_for_tags",
     "exact_match_for_tags",
-    "title_and_caption"
+    "title_and_caption",
   ];
   bool recordRememberCurrentSelection = false;
   final rememberKey = 'illust_search_result_record_remember_current_selection';
@@ -544,6 +553,7 @@ class _ResultIllustSortWidgetState extends State<ResultIllustSortWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final account = ref.watch(accountStoreProvider).now;
     final searchTargetMap = {
       0: I18n.of(context).partial_match_for_tag,
       1: I18n.of(context).exact_match_for_tag,
@@ -553,10 +563,10 @@ class _ResultIllustSortWidgetState extends State<ResultIllustSortWidget> {
       0: I18n.of(context).date_desc,
       1: I18n.of(context).date_asc,
       2: I18n.of(context).popular_desc,
-      if (accountStore.now != null && accountStore.now!.isPremium == 1) ...{
+      if (account != null && account.isPremium == 1) ...{
         3: I18n.of(context).popular_male_desc,
         4: I18n.of(context).popular_female_desc,
-      }
+      },
     };
     final ugoiraFilterMap = {
       UgoiraFilter.all: I18n.of(context).all,
@@ -565,128 +575,137 @@ class _ResultIllustSortWidgetState extends State<ResultIllustSortWidget> {
     };
     return SafeArea(
       child: Container(
-          width: MediaQuery.of(context).size.width,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    TextButton(
-                        onPressed: () {},
-                        child: Text(I18n.of(context).filter,
-                            style: TextStyle(
-                                color:
-                                    Theme.of(context).colorScheme.secondary))),
-                    TextButton(
-                        onPressed: () {
-                          widget.onSateChange(
-                              searchTarget: searchTarget,
-                              selectSort: selectSort,
-                              searchAIType: searchAIType,
-                              ugoiraFilter: ugoiraFilter,
-                              recordRememberCurrentSelection:
-                                  recordRememberCurrentSelection);
-                          widget.onApply();
-                          Navigator.of(context).pop();
-                        },
-                        child: Text(I18n.of(context).apply,
-                            style: TextStyle(
-                                color:
-                                    Theme.of(context).colorScheme.secondary))),
+        width: MediaQuery.of(context).size.width,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  TextButton(
+                    onPressed: () {},
+                    child: Text(
+                      I18n.of(context).filter,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.secondary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      widget.onSateChange(
+                        searchTarget: searchTarget,
+                        selectSort: selectSort,
+                        searchAIType: searchAIType,
+                        ugoiraFilter: ugoiraFilter,
+                        recordRememberCurrentSelection:
+                            recordRememberCurrentSelection,
+                      );
+                      widget.onApply();
+                      Navigator.of(context).pop();
+                    },
+                    child: Text(
+                      I18n.of(context).apply,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.secondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.all(8.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (index, data) in searchTargetMap.entries.indexed)
+                      _buildTargetItem(index, data, context),
                   ],
                 ),
-                Container(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final (index, data)
-                          in searchTargetMap.entries.indexed)
-                        _buildTargetItem(index, data, context),
-                    ],
-                  ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(8.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (index, data) in selectSortMap.entries.indexed)
+                      _buildSortItem(index, context, data),
+                  ],
                 ),
-                Container(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final (index, data) in selectSortMap.entries.indexed)
-                        _buildSortItem(index, context, data),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Row(
-                    children: [
-                      for (final entry in ugoiraFilterMap.entries)
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                ugoiraFilter = entry.key;
-                              });
-                            },
-                            child: Container(
-                              margin: EdgeInsets.symmetric(horizontal: 4.0),
-                              padding: EdgeInsets.symmetric(vertical: 8.0),
-                              decoration: ugoiraFilter == entry.key
-                                  ? BoxDecoration(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .secondaryContainer,
-                                      borderRadius: BorderRadius.circular(8.0),
-                                    )
-                                  : null,
-                              child: Text(
-                                entry.value,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 12),
-                              ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(8.0),
+                child: Row(
+                  children: [
+                    for (final entry in ugoiraFilterMap.entries)
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            setState(() {
+                              ugoiraFilter = entry.key;
+                            });
+                          },
+                          child: Container(
+                            margin: EdgeInsets.symmetric(horizontal: 4.0),
+                            padding: EdgeInsets.symmetric(vertical: 8.0),
+                            decoration: ugoiraFilter == entry.key
+                                ? BoxDecoration(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondaryContainer,
+                                    borderRadius: BorderRadius.circular(8.0),
+                                  )
+                                : null,
+                            child: Text(
+                              entry.value,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 12),
                             ),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
-                SwitchListTile(
-                  value: searchAIType != 1,
-                  onChanged: (v) {
-                    setState(() {
-                      searchAIType = !v ? 1 : 0;
-                    });
-                  },
-                  title: Text(I18n.of(context).ai_generated),
-                ),
-                SwitchListTile(
-                  value: recordRememberCurrentSelection,
-                  onChanged: (v) async {
-                    await Prefer.setBool(rememberKey, v);
-                    setState(() {
-                      recordRememberCurrentSelection = v;
-                    });
-                  },
-                  title: Text(I18n.of(context).remember_current_selections),
-                ),
-                Container(
-                  height: 16,
-                )
-              ],
-            ),
-          )),
+              ),
+              SwitchListTile(
+                value: searchAIType != 1,
+                onChanged: (v) {
+                  setState(() {
+                    searchAIType = !v ? 1 : 0;
+                  });
+                },
+                title: Text(I18n.of(context).ai_generated),
+              ),
+              SwitchListTile(
+                value: recordRememberCurrentSelection,
+                onChanged: (v) async {
+                  await Prefer.setBool(rememberKey, v);
+                  setState(() {
+                    recordRememberCurrentSelection = v;
+                  });
+                },
+                title: Text(I18n.of(context).remember_current_selections),
+              ),
+              Container(height: 16),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildSortItem(
-      int index, BuildContext context, MapEntry<int, String> data) {
+    int index,
+    BuildContext context,
+    MapEntry<int, String> data,
+  ) {
     return GestureDetector(
       onTap: () {
-        if (accountStore.now != null && index == 2) {
-          if (accountStore.now!.isPremium == 0) {
+        final account = ref.read(accountStoreProvider).now;
+        if (account != null && index == 2) {
+          if (account.isPremium == 0) {
             BotToast.showText(text: 'not premium');
             widget.onPremium();
             Navigator.of(context).pop();
@@ -707,15 +726,22 @@ class _ResultIllustSortWidgetState extends State<ResultIllustSortWidget> {
                 borderRadius: BorderRadius.circular(8.0),
               )
             : null,
-        padding:
-            const EdgeInsets.only(top: 10.0, bottom: 10.0, left: 8, right: 8),
+        padding: const EdgeInsets.only(
+          top: 10.0,
+          bottom: 10.0,
+          left: 8,
+          right: 8,
+        ),
         alignment: Alignment.centerLeft,
       ),
     );
   }
 
   Widget _buildTargetItem(
-      int index, MapEntry<int, String> data, BuildContext context) {
+    int index,
+    MapEntry<int, String> data,
+    BuildContext context,
+  ) {
     return GestureDetector(
       onTap: () {
         setState(() {
@@ -732,11 +758,14 @@ class _ResultIllustSortWidgetState extends State<ResultIllustSortWidget> {
                 borderRadius: BorderRadius.circular(8.0),
               )
             : null,
-        padding:
-            const EdgeInsets.only(top: 10.0, bottom: 10.0, left: 8, right: 8),
+        padding: const EdgeInsets.only(
+          top: 10.0,
+          bottom: 10.0,
+          left: 8,
+          right: 8,
+        ),
         alignment: Alignment.centerLeft,
       ),
     );
   }
 }
-

@@ -15,22 +15,23 @@
  */
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/about/languages.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class InitPage extends StatefulWidget {
+class InitPage extends ConsumerStatefulWidget {
   @override
   _InitPageState createState() => _InitPageState();
 }
 
-class _InitPageState extends State<InitPage> {
+class _InitPageState extends ConsumerState<InitPage> {
   final languageList = Languages.map((e) => e.language).toList();
   var currentIndex = 0;
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     return Scaffold(
       body: Container(
         child: Center(
@@ -56,43 +57,38 @@ class _InitPageState extends State<InitPage> {
                   child: Text("Select Language\n语言选择\n語言選擇\n言語を選択してください"),
                 ),
               ),
-              Observer(
-                builder: (_) {
-                  return Expanded(
-                    child: Container(
-                      width: MediaQuery.of(context).size.width / 2,
-                      child: ListView.builder(
-                        itemBuilder: (context, index) {
-                          final title = languageList[index];
-                          return AnimatedOpacity(
-                            duration: Duration(milliseconds: 300),
-                            opacity: userSetting.languageNum == index ? 1 : 0.3,
-                            child: ListTile(
-                              title: Text(
-                                title,
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              onTap: () async {
-                                await userSetting.setLanguageNum(index);
-                                setState(() {});
-                              },
-                              trailing: Icon(
-                                Icons.check,
-                                color:
-                                    userSetting.languageNum == index
-                                        ? Theme.of(
-                                          context,
-                                        ).textTheme.bodyLarge!.color
-                                        : Colors.transparent,
-                              ),
-                            ),
-                          );
-                        },
-                        itemCount: languageList.length,
-                      ),
-                    ),
-                  );
-                },
+              Expanded(
+                child: Container(
+                  width: MediaQuery.of(context).size.width / 2,
+                  child: ListView.builder(
+                    itemBuilder: (context, index) {
+                      final title = languageList[index];
+                      return AnimatedOpacity(
+                        duration: Duration(milliseconds: 300),
+                        opacity: userSetting.languageNum == index ? 1 : 0.3,
+                        child: ListTile(
+                          title: Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          onTap: () async {
+                            await ref
+                                .read(userSettingProvider.notifier)
+                                .setLanguageNum(index);
+                            setState(() {});
+                          },
+                          trailing: Icon(
+                            Icons.check,
+                            color: userSetting.languageNum == index
+                                ? Theme.of(context).textTheme.bodyLarge!.color
+                                : Colors.transparent,
+                          ),
+                        ),
+                      );
+                    },
+                    itemCount: languageList.length,
+                  ),
+                ),
               ),
             ],
           ),

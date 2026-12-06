@@ -33,8 +33,6 @@ dependencies:
   url_launcher: ^6.3.3
   bot_toast: ^4.1.3
   package_info_plus: ^10.2.0
-  mobx: ^2.7.0
-  flutter_mobx: ^2.4.0
   in_app_purchase: ^3.3.0
   flutter_widget_from_html: ^0.17.4
   device_info_plus: ^13.3.0
@@ -113,13 +111,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  # 2.8.1 is not on pub.dev yet. It restores analyzer 14 and always
-  # applies the first write of a nullable late observable.
-  mobx_codegen:
-    git:
-      url: https://github.com/mobxjs/mobx.dart.git
-      ref: 4fe5e0f93ead0d2d0c385ec826d152c5e7165c68
-      path: mobx_codegen
   json_serializable: ^6.8.0
   msix: ^3.16.9
   build_runner: ^2.16.0

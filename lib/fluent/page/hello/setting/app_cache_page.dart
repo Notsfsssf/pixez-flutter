@@ -10,15 +10,9 @@ class _AppCachePageState extends State<AppCachePage> {
   @override
   Widget build(BuildContext context) {
     return ScaffoldPage(
-      header: PageHeader(
-        title: Text('App Cache'),
-      ),
+      header: PageHeader(title: Text('App Cache')),
       content: ListView(
-        children: [
-          ListTile(
-            title: Text(I18n.of(context).clear_all_cache),
-          ),
-        ],
+        children: [ListTile(title: Text(I18n.of(context).clear_all_cache))],
       ),
     );
   }

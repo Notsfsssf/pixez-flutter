@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:html/parser.dart' show parse;
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -18,16 +18,16 @@ import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/picture/illust_lighting_page.dart';
 import 'package:pixez/page/saucenao/sauce_nao_result.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 enum _SauceNaoPhase { idle, loading, done, error }
 
-class SauceNaoModal extends StatefulWidget {
+class SauceNaoModal extends ConsumerStatefulWidget {
   const SauceNaoModal({super.key});
 
   static Future<void> show(BuildContext context) async {
@@ -42,10 +42,10 @@ class SauceNaoModal extends StatefulWidget {
   }
 
   @override
-  State<SauceNaoModal> createState() => _SauceNaoModalState();
+  ConsumerState<SauceNaoModal> createState() => _SauceNaoModalState();
 }
 
-class _SauceNaoModalState extends State<SauceNaoModal> {
+class _SauceNaoModalState extends ConsumerState<SauceNaoModal> {
   final Dio _dio = Dio(BaseOptions(baseUrl: "https://saucenao.com"));
   CancelToken? _cancelToken;
   _SauceNaoPhase _phase = _SauceNaoPhase.idle;
@@ -78,7 +78,7 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
         ImagePickerPlatform.instance;
     if (imagePickerImplementation is ImagePickerAndroid) {
       imagePickerImplementation.useAndroidPhotoPicker =
-          userSetting.imagePickerType == 1;
+          ref.read(userSettingProvider).imagePickerType == 1;
     }
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
     if (pickedFile == null || !mounted) return;
@@ -331,12 +331,17 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Observer(
-                builder: (context) {
+              Consumer(
+                builder: (context, ref, _) {
+                  final imagePickerType = ref
+                      .watch(userSettingProvider)
+                      .imagePickerType;
                   return SwitchListTile(
                     secondary: Icon(Icons.photo_album),
                     onChanged: (bool value) async {
-                      await userSetting.setImagePickerType(value ? 1 : 0);
+                      await ref
+                          .read(userSettingProvider.notifier)
+                          .setImagePickerType(value ? 1 : 0);
                     },
                     title: InkWell(
                       child: Text(I18n.of(context).photo_picker),
@@ -347,7 +352,7 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
                       },
                     ),
                     subtitle: Text(I18n.of(context).photo_picker_subtitle),
-                    value: userSetting.imagePickerType == 1,
+                    value: imagePickerType == 1,
                   );
                 },
               ),
@@ -548,9 +553,8 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
             children: [
               Expanded(
                 child: Text(
-                  I18n.of(
-                    context,
-                  ).tap_to_show_results(_results.length.toString()),
+                  I18n.of(context)
+                      .tap_to_show_results(_results.length.toString()),
                 ),
               ),
               TextButton.icon(

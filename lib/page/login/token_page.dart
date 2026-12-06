@@ -1,16 +1,17 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/network/oauth_client.dart';
+import 'package:pixez/store/account_store.dart';
 
-class TokenPage extends StatefulWidget {
+class TokenPage extends ConsumerStatefulWidget {
   @override
   _TokenPageState createState() => _TokenPageState();
 }
 
-class _TokenPageState extends State<TokenPage> {
+class _TokenPageState extends ConsumerState<TokenPage> {
   String errorMessage = "";
   TextEditingController userNameController = TextEditingController();
 
@@ -27,9 +28,8 @@ class _TokenPageState extends State<TokenPage> {
       var response1 = await oAuthClient.postRefreshAuthToken(
         refreshToken: token,
       );
-      AccountResponse accountResponse = Account.fromJson(
-        response1.data,
-      ).response;
+      AccountResponse accountResponse = Account.fromJson(response1.data)
+          .response;
       final user = accountResponse.user;
       AccountProvider accountProvider = new AccountProvider();
       await accountProvider.open();
@@ -49,7 +49,7 @@ class _TokenPageState extends State<TokenPage> {
         isMailAuthorized: user.isMailAuthorized ? 1 : 0,
       );
       await accountProvider.insert(accountPersist);
-      await accountStore.fetch();
+      await ref.read(accountStoreProvider.notifier).fetch();
       Leader.pushUntilHome(context);
     } catch (e) {
       setState(() {

@@ -18,10 +18,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
-import 'package:mobx/mobx.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/component/pixiv_image.dart';
@@ -30,7 +29,6 @@ import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/ban_tag.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 import 'package:pixez/models/novel_web_response.dart';
@@ -41,26 +39,28 @@ import 'package:pixez/page/novel/series/novel_series_page.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
 import 'package:pixez/page/novel/viewer/image_text.dart';
 import 'package:pixez/page/novel/viewer/novel_store.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez_saf/pixez_saf.dart';
 import 'package:pixez_text_processing/pixez_text_processing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path/path.dart' as Path;
 
-class NovelViewerPage extends StatefulWidget {
+class NovelViewerPage extends ConsumerStatefulWidget {
   final int id;
-  final NovelStore? novelStore;
+  final Novel? novel;
 
-  const NovelViewerPage({Key? key, required this.id, this.novelStore})
+  const NovelViewerPage({Key? key, required this.id, this.novel})
     : super(key: key);
 
   @override
   _NovelViewerPageState createState() => _NovelViewerPageState();
 }
 
-class _NovelViewerPageState extends State<NovelViewerPage> {
+class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   ScrollController? _controller;
   late NovelStore _novelStore;
-  ReactionDisposer? _offsetDisposer;
+  NovelState _novelState = const NovelState();
   double _localOffset = 0.0;
   bool supportTranslate = false;
   String _selectedText = "";
@@ -78,20 +78,27 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
 
   @override
   void initState() {
-    _novelStore = widget.novelStore ?? NovelStore(widget.id, null);
-    _offsetDisposer = reaction((_) => _novelStore.bookedOffset, (_) {
-      LPrinter.d("jump to ${_novelStore.bookedOffset}");
-      _controller?.jumpTo(_novelStore.bookedOffset);
-    });
-    _novelStore.fetch();
     super.initState();
+    _novelStore = ref.read(
+      novelStoreProvider(widget.id, widget.novel).notifier,
+    );
+    ref.listenManual(
+      novelStoreProvider(
+        widget.id,
+        widget.novel,
+      ).select((state) => state.bookedOffset),
+      (previous, next) {
+        LPrinter.d("jump to $next");
+        _controller?.jumpTo(next);
+      },
+    );
+    Future.microtask(() => _novelStore.fetch());
     initMethod();
   }
 
   @override
   void dispose() {
-    _offsetDisposer?.call();
-    if (_novelStore.positionBooked) {
+    if (_novelState.positionBooked) {
       _novelStore.bookPosition(_localOffset);
     }
     _controller?.dispose();
@@ -105,38 +112,32 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(
-      builder: (context) {
-        _textStyle = Theme.of(
-          context,
-        ).textTheme.bodyLarge!.copyWith(fontSize: userSetting.novelFontsize);
-        if (_novelStore.errorMessage != null) {
-          return _buildErrorContent(context);
-        }
-        if (_novelStore.novelTextResponse != null &&
-            _novelStore.novel != null) {
-          _textStyle =
-              _textStyle ?? Theme.of(context).textTheme.bodyLarge!.copyWith();
-          if (_controller == null) {
-            LPrinter.d("init Controller ${_novelStore.bookedOffset}");
-            _controller = ScrollController(
-              initialScrollOffset: _novelStore.bookedOffset,
-            );
-            _controller?.addListener(() {
-              if (_controller!.hasClients) _localOffset = _controller!.offset;
-            });
-          }
-          return Scaffold(
-            appBar: _buildAppbar(context),
-            extendBodyBehindAppBar: true,
-            body: _buildBody(context),
-          );
-        }
-        return Scaffold(
-          appBar: AppBar(elevation: 0.0, backgroundColor: Colors.transparent),
-          body: Container(child: Center(child: CircularProgressIndicator())),
+    final userSetting = ref.watch(userSettingProvider);
+    _novelState = ref.watch(novelStoreProvider(widget.id, widget.novel));
+    _textStyle = Theme.of(context).textTheme.bodyLarge!
+        .copyWith(fontSize: userSetting.novelFontsize);
+    if (_novelState.errorMessage != null) {
+      return _buildErrorContent(context);
+    }
+    if (_novelState.novelTextResponse != null && _novelState.novel != null) {
+      if (_controller == null) {
+        LPrinter.d("init Controller ${_novelState.bookedOffset}");
+        _controller = ScrollController(
+          initialScrollOffset: _novelState.bookedOffset,
         );
-      },
+        _controller?.addListener(() {
+          if (_controller!.hasClients) _localOffset = _controller!.offset;
+        });
+      }
+      return Scaffold(
+        appBar: _buildAppbar(context),
+        extendBodyBehindAppBar: true,
+        body: _buildBody(context),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(elevation: 0.0, backgroundColor: Colors.transparent),
+      body: Container(child: Center(child: CircularProgressIndicator())),
     );
   }
 
@@ -170,7 +171,7 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
             ),
             Padding(
               padding: const EdgeInsets.all(16.0),
-              child: Text('${_novelStore.errorMessage}'),
+              child: Text('${_novelState.errorMessage}'),
             ),
           ],
         ),
@@ -185,15 +186,15 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
       itemBuilder: (context, index) {
         if (index == 0) {
           return _buildHeader(context);
-        } else if (index == _novelStore.spans.length + 1) {
+        } else if (index == _novelState.spans.length + 1) {
           return _buildCommentButton(context);
-        } else if (index == _novelStore.spans.length + 2) {
+        } else if (index == _novelState.spans.length + 2) {
           return Container(height: 10 + MediaQuery.of(context).padding.bottom);
         } else {
-          return _buildSpanText(context, index - 1, _novelStore.spans);
+          return _buildSpanText(context, index - 1, _novelState.spans);
         }
       },
-      itemCount: 3 + _novelStore.spans.length,
+      itemCount: 3 + _novelState.spans.length,
     );
   }
 
@@ -210,23 +211,23 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
         },
       ),
       title: Text(
-        _novelStore.novelTextResponse!.text.length.toString(),
+        _novelState.novelTextResponse!.text.length.toString(),
         style: Theme.of(context).textTheme.bodyLarge,
       ),
       backgroundColor: Colors.transparent,
       actions: <Widget>[
-        NovelBookmarkButton(novel: _novelStore.novel!),
+        NovelBookmarkButton(novel: _novelState.novel!),
         IconButton(
           onPressed: () {
-            if (_novelStore.positionBooked)
+            if (_novelState.positionBooked) {
               _novelStore.deleteBookPosition();
-            else
+            } else {
               _novelStore.bookPosition(_controller!.offset);
+            }
           },
           icon: Icon(Icons.history),
-          color: Theme.of(context).textTheme.bodyLarge!.color!.withAlpha(
-            _novelStore.positionBooked ? 225 : 120,
-          ),
+          color: Theme.of(context).textTheme.bodyLarge!.color!
+              .withAlpha(_novelState.positionBooked ? 225 : 120),
         ),
         Builder(
           builder: (context) {
@@ -281,11 +282,11 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
           onPressed: () {
             Leader.push(
               context,
-              CommentPage(id: _novelStore.id, type: CommentArtWorkType.NOVEL),
+              CommentPage(id: widget.id, type: CommentArtWorkType.NOVEL),
             );
           },
           child: Text(
-            '${I18n.of(context).view_comment}(${_novelStore.novel?.totalComments ?? 0})',
+            '${I18n.of(context).view_comment}(${_novelState.novel?.totalComments ?? 0})',
           ),
         ),
       ),
@@ -301,7 +302,7 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
           Center(
             child: Container(
               height: 160,
-              child: PixivImage(_novelStore.novel!.imageUrls.medium),
+              child: PixivImage(_novelState.novel!.imageUrls.medium),
             ),
           ),
           Padding(
@@ -312,11 +313,11 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
               bottom: 8.0,
             ),
             child: Text(
-              "${_novelStore.novel!.title}",
+              "${_novelState.novel!.title}",
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-          if (_novelStore.novel?.series.id != null)
+          if (_novelState.novel?.series.id != null)
             Padding(
               padding: const EdgeInsets.only(
                 left: 16.0,
@@ -328,21 +329,21 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
                 onTap: () {
                   Leader.push(
                     context,
-                    NovelSeriesPage(_novelStore.novel!.series.id!),
+                    NovelSeriesPage(_novelState.novel!.series.id!),
                   );
                 },
                 child: Text(
-                  "Series:${_novelStore.novel!.series.title}",
+                  "Series:${_novelState.novel!.series.title}",
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
             ),
           //MARK DETAIL NUM,
-          _buildNumItem(_novelStore.novel!),
+          _buildNumItem(_novelState.novel!),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Text(
-              "${_novelStore.novel!.createDate}",
+              "${_novelState.novel!.createDate}",
               style: Theme.of(context).textTheme.labelSmall,
             ),
           ),
@@ -356,14 +357,14 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
               spacing: 2,
               runSpacing: 0,
               children: [
-                if (_novelStore.novel!.NovelAIType == 2)
+                if (_novelState.novel!.NovelAIType == 2)
                   Text(
                     "${I18n.of(context).ai_generated}",
                     style: Theme.of(context).textTheme.bodySmall!.copyWith(
                       color: Theme.of(context).colorScheme.secondary,
                     ),
                   ),
-                for (var f in _novelStore.novel!.tags) buildRow(context, f),
+                for (var f in _novelState.novel!.tags) buildRow(context, f),
               ],
             ),
           ),
@@ -379,7 +380,7 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
                   contextMenuBuilder: (context, editableTextState) {
                     return _buildSelectionMenu(editableTextState, context);
                   },
-                  child: SelectableHtml(data: _novelStore.novel?.caption ?? ""),
+                  child: SelectableHtml(data: _novelState.novel?.caption ?? ""),
                 ),
               ),
               shape: RoundedRectangleBorder(
@@ -391,11 +392,11 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
             onPressed: () {
               Leader.push(
                 context,
-                CommentPage(id: _novelStore.id, type: CommentArtWorkType.NOVEL),
+                CommentPage(id: widget.id, type: CommentArtWorkType.NOVEL),
               );
             },
             child: Text(
-              '${I18n.of(context).view_comment}(${_novelStore.novel?.totalComments ?? 0})',
+              '${I18n.of(context).view_comment}(${_novelState.novel?.totalComments ?? 0})',
             ),
           ),
         ],
@@ -471,7 +472,9 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
                                 fontSize: v * 32,
                               );
                             });
-                            userSetting.setNovelFontsizeWithoutSave(v * 32);
+                            ref
+                                .read(userSettingProvider.notifier)
+                                .setNovelFontsizeWithoutSave(v * 32);
                           },
                         ),
                       ),
@@ -484,7 +487,9 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
         );
       },
     );
-    userSetting.setNovelFontsize(_textStyle!.fontSize!);
+    ref
+        .read(userSettingProvider.notifier)
+        .setNovelFontsize(_textStyle!.fontSize!);
   }
 
   Future _longPressTag(BuildContext context, Tag f) async {
@@ -512,9 +517,14 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
     )) {
       case 0:
         {
-          await muteStore.insertBanTag(
-            BanTagPersist(name: f.name, translateName: f.translatedName ?? ""),
-          );
+          await ref
+              .read(muteStoreProvider.notifier)
+              .insertBanTag(
+                BanTagPersist(
+                  name: f.name,
+                  translateName: f.translatedName ?? "",
+                ),
+              );
           Navigator.of(context).pop();
         }
         break;
@@ -559,9 +569,8 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
-          style: Theme.of(context).textTheme.bodySmall!.copyWith(
-            color: Theme.of(context).colorScheme.secondary,
-          ),
+          style: Theme.of(context).textTheme.bodySmall!
+              .copyWith(color: Theme.of(context).colorScheme.secondary),
         ),
       ),
     );
@@ -607,19 +616,19 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               ListTile(
-                subtitle: Text(_novelStore.novel!.user.name, maxLines: 2),
-                title: Text(_novelStore.novel!.title, maxLines: 2),
+                subtitle: Text(_novelState.novel!.user.name, maxLines: 2),
+                title: Text(_novelState.novel!.title, maxLines: 2),
                 leading: Container(
                   child: PainterAvatar(
-                    url: _novelStore.novel!.user.profileImageUrls.medium,
-                    id: _novelStore.novel!.user.id,
+                    url: _novelState.novel!.user.profileImageUrls.medium,
+                    id: _novelState.novel!.user.id,
                     size: Size(40, 40),
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (context) {
                             return NovelUsersPage(
-                              id: _novelStore.novel!.user.id,
+                              id: _novelState.novel!.user.id,
                             );
                           },
                         ),
@@ -633,7 +642,7 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
                 child: Text(I18n.of(context).pre),
               ),
               buildListTile(
-                _novelStore.novelTextResponse!.seriesNavigation?.prevNovel,
+                _novelState.novelTextResponse!.seriesNavigation?.prevNovel,
               ),
               Divider(),
               Padding(
@@ -641,7 +650,7 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
                 child: Text(I18n.of(context).next),
               ),
               buildListTile(
-                _novelStore.novelTextResponse!.seriesNavigation?.nextNovel,
+                _novelState.novelTextResponse!.seriesNavigation?.nextNovel,
               ),
               if (Platform.isAndroid)
                 ListTile(
@@ -699,10 +708,8 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
           ? () {
               Navigator.of(context, rootNavigator: true).pushReplacement(
                 MaterialPageRoute(
-                  builder: (BuildContext context) => NovelViewerPage(
-                    id: series.id,
-                    novelStore: NovelStore(series.id, null),
-                  ),
+                  builder: (BuildContext context) =>
+                      NovelViewerPage(id: series.id),
                 ),
               );
             }
@@ -711,37 +718,11 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
   }
 
   void _export() async {
-    if (_novelStore.novelTextResponse == null) return;
+    if (_novelState.novelTextResponse == null) return;
     if (Platform.isAndroid) {
-      // final path = await getExternalStorageDirectory();
-      // if (path == null) return;
-      // final dirPath = Path.join(path.path, "novel_export");
-      // final dir = Directory(dirPath);
-      // if (!dir.existsSync()) {
-      //   dir.createSync(recursive: true);
-      // }
-      // final allPath = Path.join(dirPath, "All");
-      // final allDir = Directory(allPath);
-      // if (!allDir.existsSync()) {
-      //   allDir.createSync(recursive: true);
-      // }
-      // final novelDirPath =
-      //     Path.join(dirPath, _novelStore.novel!.title.trim().toLegal());
-      // final novelDir = Directory(novelDirPath);
-      // if (!novelDir.existsSync()) {
-      //   novelDir.createSync(recursive: true);
-      // }
-      // final fileInAllPath = Path.join(
-      //     allPath, "${_novelStore.novel!.title.trim().toLegal()}.txt");
-      // final filePath = Path.join(novelDirPath, "${_novelStore.novel!.id}.txt");
-      // final resultFile = File(filePath);
-      // final data = _novelStore.novelTextResponse!.text;
-      // resultFile.writeAsStringSync(data);
-      // File(fileInAllPath).writeAsStringSync(data);
-      // BotToast.showText(text: "export ${filePath}");
-      final data = _novelStore.novelTextResponse!.text;
+      final data = _novelState.novelTextResponse!.text;
       final uri = await SAFPlugin.createFile(
-        "${_novelStore.novel!.title.trim().toLegal()}.txt",
+        "${_novelState.novel!.title.trim().toLegal()}.txt",
         "application/txt",
       );
       await SAFPlugin.writeUri(uri!, utf8.encode(data));
@@ -760,7 +741,7 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
       }
       final novelDirPath = Path.join(
         dirPath,
-        _novelStore.novel!.title.trim().toLegal(),
+        _novelState.novel!.title.trim().toLegal(),
       );
       final novelDir = Directory(novelDirPath);
       if (!novelDir.existsSync()) {
@@ -768,11 +749,11 @@ class _NovelViewerPageState extends State<NovelViewerPage> {
       }
       final fileInAllPath = Path.join(
         allPath,
-        "${_novelStore.novel!.title.trim().toLegal()}.txt",
+        "${_novelState.novel!.title.trim().toLegal()}.txt",
       );
-      final filePath = Path.join(novelDirPath, "${_novelStore.novel!.id}.txt");
+      final filePath = Path.join(novelDirPath, "${_novelState.novel!.id}.txt");
       final resultFile = File(filePath);
-      final data = _novelStore.novelTextResponse!.text;
+      final data = _novelState.novelTextResponse!.text;
       resultFile.writeAsStringSync(data);
       File(fileInAllPath).writeAsStringSync(data);
       LPrinter.d("path: $filePath");

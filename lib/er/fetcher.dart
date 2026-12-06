@@ -25,20 +25,25 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:pixez/network/pixiv_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/er/toaster.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/task_persist.dart';
 import 'package:pixez/network/network_mode.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
 import 'package:pixez/store/save_store.dart';
+import 'package:pixez/page/splash/splash_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:quiver/collection.dart';
 import 'package:rhttp/rhttp.dart' as r;
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'fetcher.g.dart';
 
 enum IsoTaskState { INIT, APPEND, PROGRESS, ERROR, COMPLETE, RELOAD }
 
@@ -115,14 +120,14 @@ class Fetcher {
             break;
           case IsoTaskState.PROGRESS:
             IsoProgressBean isoProgressBean = isoContactBean.data;
-            var job = fetcher.jobMaps[isoProgressBean.url];
+            var job = jobMaps[isoProgressBean.url];
             if (job != null) {
               job
                 ..min = isoProgressBean.min
                 ..status = 1
                 ..max = isoProgressBean.total;
             } else {
-              fetcher.jobMaps[isoProgressBean.url] = JobEntity()
+              jobMaps[isoProgressBean.url] = JobEntity()
                 ..status = 1
                 ..min = isoProgressBean.min
                 ..max = isoProgressBean.total;
@@ -135,7 +140,7 @@ class Fetcher {
               queue.removeWhere((element) => element.url == taskBean.url);
               LPrinter.d("c ${queue.length}");
             }
-            fetcher.jobMaps.removeWhere((key, value) => key == taskBean.url);
+            jobMaps.removeWhere((key, value) => key == taskBean.url);
             nextJob();
             _complete(
               taskBean.url!,
@@ -151,7 +156,7 @@ class Fetcher {
               queue.removeWhere((element) => element.url == taskBean.url);
               LPrinter.d("c ${queue.length}");
             }
-            fetcher.jobMaps.removeWhere((key, value) => key == taskBean.url);
+            jobMaps.removeWhere((key, value) => key == taskBean.url);
             nextJob();
             _errorD(taskBean.url!);
             break;
@@ -165,8 +170,8 @@ class Fetcher {
       SendMessage(
         receivePort.sendPort,
         pictureSource,
-        userSetting.networkMode,
-        userSetting.proxyUrl,
+        appContainer.read(userSettingProvider).networkMode,
+        appContainer.read(userSettingProvider).proxyUrl,
         RootIsolateToken.instance!,
       ),
       debugName: 'childIsolate',
@@ -179,10 +184,10 @@ class Fetcher {
       url: url,
       illusts: illusts,
       fileName: fileName,
-      networkMode: userSetting.networkMode,
-      proxyUrl: userSetting.proxyUrl,
-      source: userSetting.pictureSource,
-      host: splashStore.host,
+      networkMode: appContainer.read(userSettingProvider).networkMode,
+      proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
+      source: appContainer.read(userSettingProvider).pictureSource,
+      host: appContainer.read(splashStoreProvider).host,
       savePath: (await getTemporaryDirectory()).path,
     );
     queue.add(taskBean);
@@ -192,7 +197,8 @@ class Fetcher {
   List<String> urlPool = [];
 
   nextJob() {
-    if (queue.isNotEmpty && urlPool.length < userSetting.maxRunningTask) {
+    if (queue.isNotEmpty &&
+        urlPool.length < appContainer.read(userSettingProvider).maxRunningTask) {
       TaskBean? first = null;
       for (var i in queue) {
         if (!urlPool.contains(i.url)) {
@@ -201,10 +207,11 @@ class Fetcher {
         }
       }
       if (first == null) return;
+      final userSetting = appContainer.read(userSettingProvider);
       first.networkMode = userSetting.networkMode;
       first.proxyUrl = userSetting.proxyUrl;
       first.source = userSetting.pictureSource;
-      first.host = splashStore.host;
+      first.host = appContainer.read(splashStoreProvider).host;
       IsoContactBean isoContactBean = IsoContactBean(
         state: IsoTaskState.APPEND,
         data: first,
@@ -223,9 +230,9 @@ class Fetcher {
       IsoContactBean(
         state: IsoTaskState.RELOAD,
         data: NetworkReloadMessage(
-          networkMode: userSetting.networkMode,
-          source: userSetting.pictureSource,
-          proxyUrl: userSetting.proxyUrl,
+          networkMode: appContainer.read(userSettingProvider).networkMode,
+          source: appContainer.read(userSettingProvider).pictureSource,
+          proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
         ),
       ),
     );
@@ -242,7 +249,9 @@ class Fetcher {
     await taskPersistProvider.update(taskPersist..status = 2);
     File file = File(savePath + Platform.pathSeparator + fileName);
     final uint8list = await file.readAsBytes();
-    await saveStore.saveToGallery(uint8list, illusts, fileName);
+    await appContainer
+        .read(saveStoreProvider)
+        .saveToGallery(uint8list, illusts, fileName);
     Toaster.downloadOk("${illusts.title} ${I18n.of(context!).saved}");
     var job = jobMaps[url];
     if (job != null) {
@@ -398,4 +407,11 @@ entryPoint(SendMessage message) async {
       LPrinter.d(e);
     }
   });
+}
+
+@Riverpod(keepAlive: true)
+Fetcher fetcher(Ref ref) {
+  final fetcher = Fetcher();
+  ref.onDispose(fetcher.stop);
+  return fetcher;
 }

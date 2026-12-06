@@ -1,19 +1,21 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pixez/main.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class SettingCrossAdpaterPage extends StatefulWidget {
+class SettingCrossAdpaterPage extends ConsumerStatefulWidget {
   final bool h;
   const SettingCrossAdpaterPage({Key? key, required this.h}) : super(key: key);
 
   @override
-  State<SettingCrossAdpaterPage> createState() =>
+  ConsumerState<SettingCrossAdpaterPage> createState() =>
       _SettingCrossAdpaterPageState();
 }
 
-class _SettingCrossAdpaterPageState extends State<SettingCrossAdpaterPage> {
+class _SettingCrossAdpaterPageState
+    extends ConsumerState<SettingCrossAdpaterPage> {
   var _sliderValue = 100.0;
   @override
   void initState() {
@@ -37,71 +39,81 @@ class _SettingCrossAdpaterPageState extends State<SettingCrossAdpaterPage> {
   _disposeMethod() {
     final value = _sliderValue;
     if (widget.h) {
-      userSetting.persisitHCrossAdapterWidth(value.toInt());
-      userSetting.setHCrossAdapterWidth(value.toInt());
+      ref
+          .read(userSettingProvider.notifier)
+          .persisitHCrossAdapterWidth(value.toInt());
+      ref
+          .read(userSettingProvider.notifier)
+          .setHCrossAdapterWidth(value.toInt());
     } else {
-      userSetting.persisitCrossAdapterWidth(value.toInt());
-      userSetting.setCrossAdapterWidth(value.toInt());
+      ref
+          .read(userSettingProvider.notifier)
+          .persisitCrossAdapterWidth(value.toInt());
+      ref
+          .read(userSettingProvider.notifier)
+          .setCrossAdapterWidth(value.toInt());
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Cross Adapter'),
-      ),
-      body: Builder(builder: (_) {
-        final screenWidth = MediaQuery.of(context).size.width;
-        return Container(
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Slider(
-                  value: _sliderValue,
-                  min: 50,
-                  max: 2160,
-                  onChanged: (value) {
-                    setState(() {
-                      _sliderValue = value;
-                    });
-                  },
-                  onChangeEnd: (value) async {},
+      appBar: AppBar(title: const Text('Cross Adapter')),
+      body: Builder(
+        builder: (_) {
+          final screenWidth = MediaQuery.of(context).size.width;
+          return Container(
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Slider(
+                    value: _sliderValue,
+                    min: 50,
+                    max: 2160,
+                    onChanged: (value) {
+                      setState(() {
+                        _sliderValue = value;
+                      });
+                    },
+                    onChangeEnd: (value) async {},
+                  ),
                 ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Text(
-                      "current:${_sliderValue} screen width:$screenWidth count:${screenWidth ~/ _sliderValue}"),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text(
+                      "current:${_sliderValue} screen width:$screenWidth count:${screenWidth ~/ _sliderValue}",
+                    ),
+                  ),
                 ),
-              ),
-              SliverWaterfallFlow(
-                gridDelegate: _buildGridDelegate(_sliderValue),
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  return AspectRatio(
-                    aspectRatio: 1.0,
-                    child: Container(
+                SliverWaterfallFlow(
+                  gridDelegate: _buildGridDelegate(_sliderValue),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    return AspectRatio(
+                      aspectRatio: 1.0,
+                      child: Container(
                         color: Colors.grey,
                         margin: EdgeInsets.all(16),
-                        child: Center(
-                          child: Text(index.toString()),
-                        )),
-                  );
-                }, childCount: 100),
-              )
-            ],
-          ),
-        );
-      }),
+                        child: Center(child: Text(index.toString())),
+                      ),
+                    );
+                  }, childCount: 100),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
   double _buildSliderValue() {
-    final currentValue = (!widget.h
-            ? userSetting.crossAdapterWidth
-            : userSetting.hCrossAdapterWidth)
-        .toDouble();
+    final userSetting = ref.read(userSettingProvider);
+    final currentValue =
+        (!widget.h
+                ? userSetting.crossAdapterWidth
+                : userSetting.hCrossAdapterWidth)
+            .toDouble();
     var nowAdaptWidth = max(currentValue, 50.0);
     nowAdaptWidth = min(nowAdaptWidth, 4096);
     return nowAdaptWidth;

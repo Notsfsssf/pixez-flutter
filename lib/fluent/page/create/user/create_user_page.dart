@@ -43,38 +43,37 @@ class _CreateUserPageState extends State<CreateUserPage> {
   @override
   Widget build(BuildContext context) {
     return ScaffoldPage(
-      header: PageHeader(
-        title: Text(I18n.of(context).input_nickname),
-      ),
+      header: PageHeader(title: Text(I18n.of(context).input_nickname)),
       content: Center(
         child: Padding(
           padding: const EdgeInsets.all(8.0),
-          child: Builder(builder: (context) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                InfoLabel(
-                  label: '${I18n.of(context).nickname} *',
-                  child: TextBox(
-                    maxLines: 1,
-                    prefix: Icon(FluentIcons.user_event),
-                    placeholder: I18n.of(context).nickname,
-                    controller: _userNameController,
+          child: Builder(
+            builder: (context) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  InfoLabel(
+                    label: '${I18n.of(context).nickname} *',
+                    child: TextBox(
+                      maxLines: 1,
+                      prefix: Icon(FluentIcons.user_event),
+                      placeholder: I18n.of(context).nickname,
+                      controller: _userNameController,
+                    ),
                   ),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    try {
-                      final name = _userNameController.text.trim();
-                      if (name.isEmpty) return;
-                      final response =
-                          await AccountClient().createProvisionalAccount(name);
-                      print(response.data);
-                      var createUserResponseFromJson2 =
-                          CreateUserResponse.fromJson(response.data);
-                      Navigator.of(context).pop(createUserResponseFromJson2);
-/*                AccountProvider accountProvider = new AccountProvider();
+                  FilledButton(
+                    onPressed: () async {
+                      try {
+                        final name = _userNameController.text.trim();
+                        if (name.isEmpty) return;
+                        final response = await AccountClient()
+                            .createProvisionalAccount(name);
+                        print(response.data);
+                        var createUserResponseFromJson2 =
+                            CreateUserResponse.fromJson(response.data);
+                        Navigator.of(context).pop(createUserResponseFromJson2);
+                        /*                AccountProvider accountProvider = new AccountProvider();
                         await accountProvider.open();
                         var accountResponse = createUserResponseFromJson2.body;
 
@@ -91,32 +90,34 @@ class _CreateUserPageState extends State<CreateUserPage> {
                           ..mailAddress = user.mailAddress
                           ..account = user.account
                           ..xRestrict = user.xRestrict);*/
-                    } catch (e) {
-                      displayInfoBar(context,
-                          builder: (context, VoidCallback) => InfoBar(
-                                title: Text('创建次数过多'),
-                              ));
-                    }
-                  },
-                  child: Text("Start"),
-                ),
-                Center(
-                  child: Text(I18n.of(context).nickname_can_be_change_anytime),
-                ),
-                HyperlinkButton(
-                  child: Text(
-                    I18n.of(context).terms,
+                      } catch (e) {
+                        displayInfoBar(
+                          context,
+                          builder: (context, VoidCallback) =>
+                              InfoBar(title: Text('创建次数过多')),
+                        );
+                      }
+                    },
+                    child: Text("Start"),
                   ),
-                  onPressed: () async {
-                    final url = 'https://www.pixiv.net/terms/?page=term';
-                    try {
-                      await launchUrl(Uri.parse(url));
-                    } catch (e) {}
-                  },
-                ),
-              ],
-            );
-          }),
+                  Center(
+                    child: Text(
+                      I18n.of(context).nickname_can_be_change_anytime,
+                    ),
+                  ),
+                  HyperlinkButton(
+                    child: Text(I18n.of(context).terms),
+                    onPressed: () async {
+                      final url = 'https://www.pixiv.net/terms/?page=term';
+                      try {
+                        await launchUrl(Uri.parse(url));
+                      } catch (e) {}
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

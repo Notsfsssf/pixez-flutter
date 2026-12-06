@@ -14,13 +14,14 @@
  *
  */
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
-class NovelBookmarkButton extends StatefulWidget {
+class NovelBookmarkButton extends ConsumerStatefulWidget {
   final Novel novel;
 
   const NovelBookmarkButton({Key? key, required this.novel}) : super(key: key);
@@ -29,7 +30,7 @@ class NovelBookmarkButton extends StatefulWidget {
   _NovelBookmarkButtonState createState() => _NovelBookmarkButtonState();
 }
 
-class _NovelBookmarkButtonState extends State<NovelBookmarkButton> {
+class _NovelBookmarkButtonState extends ConsumerState<NovelBookmarkButton> {
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -54,15 +55,23 @@ class _NovelBookmarkButtonState extends State<NovelBookmarkButton> {
       },
       child: IconButton(
         icon: widget.novel.isBookmarked
-            ? Icon(Icons.bookmark,
-                color: Theme.of(context).textTheme.bodySmall!.color)
-            : Icon(Icons.bookmark_border,
-                color: Theme.of(context).textTheme.bodySmall!.color),
+            ? Icon(
+                Icons.bookmark,
+                color: Theme.of(context).textTheme.bodySmall!.color,
+              )
+            : Icon(
+                Icons.bookmark_border,
+                color: Theme.of(context).textTheme.bodySmall!.color,
+              ),
         onPressed: () async {
           if (!widget.novel.isBookmarked) {
             try {
-              await apiClient.postNovelBookmarkAdd(widget.novel.id,
-                  userSetting.defaultPrivateLike ? "private" : "public");
+              await apiClient.postNovelBookmarkAdd(
+                widget.novel.id,
+                ref.read(userSettingProvider).defaultPrivateLike
+                    ? "private"
+                    : "public",
+              );
               HapticUtil.medium();
               setState(() {
                 widget.novel.isBookmarked = true;

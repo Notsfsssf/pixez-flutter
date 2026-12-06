@@ -17,24 +17,25 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/fluent/lighting/fluent_lighting_page.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/top_store.dart';
 
-class RankModePage extends StatefulWidget {
+class RankModePage extends ConsumerStatefulWidget {
   final String? mode;
   final String? date;
   final int? index;
 
   const RankModePage({Key? key, this.mode, this.date, this.index})
-      : super(key: key);
+    : super(key: key);
 
   @override
   _RankModePageState createState() => _RankModePageState();
 }
 
-class _RankModePageState extends State<RankModePage> {
+class _RankModePageState extends ConsumerState<RankModePage> {
   late ScrollController _scrollController;
   late StreamSubscription<String> subscription;
 
@@ -49,7 +50,7 @@ class _RankModePageState extends State<RankModePage> {
   void initState() {
     super.initState();
     _scrollController = ScrollController();
-    subscription = topStore.topStream.listen((event) {
+    subscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == (201 + widget.index!).toString()) {
         _scrollController.position.jumpTo(0);
       }
@@ -61,9 +62,10 @@ class _RankModePageState extends State<RankModePage> {
     return LightingList(
       scrollController: _scrollController,
       source: ApiForceSource(
-          futureGet: (e) =>
-              apiClient.getIllustRanking(widget.mode!, widget.date, force: e),
-          glanceKey: "rank"),
+        futureGet: (e) =>
+            apiClient.getIllustRanking(widget.mode!, widget.date, force: e),
+        glanceKey: "rank",
+      ),
     );
   }
 }

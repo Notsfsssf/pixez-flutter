@@ -2,20 +2,21 @@ import 'dart:io';
 
 import 'package:animations/animations.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/prefer.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/Init/init_page.dart';
 import 'package:pixez/page/about/languages.dart';
 import 'package:pixez/page/network/network_page.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class GuidePage extends StatefulWidget {
+class GuidePage extends ConsumerStatefulWidget {
   @override
   _GuidePageState createState() => _GuidePageState();
 }
 
-class _GuidePageState extends State<GuidePage> {
+class _GuidePageState extends ConsumerState<GuidePage> {
   late List<Widget> _pageList;
   int index = 0;
   bool isNext = true;
@@ -36,24 +37,27 @@ class _GuidePageState extends State<GuidePage> {
               child: PageTransitionSwitcher(
                 duration: const Duration(milliseconds: 300),
                 reverse: !isNext,
-                transitionBuilder: (
-                  Widget child,
-                  Animation<double> animation,
-                  Animation<double> secondaryAnimation,
-                ) {
-                  return SharedAxisTransition(
-                    child: child,
-                    animation: animation,
-                    secondaryAnimation: secondaryAnimation,
-                    transitionType: SharedAxisTransitionType.horizontal,
-                  );
-                },
+                transitionBuilder:
+                    (
+                      Widget child,
+                      Animation<double> animation,
+                      Animation<double> secondaryAnimation,
+                    ) {
+                      return SharedAxisTransition(
+                        child: child,
+                        animation: animation,
+                        secondaryAnimation: secondaryAnimation,
+                        transitionType: SharedAxisTransitionType.horizontal,
+                      );
+                    },
                 child: _pageList[index],
               ),
             ),
             Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 15.0, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 15.0,
+                vertical: 10,
+              ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
@@ -77,15 +81,16 @@ class _GuidePageState extends State<GuidePage> {
                     onPressed: () async {
                       int nextValue = index + 1;
                       if (nextValue == 1) {
-                        await Prefer.setInt(
-                            'language_num', userSetting.languageNum);
+                        final languageNum = ref
+                            .read(userSettingProvider)
+                            .languageNum;
+                        await Prefer.setInt('language_num', languageNum);
                         //有可能用户啥都没选
-                        final languageList =
-                            Languages.map((e) => e.language).toList();
-                        ApiClient.Accept_Language =
-                            languageList[userSetting.languageNum];
-                        apiClient.httpClient.options
-                                .headers[HttpHeaders.acceptLanguageHeader] =
+                        final languageList = Languages.map((e) => e.language)
+                            .toList();
+                        ApiClient.Accept_Language = languageList[languageNum];
+                        apiClient.httpClient.options.headers[HttpHeaders
+                                .acceptLanguageHeader] =
                             ApiClient.Accept_Language;
                         setState(() {
                           index = nextValue;

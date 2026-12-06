@@ -14,11 +14,9 @@
  *
  */
 
-import 'dart:ffi';
-
 import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/clipboard_plugin.dart';
 import 'package:pixez/component/null_hero.dart';
 import 'package:pixez/component/star_icon.dart';
@@ -28,57 +26,47 @@ import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/fluent/component/pixez_button.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/models/illust.dart';
 import 'package:pixez/fluent/page/picture/illust_lighting_page.dart';
 import 'package:pixez/fluent/page/picture/picture_list_page.dart';
 import 'package:pixez/fluent/page/picture/tag_for_illust_page.dart';
 import 'package:pixez/page/picture/illust_store.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
+
 import 'context_menu.dart';
 
-class IllustCard extends StatefulWidget {
-  final IllustStore store;
-  final List<IllustStore>? iStores;
+class IllustCard extends ConsumerStatefulWidget {
+  final Illusts illusts;
+  final List<Illusts>? illustsList;
   final bool needToBan;
-  final LightingStore lightingStore;
+
+  /// Tag of the feed's [lightingStoreProvider] instance, used by
+  /// [PictureListPage] to load the next page. Null when the card is shown
+  /// outside a lighting feed (no "next page" support).
+  final String? lightingStoreTag;
 
   IllustCard({
-    required this.store,
-    required this.lightingStore,
-    this.iStores,
+    required this.illusts,
+    this.lightingStoreTag,
+    this.illustsList,
     this.needToBan = false,
   });
 
   @override
-  _IllustCardState createState() => _IllustCardState();
+  ConsumerState<IllustCard> createState() => _IllustCardState();
 }
 
-class _IllustCardState extends State<IllustCard> {
-  late IllustStore store;
-  late List<IllustStore>? iStores;
+class _IllustCardState extends ConsumerState<IllustCard> {
   late String tag;
-  late LightingStore _lightingStore;
+
+  IllustStoreProvider get _illustStoreProvider =>
+      illustStoreProvider(widget.illusts.id, widget.illusts);
 
   @override
   void initState() {
-    store = widget.store;
-    iStores = widget.iStores;
-    _lightingStore = widget.lightingStore;
     tag = this.hashCode.toString();
     super.initState();
-  }
-
-  @override
-  void didUpdateWidget(covariant IllustCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    store = widget.store;
-    iStores = widget.iStores;
-    _lightingStore = widget.lightingStore;
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
   }
 
   @override
@@ -87,17 +75,8 @@ class _IllustCardState extends State<IllustCard> {
       child: _build(context),
       items: [
         MenuFlyoutItem(
-          leading: Observer(
-            builder: (context) {
-              switch (store.state) {
-                case 0:
-                  return Icon(FluentIcons.heart);
-                case 1:
-                  return Icon(FluentIcons.heart_fill);
-                default:
-                  return Icon(FluentIcons.heart_fill, color: Colors.red);
-              }
-            },
+          leading: StarIcon(
+            state: ref.watch(_illustStoreProvider.select((s) => s.state)),
           ),
           text: Text(I18n.of(context).bookmark),
           onPressed: () async {
@@ -108,7 +87,7 @@ class _IllustCardState extends State<IllustCard> {
           MenuFlyoutItem(
             leading: Icon(FluentIcons.copy),
             text: Text(I18n.of(context).copy),
-            onPressed: () => ClipboardPlugin.copy(context, store.illusts!, 0),
+            onPressed: () => ClipboardPlugin.copy(context, widget.illusts, 0),
           ),
         MenuFlyoutItem(
           leading: Icon(FluentIcons.save),
@@ -123,13 +102,15 @@ class _IllustCardState extends State<IllustCard> {
           onPressed: () async {
             final result = await showDialog<dynamic>(
               context: context,
-              builder: (context) => TagForIllustPage(id: store.illusts!.id),
+              builder: (context) => TagForIllustPage(id: widget.illusts.id),
             );
             if (result?.isNotEmpty ?? false) {
               LPrinter.d(result);
               String restrict = result['restrict'];
               List<String>? tags = result['tags'];
-              store.star(restrict: restrict, tags: tags, force: true);
+              ref
+                  .read(_illustStoreProvider.notifier)
+                  .star(restrict: restrict, tags: tags, force: true);
             }
           },
         ),
@@ -138,11 +119,12 @@ class _IllustCardState extends State<IllustCard> {
   }
 
   Widget _build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     if (userSetting.hIsNotAllow) {
-      final iR18 = store.illusts?.tags.indexWhere(
+      final iR18 = widget.illusts.tags.indexWhere(
         (I) => I.name.startsWith('R-18'),
       );
-      if (iR18 != null && iR18 != -1) {
+      if (iR18 != -1) {
         return PixEzButton(
           onPressed: () => _buildTap(context),
           child: Image.asset(Constants.no_h),
@@ -150,17 +132,18 @@ class _IllustCardState extends State<IllustCard> {
       }
     }
 
-    return _buildInkWell(context);
+    return _buildInkWell(context, userSetting);
   }
 
   _onSave() async {
+    final userSetting = ref.read(userSettingProvider);
     if (userSetting.longPressSaveConfirm) {
-      final result = await showDialog<Bool>(
+      final result = await showDialog<bool>(
         context: context,
         builder: (context) {
           return ContentDialog(
             title: Text(I18n.of(context).save),
-            content: Text(store.illusts?.title ?? ""),
+            content: Text(widget.illusts.title),
             actions: <Widget>[
               HyperlinkButton(
                 child: Text(I18n.of(context).cancel),
@@ -182,30 +165,30 @@ class _IllustCardState extends State<IllustCard> {
         return;
       }
     }
-    saveStore.saveImage(store.illusts!);
+    ref.read(saveStoreProvider).saveImage(widget.illusts);
   }
 
   Future _buildTap(BuildContext context) {
     return Leader.push(
       context,
       PictureListPage(
-        iStores: iStores!,
-        store: store,
-        lightingStore: _lightingStore,
+        illustsList: widget.illustsList!,
+        illusts: widget.illusts,
+        lightingStoreTag: widget.lightingStoreTag,
         heroString: tag,
       ),
       icon: const Icon(FluentIcons.picture),
-      title: Text(I18n.of(context).illust_id + ': ${store.id}'),
+      title: Text(I18n.of(context).illust_id + ': ${widget.illusts.id}'),
     );
   }
 
   Widget cardText() {
-    if (store.illusts!.type != "illust") {
-      return Text(store.illusts!.type, style: TextStyle(color: Colors.white));
+    if (widget.illusts.type != "illust") {
+      return Text(widget.illusts.type, style: TextStyle(color: Colors.white));
     }
-    if (store.illusts!.metaPages.isNotEmpty) {
+    if (widget.illusts.metaPages.isNotEmpty) {
       return Text(
-        store.illusts!.metaPages.length.toString(),
+        widget.illusts.metaPages.length.toString(),
         style: TextStyle(color: Colors.white),
       );
     }
@@ -217,25 +200,25 @@ class _IllustCardState extends State<IllustCard> {
         ? NullHero(
             tag: tag,
             child: PixivImage(
-              store.illusts!.imageUrls.squareMedium,
+              widget.illusts.imageUrls.squareMedium,
               fit: BoxFit.fitWidth,
             ),
           )
         : NullHero(
             tag: tag,
             child: PixivImage(
-              store.illusts!.imageUrls.medium,
+              widget.illusts.imageUrls.medium,
               fit: BoxFit.fitWidth,
             ),
           );
   }
 
-  Widget _buildInkWell(BuildContext context) {
+  Widget _buildInkWell(BuildContext context, UserSettingState userSetting) {
     var tooLong =
-        store.illusts!.height.toDouble() / store.illusts!.width.toDouble() > 3;
+        widget.illusts.height.toDouble() / widget.illusts.width.toDouble() > 3;
     var radio = (tooLong)
         ? 1.0
-        : store.illusts!.width.toDouble() / store.illusts!.height.toDouble();
+        : widget.illusts.width.toDouble() / widget.illusts.height.toDouble();
     return _buildAnimationWraper(
       context,
       Column(
@@ -251,7 +234,7 @@ class _IllustCardState extends State<IllustCard> {
                   child: Row(
                     children: [
                       if (userSetting.feedAIBadge &&
-                          store.illusts!.illustAIType == 2)
+                          widget.illusts.illustAIType == 2)
                         _buildAIBadge(),
                       _buildVisibility(),
                     ],
@@ -290,37 +273,39 @@ class _IllustCardState extends State<IllustCard> {
 
   Future _buildInkTap(BuildContext context, String heroTag) {
     Widget widget;
-    if (iStores != null) {
+    if (this.widget.illustsList != null) {
       widget = PictureListPage(
         heroString: heroTag,
-        store: store,
-        lightingStore: _lightingStore,
-        iStores: iStores!,
+        illusts: this.widget.illusts,
+        lightingStoreTag: this.widget.lightingStoreTag,
+        illustsList: this.widget.illustsList!,
       );
     } else {
       widget = IllustLightingPage(
-        id: store.illusts!.id,
+        id: this.widget.illusts.id,
         heroString: heroTag,
-        store: store,
+        illusts: this.widget.illusts,
       );
     }
     return Leader.push(
       context,
       widget,
       icon: Icon(FluentIcons.picture),
-      title: Text(I18n.of(context).illust_id + ': ${store.illusts!.id}'),
+      title: Text(I18n.of(context).illust_id + ': ${this.widget.illusts.id}'),
     );
   }
 
   _onStar() async {
-    if (userSetting.saveAfterStar && (store.state == 0)) {
-      saveStore.saveImage(store.illusts!);
+    final userSetting = ref.read(userSettingProvider);
+    if (userSetting.saveAfterStar &&
+        (ref.read(_illustStoreProvider).state == 0)) {
+      ref.read(saveStoreProvider).saveImage(widget.illusts);
     }
     // TODO: 添加配置项 开关和过滤器
     final List<String>? tags;
     if (userSetting.autoTagWhenStar) {
       final filters = [RegExp(r"\d+users入り")];
-      tags = store.illusts?.tags
+      tags = widget.illusts.tags
           .map((tag) => tag.name)
           .where((tag) => !filters.any((regex) => regex.hasMatch(tag)))
           .toList();
@@ -328,15 +313,19 @@ class _IllustCardState extends State<IllustCard> {
       tags = null;
     }
 
-    bool success = await store.star(
-      restrict: userSetting.defaultPrivateLike ? "private" : "public",
-      tags: tags,
-    );
+    bool success = await ref
+        .read(_illustStoreProvider.notifier)
+        .star(
+          restrict: userSetting.defaultPrivateLike ? "private" : "public",
+          tags: tags,
+        );
     if (success && userSetting.followAfterStar) {
-      bool followSuccess = await store.followAfterStar();
+      bool followSuccess = await ref
+          .read(_illustStoreProvider.notifier)
+          .followAfterStar();
       if (followSuccess) {
         BotToast.showText(
-          text: "${store.illusts!.user.name} ${I18n.of(context).followed}",
+          text: "${widget.illusts.user.name} ${I18n.of(context).followed}",
         );
       }
     }
@@ -358,14 +347,14 @@ class _IllustCardState extends State<IllustCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  store.illusts!.title,
+                  widget.illusts.title,
                   maxLines: 1,
                   overflow: TextOverflow.clip,
                   style: FluentTheme.of(context).typography.bodyStrong,
                   strutStyle: StrutStyle(forceStrutHeight: true, leading: 0),
                 ),
                 Text(
-                  store.illusts!.user.name,
+                  widget.illusts.user.name,
                   maxLines: 1,
                   overflow: TextOverflow.clip,
                   style: FluentTheme.of(context).typography.body,
@@ -377,10 +366,8 @@ class _IllustCardState extends State<IllustCard> {
           Align(
             alignment: Alignment.centerRight,
             child: GestureDetector(
-              child: Observer(
-                builder: (_) {
-                  return StarIcon(state: store.state);
-                },
+              child: StarIcon(
+                state: ref.watch(_illustStoreProvider.select((s) => s.state)),
               ),
               onTap: _onStar,
             ),
@@ -393,8 +380,8 @@ class _IllustCardState extends State<IllustCard> {
   Widget _buildVisibility() {
     return Visibility(
       visible:
-          store.illusts!.type != "illust" ||
-          store.illusts!.metaPages.isNotEmpty,
+          widget.illusts.type != "illust" ||
+          widget.illusts.metaPages.isNotEmpty,
       child: Align(
         alignment: Alignment.topRight,
         child: Padding(

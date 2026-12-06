@@ -14,14 +14,23 @@
  *
  */
 
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/er/prefer.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'rank_store.freezed.dart';
 part 'rank_store.g.dart';
 
-class RankStore = _RankStoreBase with _$RankStore;
+@freezed
+abstract class RankState with _$RankState {
+  const factory RankState({
+    @Default([]) List<String> modeList,
+    @Default(false) bool inChoice,
+  }) = _RankState;
+}
 
-abstract class _RankStoreBase with Store {
+@Riverpod(keepAlive: true)
+class RankStore extends _$RankStore {
   static const MODE_LIST = 'mode_list';
   List<String> intialModeList = [
     "day",
@@ -35,40 +44,34 @@ abstract class _RankStoreBase with Store {
     "day_r18_ai",
     "day_r18",
     "week_r18",
-    "week_r18g"
+    "week_r18g",
   ];
-  @observable
-  ObservableList<String> modeList = ObservableList();
-  @observable
-  bool inChoice = false;
 
-  @action
+  @override
+  RankState build() {
+    return const RankState();
+  }
+
   Future<void> reset() async {
     await Prefer.remove(MODE_LIST);
-    modeList.clear();
-    inChoice = true;
+    state = state.copyWith(modeList: [], inChoice: true);
   }
 
-  @action
-  setInChoice(bool v) {
-    inChoice = v;
+  void setInChoice(bool v) {
+    state = state.copyWith(inChoice: v);
   }
 
-  @action
   Future<void> init() async {
     var list = Prefer.getStringList(MODE_LIST) ?? [];
-    modeList.clear();
-    modeList.addAll(list);
+    state = state.copyWith(modeList: list);
   }
 
-  @action
   Future<void> saveChange(Map<int, bool> selectMap) async {
     List<String> saveList = [];
     selectMap.forEach((s, b) {
       if (b) saveList.add(intialModeList[s]);
     });
     await Prefer.setStringList(MODE_LIST, saveList);
-    modeList.clear();
-    modeList.addAll(saveList);
+    state = state.copyWith(modeList: saveList);
   }
 }

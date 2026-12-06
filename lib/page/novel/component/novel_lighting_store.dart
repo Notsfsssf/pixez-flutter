@@ -16,66 +16,84 @@
 
 import 'package:dio/dio.dart';
 import 'package:easy_refresh/easy_refresh.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 import 'package:pixez/network/api_client.dart';
-import 'package:pixez/page/novel/viewer/novel_store.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'novel_lighting_store.freezed.dart';
 part 'novel_lighting_store.g.dart';
 
-class NovelLightingStore = _NovelLightingStoreBase with _$NovelLightingStore;
+@freezed
+abstract class NovelLightingState with _$NovelLightingState {
+  const factory NovelLightingState({
+    @Default([]) List<Novel> novels,
+    String? errorMessage,
+  }) = _NovelLightingState;
+}
 
-abstract class _NovelLightingStoreBase with Store {
-  FutureGet source;
-  final ApiClient _client = apiClient;
-  final EasyRefreshController controller;
-
-  _NovelLightingStoreBase(this.source, this.controller);
-
+@riverpod
+class NovelLightingStore extends _$NovelLightingStore {
+  FutureGet? _source;
+  EasyRefreshController? controller;
   String? nextUrl;
-  ObservableList<NovelStore> novels = ObservableList();
-  @observable
-  String? errorMessage;
 
-  @action
+  @override
+  NovelLightingState build(String tag) {
+    return const NovelLightingState();
+  }
+
+  Future<void> bind(
+    FutureGet source, {
+    EasyRefreshController? controller,
+  }) async {
+    _source = source;
+    this.controller = controller;
+    await fetch();
+  }
+
   Future<void> fetch() async {
+    final source = _source;
+    if (source == null) return;
     nextUrl = null;
-    errorMessage = null;
+    state = state.copyWith(errorMessage: null);
     try {
       Response response = await source();
-      NovelRecomResponse novelRecomResponse =
-          NovelRecomResponse.fromJson(response.data);
+      if (!ref.mounted) return;
+      NovelRecomResponse novelRecomResponse = NovelRecomResponse.fromJson(
+        response.data,
+      );
       nextUrl = novelRecomResponse.nextUrl;
       final novel = novelRecomResponse.novels;
-      this.novels.clear();
-      this
-          .novels
-          .addAll(novel.map((element) => NovelStore(element.id, element)));
-      controller.finishRefresh(IndicatorResult.success);
+      state = state.copyWith(novels: [...novel], errorMessage: null);
+      controller?.finishRefresh(IndicatorResult.success);
     } catch (e) {
+      if (!ref.mounted) return;
       print(e);
-      errorMessage = e.toString();
-      controller.finishRefresh(IndicatorResult.fail);
+      state = state.copyWith(errorMessage: e.toString());
+      controller?.finishRefresh(IndicatorResult.fail);
     }
   }
 
-  @action
   Future<void> next() async {
     if (nextUrl != null && nextUrl!.isNotEmpty) {
       try {
-        Response response = await _client.getNext(nextUrl!);
-        NovelRecomResponse novelRecomResponse =
-            NovelRecomResponse.fromJson(response.data);
+        Response response = await apiClient.getNext(nextUrl!);
+        if (!ref.mounted) return;
+        NovelRecomResponse novelRecomResponse = NovelRecomResponse.fromJson(
+          response.data,
+        );
         nextUrl = novelRecomResponse.nextUrl;
         final novel = novelRecomResponse.novels;
-        novels.addAll(novel.map((element) => NovelStore(element.id, element)));
-        controller.finishLoad(IndicatorResult.success);
+        state = state.copyWith(novels: [...state.novels, ...novel]);
+        controller?.finishLoad(IndicatorResult.success);
       } catch (e) {
-        controller.finishLoad(IndicatorResult.fail);
+        if (!ref.mounted) return;
+        controller?.finishLoad(IndicatorResult.fail);
       }
     } else {
-      controller.finishLoad(IndicatorResult.noMore);
+      controller?.finishLoad(IndicatorResult.noMore);
     }
   }
 }

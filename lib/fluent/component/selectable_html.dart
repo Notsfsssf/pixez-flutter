@@ -49,7 +49,7 @@ class _SelectableHtmlState extends State<SelectableHtml> {
           if (e.attributes.containsKey('href')) {
             final color = FluentTheme.of(context).accentColor;
             return {
-              'color': '#${color.colorValue.toRadixString(16).substring(2, 8)}'
+              'color': '#${color.colorValue.toRadixString(16).substring(2, 8)}',
             };
           }
           return null;
@@ -60,8 +60,10 @@ class _SelectableHtmlState extends State<SelectableHtml> {
             if (url.startsWith("pixiv")) {
               Leader.pushWithUri(context, Uri.parse(url));
             } else
-              await launchUrl(Uri.parse(url),
-                  mode: LaunchMode.externalNonBrowserApplication);
+              await launchUrl(
+                Uri.parse(url),
+                mode: LaunchMode.externalNonBrowserApplication,
+              );
           } catch (e) {
             SharePlus.instance.share(ShareParams(text: url));
           }

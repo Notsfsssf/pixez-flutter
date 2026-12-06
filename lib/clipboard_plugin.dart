@@ -8,7 +8,8 @@ import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez_clipboard/pixez_clipboard.dart';
 
@@ -43,6 +44,7 @@ class ClipboardPlugin {
 
   static Future<Uint8List> _downloadImage(String url) async {
     assert(pixivCacheManager != null);
+    final userSetting = appContainer.read(userSettingProvider);
     final sourceUrl = PixivImageSource.resolve(
       url,
       networkMode: userSetting.networkMode,
@@ -60,7 +62,7 @@ class ClipboardPlugin {
   }
 
   static String? _getImageUrl(Illusts illusts, int index) {
-    final loadSource = userSetting.zoomQuality == 1;
+    final loadSource = appContainer.read(userSettingProvider).zoomQuality == 1;
     if (illusts.pageCount == 1) {
       return loadSource
           ? illusts.metaSinglePage?.originalImageUrl

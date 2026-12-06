@@ -15,12 +15,12 @@
  */
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/page/picture/illust_lighting_page.dart';
 import 'package:pixez/page/saucenao/sauce_store.dart';
 
-class SauceNaoPage extends StatefulWidget {
+class SauceNaoPage extends ConsumerStatefulWidget {
   final String? path;
 
   const SauceNaoPage({Key? key, this.path}) : super(key: key);
@@ -29,46 +29,46 @@ class SauceNaoPage extends StatefulWidget {
   _SauceNaoPageState createState() => _SauceNaoPageState();
 }
 
-class _SauceNaoPageState extends State<SauceNaoPage> {
-  SauceStore _store = SauceStore();
-
-  @override
-  void dispose() {
-    _store.dispose();
-    super.dispose();
-  }
-
+class _SauceNaoPageState extends ConsumerState<SauceNaoPage> {
   @override
   void initState() {
     super.initState();
-    _store.observableStream.listen((event) {
-      if (event != null && _store.results.isNotEmpty) {
-        Navigator.of(context).push(MaterialPageRoute(
-            builder: (context) => PageView(
-                  children: _store.results
-                      .map((element) => IllustLightingPage(id: element))
-                      .toList(),
-                )));
-      }
-    });
     if (widget.path != null) {
-      _store.findImage(context: context, path: widget.path);
+      Future.microtask(() {
+        if (mounted) {
+          ref
+              .read(sauceStoreProvider.notifier)
+              .findImage(context: context, path: widget.path);
+        }
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final sauceState = ref.watch(sauceStoreProvider);
+    ref.listen(sauceStoreProvider.select((s) => s.results), (previous, next) {
+      if (next.isNotEmpty) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => PageView(
+              children: next
+                  .map((element) => IllustLightingPage(id: element))
+                  .toList(),
+            ),
+          ),
+        );
+      }
+    });
     return Scaffold(
       floatingActionButton: FloatingActionButton(
         child: Icon(Icons.add_photo_alternate),
         backgroundColor: Theme.of(context).colorScheme.secondary,
         onPressed: () {
-          _store.findImage(context: context);
+          ref.read(sauceStoreProvider.notifier).findImage(context: context);
         },
       ),
-      appBar: AppBar(
-        title: Icon(Icons.dashboard),
-      ),
+      appBar: AppBar(title: Icon(Icons.dashboard)),
       body: Container(
         child: ListView(
           children: <Widget>[
@@ -78,42 +78,49 @@ class _SauceNaoPageState extends State<SauceNaoPage> {
                 child: Center(child: Text('SauceNAO')),
               ),
             ),
-            Observer(builder: (_) {
-              if (_store.notStart) {
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(widget.path ?? ""),
+            Builder(
+              builder: (_) {
+                if (sauceState.notStart) {
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(8.0),
+                      child: Text(widget.path ?? ""),
+                    ),
+                  );
+                }
+                return InkWell(
+                  child: Card(
+                    child: sauceState.results.isNotEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(8.0),
+                            child: Text(
+                              I18n.of(context).tap_to_show_results(
+                                sauceState.results.length.toString(),
+                              ),
+                            ),
+                          )
+                        : Container(
+                            child: Image.asset('assets/images/nine.jpg'),
+                          ),
                   ),
-                );
-              }
-              return InkWell(
-                child: Card(
-                  child: _store.results.isNotEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(8.0),
-                          child: Text(I18n.of(context).tap_to_show_results(
-                              _store.results.length.toString())),
-                        )
-                      : Container(
-                          child: Image.asset(
-                            'assets/images/nine.jpg',
+                  onTap: () {
+                    if (sauceState.results.isNotEmpty) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => PageView(
+                            children: sauceState.results
+                                .map(
+                                  (element) => IllustLightingPage(id: element),
+                                )
+                                .toList(),
                           ),
                         ),
-                ),
-                onTap: () {
-                  if (_store.results.isNotEmpty) {
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (context) => PageView(
-                              children: _store.results
-                                  .map((element) =>
-                                      IllustLightingPage(id: element))
-                                  .toList(),
-                            )));
-                  }
-                },
-              );
-            }),
+                      );
+                    }
+                  },
+                );
+              },
+            ),
           ],
         ),
       ),

@@ -1,15 +1,15 @@
-import 'package:mobx/mobx.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'fullscreen_store.g.dart';
 
-class FullScreenStore = _FullScreenStoreBase with _$FullScreenStore;
+@Riverpod(keepAlive: true)
+class FullScreenStore extends _$FullScreenStore {
+  @override
+  bool build() {
+    return false;
+  }
 
-abstract class _FullScreenStoreBase with Store {
-  @observable
-  bool fullscreen = false;
-
-  @action
   void toggle() {
-    fullscreen = !fullscreen;
+    state = !state;
   }
 }

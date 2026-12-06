@@ -27,7 +27,7 @@ Fitur Hot Reload-nya dapat mempersingkat waktu debug secara signifikan, membuat 
 
 Dengan menggunakan PlatformChannel, Kamu dapat membuat fungsi khusus untuk platform yang berbeda.
 
-Aplikasi ini menggunakan `mobx`, `flutter_bloc` (akan ditinggalkan), `provider` untuk mengelola status, dan `custompainter` untuk memainkan ugoira.
+Aplikasi ini menggunakan `Riverpod` untuk mengelola status, dan `custompainter` untuk memainkan ugoira.
 
 ## Kontribusi
 

@@ -158,8 +158,8 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
       final decoded = raw is String
           ? jsonDecode(raw)
           : raw is Map
-              ? raw
-              : null;
+          ? raw
+          : null;
       if (decoded is Map) {
         return _parseJson(Map<String, dynamic>.from(decoded));
       }
@@ -223,9 +223,11 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
 
         final thumbnail =
             node.querySelector('.resultimage img')?.attributes['src'] ??
-                node.querySelector('img')?.attributes['src'];
-        final similarity =
-            node.querySelector('.resultsimilarityinfo')?.text.trim();
+            node.querySelector('img')?.attributes['src'];
+        final similarity = node
+            .querySelector('.resultsimilarityinfo')
+            ?.text
+            .trim();
         title = node.querySelector('.resulttitle')?.text.trim();
         final memberAnchors = node.querySelectorAll('a').where((a) {
           final href = a.attributes['href'] ?? '';
@@ -330,15 +332,9 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
           ),
         ],
       ),
-      content: SizedBox(
-        height: 520,
-        child: _buildBody(context),
-      ),
+      content: SizedBox(height: 520, child: _buildBody(context)),
       actions: [
-        Button(
-          onPressed: _close,
-          child: Text(I18n.of(context).cancel),
-        ),
+        Button(onPressed: _close, child: Text(I18n.of(context).cancel)),
       ],
     );
   }
@@ -408,10 +404,7 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
             const SizedBox(height: 16),
             Text(I18n.of(context).uploading),
             const SizedBox(height: 16),
-            Button(
-              onPressed: _close,
-              child: Text(I18n.of(context).cancel),
-            ),
+            Button(onPressed: _close, child: Text(I18n.of(context).cancel)),
           ],
         ),
       ),
@@ -425,11 +418,7 @@ class _SauceNaoModalState extends State<SauceNaoModal> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              FluentIcons.error,
-              size: 48,
-              color: Colors.red,
-            ),
+            Icon(FluentIcons.error, size: 48, color: Colors.red),
             const SizedBox(height: 12),
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -600,10 +589,7 @@ class _PixivIllustThumbnailState extends State<_PixivIllustThumbnail> {
       color: FluentTheme.of(context).resources.cardBackgroundFillColorDefault,
       alignment: Alignment.center,
       child: failed
-          ? Text(
-              ':(',
-              style: FluentTheme.of(context).typography.title,
-            )
+          ? Text(':(', style: FluentTheme.of(context).typography.title)
           : const SizedBox(
               width: 16,
               height: 16,

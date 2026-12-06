@@ -15,29 +15,28 @@
  */
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/models/user_preview.dart';
-import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
 import 'package:pixez/page/picture/user_follow_button.dart';
 import 'package:pixez/page/user/user_store.dart';
 import 'package:pixez/page/user/users_page.dart';
 
-class PainterCard extends StatefulWidget {
+class PainterCard extends ConsumerStatefulWidget {
   final UserPreviews user;
   final bool isNovel;
   const PainterCard({Key? key, required this.user, this.isNovel = false})
-      : super(key: key);
+    : super(key: key);
 
   @override
-  State<PainterCard> createState() => _PainterCardState();
+  ConsumerState<PainterCard> createState() => _PainterCardState();
 }
 
-class _PainterCardState extends State<PainterCard> {
+class _PainterCardState extends ConsumerState<PainterCard> {
   late bool isNovel = widget.isNovel;
   late UserPreviews _user = widget.user;
 
@@ -50,27 +49,29 @@ class _PainterCardState extends State<PainterCard> {
 
   @override
   Widget build(BuildContext context) {
+    final userState = ref.watch(userStoreProvider(_user.user.id, _user.user));
     return InkWell(
       onTap: () async {
-        await Navigator.of(context, rootNavigator: true)
-            .push(MaterialPageRoute(builder: (BuildContext context) {
-          if (isNovel) {
-            return NovelUsersPage(
-              id: _user.user.id,
-            );
-          }
-          return UsersPage(
-            id: _user.user.id,
-            userStore: UserStore(_user.user.id, null, _user.user),
-          );
-        }));
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(
+            builder: (BuildContext context) {
+              if (isNovel) {
+                return NovelUsersPage(id: _user.user.id);
+              }
+              return UsersPage(id: _user.user.id);
+            },
+          ),
+        );
         setState(() {});
       },
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: Container(
           child: Column(
-            children: [_buildPreviewSlivers(context), buildPadding(context)],
+            children: [
+              _buildPreviewSlivers(context),
+              buildPadding(context, userState),
+            ],
           ),
         ),
       ),
@@ -101,18 +102,19 @@ class _PainterCardState extends State<PainterCard> {
                                   padding: const EdgeInsets.all(8.0),
                                   child: Text(
                                     _user.novels[i].title,
-                                    style:
-                                        Theme.of(context).textTheme.titleSmall,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall,
                                     maxLines: 3,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                              )
+                              ),
                             ],
                           ),
                         )
                       : Container(),
-                )
+                ),
             ],
           )
         : Row(
@@ -122,7 +124,7 @@ class _PainterCardState extends State<PainterCard> {
                   child: i < _user.illusts.length
                       ? AspectRatio(
                           aspectRatio: 1.0,
-                          child: Observer(
+                          child: Builder(
                             builder: (_) {
                               final illust = _user.illusts[i];
                               if (illust.hIsNotAllow()) {
@@ -139,12 +141,12 @@ class _PainterCardState extends State<PainterCard> {
                           ),
                         )
                       : Container(),
-                )
+                ),
             ],
           );
   }
 
-  Widget buildPadding(BuildContext context) {
+  Widget buildPadding(BuildContext context, UserState userState) {
     return Padding(
       padding: const EdgeInsets.all(8.0),
       child: Row(
@@ -157,19 +159,19 @@ class _PainterCardState extends State<PainterCard> {
               url: _user.user.profileImageUrls.medium,
               id: _user.user.id,
               onTap: () {
-                Navigator.of(context, rootNavigator: true)
-                    .push(MaterialPageRoute(builder: (BuildContext context) {
-                  if (isNovel) {
-                    return NovelUsersPage(
-                      id: _user.user.id,
-                    );
-                  }
-                  return UsersPage(
-                    id: _user.user.id,
-                    userStore: UserStore(_user.user.id, null, _user.user),
-                    heroTag: this.hashCode.toString(),
-                  );
-                }));
+                Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute(
+                    builder: (BuildContext context) {
+                      if (isNovel) {
+                        return NovelUsersPage(id: _user.user.id);
+                      }
+                      return UsersPage(
+                        id: _user.user.id,
+                        heroTag: this.hashCode.toString(),
+                      );
+                    },
+                  ),
+                );
               },
             ),
           ),
@@ -181,43 +183,18 @@ class _PainterCardState extends State<PainterCard> {
           if (_user.user.isFollowed != null)
             UserFollowButton(
               id: _user.user.id,
-              followed: _user.user.isFollowed!,
+              followed: userState.isFollow,
               onPressed: () async {
-                try {
-                  if (_user.user.isFollowed!) {
-                    await apiClient.postUnFollowUser(_user.user.id);
-                    if (mounted) {
-                      setState(() {
-                        _user.user.isFollowed = false;
-                      });
-                    }
-                  } else {
-                    await apiClient.postFollowUser(_user.user.id, 'public');
-                    if (mounted) {
-                      setState(() {
-                        _user.user.isFollowed = true;
-                      });
-                    }
-                  }
-                } catch (e) {}
+                await ref
+                    .read(userStoreProvider(_user.user.id, _user.user).notifier)
+                    .follow(needPrivate: false);
               },
-              onConfirm: (follow, restrict) async {
-                try {
-                  if (follow) {
-                    await apiClient.postFollowUser(_user.user.id, restrict);
-                  } else {
-                    await apiClient.postUnFollowUser(_user.user.id);
-                  }
-                  if (mounted) {
-                    setState(() {
-                      _user.user.isFollowed = follow;
-                    });
-                  }
-                } catch (e) {
-                  print(e);
-                }
+              onConfirm: (follow, restrict) {
+                ref
+                    .read(userStoreProvider(_user.user.id, _user.user).notifier)
+                    .followWithRestrict(follow, restrict);
               },
-            )
+            ),
         ],
       ),
     );

@@ -62,7 +62,7 @@ class SpotlightCard extends StatelessWidget {
                   height: 150.0,
                   cacheManager: pixivCacheManager,
                 ),
-              )
+              ),
             ],
           ),
         ),

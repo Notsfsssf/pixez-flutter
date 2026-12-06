@@ -44,40 +44,46 @@ class _ReportItemsPageState extends State<ReportItemsPage> {
       content: Stack(
         children: [
           ListView.builder(
-              itemBuilder: (context, index) {
-                final title = items[index];
-                return Container(
-                  color: index == _selectItem
-                      ? FluentTheme.of(context).accentColor.withValues(alpha: 255 * 0.5)
-                      : Colors.transparent,
-                  child: ListTile(
-                    title: Text(title),
-                    onPressed: () {
-                      setState(() {
-                        _selectItem = index;
-                      });
-                    },
-                  ),
-                );
-              },
-              itemCount: items.length),
+            itemBuilder: (context, index) {
+              final title = items[index];
+              return Container(
+                color: index == _selectItem
+                    ? FluentTheme.of(context).accentColor
+                          .withValues(alpha: 255 * 0.5)
+                    : Colors.transparent,
+                child: ListTile(
+                  title: Text(title),
+                  onPressed: () {
+                    setState(() {
+                      _selectItem = index;
+                    });
+                  },
+                ),
+              );
+            },
+            itemCount: items.length,
+          ),
           Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(vertical: 32.0, horizontal: 16),
+              padding: const EdgeInsets.symmetric(
+                vertical: 32.0,
+                horizontal: 16,
+              ),
               child: FilledButton(
                 onPressed: () async {
                   BotToast.showLoading();
                   await widget.onSubmit();
                   BotToast.closeAllLoading();
                   Navigator.of(context).pop();
-                  BotToast.showText(text: I18n.ofContext().thanks_for_your_feedback);
+                  BotToast.showText(
+                    text: I18n.ofContext().thanks_for_your_feedback,
+                  );
                 },
                 child: Text(I18n.ofContext().submit),
               ),
             ),
-          )
+          ),
         ],
       ),
     );

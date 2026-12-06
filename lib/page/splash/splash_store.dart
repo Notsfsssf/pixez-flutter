@@ -14,57 +14,64 @@
  *
  */
 
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/hoster.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/onezero_response.dart';
+import 'package:pixez/store/user_setting.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'splash_store.freezed.dart';
 part 'splash_store.g.dart';
 
-class SplashStore = _SplashStoreBase with _$SplashStore;
+@freezed
+abstract class SplashState with _$SplashState {
+  const factory SplashState({
+    @Default("= w =") String helloWord,
+    @Default(ImageHost) String host,
+    OnezeroResponse? onezeroResponse,
+  }) = _SplashState;
+}
 
-abstract class _SplashStoreBase with Store {
-  final String OK_TEXT = '♪^∀^●)ノ';
-  @observable
-  String helloWord = "= w =";
-  String host = ImageHost;
-  @observable
-  OnezeroResponse? onezeroResponse;
+@Riverpod(keepAlive: true)
+class SplashStore extends _$SplashStore {
+  static const String OK_TEXT = '♪^∀^●)ノ';
 
-  _SplashStoreBase();
+  @override
+  SplashState build() {
+    return const SplashState();
+  }
 
-  @action
-  hello() async {
+  Future<void> hello() async {
     maybeFetch();
     Future.delayed(Duration(seconds: 2), () {
-      helloWord = 'w(ﾟДﾟ)w';
+      state = state.copyWith(helloWord: 'w(ﾟДﾟ)w');
     });
   }
 
-  maybeFetch() async {
-    if (!userSetting.needsCompatibleDnsFetch || helloWord == OK_TEXT) return;
+  void maybeFetch() {
+    if (!ref.read(userSettingProvider).needsCompatibleDnsFetch ||
+        state.helloWord == OK_TEXT)
+      return;
     fetch();
   }
 
-  @action
-  fetch() async {
-    if (helloWord == OK_TEXT ||
-        host != ImageHost ||
-        !userSetting.needsCompatibleDnsFetch ||
-        userSetting.pictureSource != ImageHost)
+  Future<void> fetch() async {
+    if (state.helloWord == OK_TEXT ||
+        state.host != ImageHost ||
+        !ref.read(userSettingProvider).needsCompatibleDnsFetch ||
+        ref.read(userSettingProvider).pictureSource != ImageHost)
       return;
     try {
       await Hoster.dnsQueryAll();
     } catch (e) {}
-    this.host = Hoster.iPximgNet();
-    helloWord = OK_TEXT;
+    state = state.copyWith(host: Hoster.iPximgNet(), helloWord: OK_TEXT);
   }
 
-  setHost(String value) {
-    host = value;
-    if (host == ImageHost) {
-      helloWord = ' w(ﾟДﾟ)w ';
+  void setHost(String value) {
+    state = state.copyWith(host: value);
+    if (state.host == ImageHost) {
+      state = state.copyWith(helloWord: ' w(ﾟДﾟ)w ');
       maybeFetch();
     }
   }
