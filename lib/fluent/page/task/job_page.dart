@@ -238,24 +238,16 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
             CommandBarButton(
               label: Text(I18n.of(context).retry_failed_tasks),
               onPressed: () async {
-                final results = await taskPersistProvider.getAllAccount();
-                results.forEach((element) {
-                  if (element.status == 3) {
-                    _retryJob(element);
-                  }
-                });
+                await fetcher.retryTasks(3);
+                if (!mounted) return;
                 initMethod();
               },
             ),
             CommandBarButton(
               label: Text(I18n.of(context).retry_seed_task),
               onPressed: () async {
-                final results = await taskPersistProvider.getAllAccount();
-                results.forEach((element) {
-                  if (element.status == 0) {
-                    _retryJob(element);
-                  }
-                });
+                await fetcher.retryTasks(0);
+                if (!mounted) return;
                 initMethod();
               },
             ),
@@ -263,11 +255,10 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
               label: Text(I18n.of(context).clear_completed_tasks),
               onPressed: () async {
                 final results = await taskPersistProvider.getAllAccount();
-                results.forEach((element) {
-                  if (element.status == 2) {
-                    _deleteJob(element);
-                  }
-                });
+                await Future.wait(results
+                    .where((element) => element.status == 2)
+                    .map(_deleteJob));
+                if (!mounted) return;
                 initMethod();
               },
             )
@@ -519,20 +510,19 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
   }
 
   Future _deleteJob(TaskPersist persist) async {
-    await taskPersistProvider.remove(persist.id!);
+    final id = persist.id;
+    if (id != null) await taskPersistProvider.remove(id);
     fetcher.jobMaps.remove(persist.url);
     fetcher.queue.removeWhere((element) => element.url == persist.url);
+    if (!mounted) return;
     setState(() {
       _list.removeWhere((element) => element.id == persist.id);
     });
   }
 
   Future _retryJob(TaskPersist persist) async {
-    if (persist.status == 2) return;
-    await _deleteJob(persist);
-    final taskPersist = persist;
-    await taskPersistProvider.insert(taskPersist);
-    await fetcher.save(persist.url, taskPersist.toIllusts(), persist.fileName);
+    await fetcher.retryTask(persist);
+    if (!mounted) return;
     _refresh();
   }
 }
