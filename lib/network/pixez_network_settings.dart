@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:pixez/er/hoster.dart';
+import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/network/network_mode.dart';
 import 'package:rhttp/rhttp.dart' as r;
 
@@ -102,7 +103,9 @@ class PixezNetworkSettings {
     final proxySettings = proxyUrl == null
         ? null
         : r.ProxySettings.proxy(proxyUrl);
-    if (mode == NetworkMode.http3 && host == imageHost) return http3();
+    if (mode == NetworkMode.http3 && isOfficialImageSource(host)) {
+      return http3();
+    }
     if (mode == NetworkMode.standard || host != imageHost) {
       return proxySettings == null
           ? null
@@ -110,6 +113,13 @@ class PixezNetworkSettings {
     }
     return compatible(proxySettings: proxySettings);
   }
+
+  /// Pixiv-owned image hosts are served by the Cloudflare edges over HTTP/3,
+  /// so the official image host qualifies however it is written.
+  static bool isOfficialImageSource(String? source) =>
+      const {imageHost, imageStaticHost}.contains(
+        PixivImageSource.sourceHost(source),
+      );
 
   static r.ClientSettings http3() {
     final addresses = http3EdgeAddresses;

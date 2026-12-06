@@ -4,6 +4,25 @@ import 'package:pixez/network/network_mode.dart';
 class PixivImageSource {
   static const String imageHost = 'i.pximg.net';
 
+  /// The host of [source] once scheme, leading `//`, and letter case are
+  /// normalized; null when it does not parse to a host.
+  static String? sourceHost(String? source) {
+    final trimmed = source?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final normalized = trimmed.startsWith('//')
+        ? 'https:$trimmed'
+        : trimmed.contains('://')
+        ? trimmed
+        : 'https://$trimmed';
+    try {
+      final uri = Uri.parse(normalized);
+      if (uri.host.isEmpty) return null;
+      return uri.host.toLowerCase();
+    } on FormatException {
+      return null;
+    }
+  }
+
   static String resolve(
     String url, {
     required NetworkMode networkMode,
