@@ -81,7 +81,7 @@ class PixivImage extends StatefulWidget {
 
   static Future<void> generatePixivCache() async {
     final userSetting = appContainer.read(userSettingProvider);
-    final client = await r.RhttpCompatibleClient.createSync(
+    final client = await r.RhttpCompatibleClient.create(
       settings: PixezNetworkSettings.forImages(
         userSetting.pictureSource,
         userSetting.networkMode,

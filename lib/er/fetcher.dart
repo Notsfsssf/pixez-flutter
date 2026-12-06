@@ -310,7 +310,7 @@ entryPoint(SendMessage message) async {
   await Hoster.initMap();
   Hoster.dnsQueryFetcher();
   final dio = Dio();
-  final client = await r.RhttpCompatibleClient.createSync(
+  final client = await r.RhttpCompatibleClient.create(
     settings: PixezNetworkSettings.forImages(
       currentPictureSource,
       currentNetworkMode,
@@ -338,7 +338,7 @@ entryPoint(SendMessage message) async {
         currentNetworkMode = reload.networkMode;
         currentPictureSource = reload.source ?? PixezNetworkSettings.imageHost;
         currentProxyUrl = reload.proxyUrl;
-        final newClient = await r.RhttpCompatibleClient.createSync(
+        final newClient = await r.RhttpCompatibleClient.create(
           settings: PixezNetworkSettings.forImages(
             currentPictureSource,
             currentNetworkMode,

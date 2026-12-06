@@ -116,6 +116,12 @@ class PixezNetworkSettings {
     return r.ClientSettings(
       httpVersionPref: r.HttpVersionPref.http3,
       proxySettings: const r.ProxySettings.noProxy(),
+      // A dropped QUIC handshake would otherwise hang forever: the QUIC
+      // connector has no connect timeout, so bound the whole request.
+      timeoutSettings: const r.TimeoutSettings(
+        connectTimeout: Duration(seconds: 15),
+        timeout: Duration(minutes: 3),
+      ),
       tlsSettings: const r.TlsSettings(
         verifyCertificates: true,
         rootCertSource: r.RootCertSource.webpki,
@@ -127,6 +133,7 @@ class PixezNetworkSettings {
           oauthHost: addresses,
           accountHost: addresses,
           imageHost: addresses,
+          imageStaticHost: addresses,
         },
       ),
     );
