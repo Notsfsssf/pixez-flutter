@@ -4,8 +4,11 @@ use crate::utils::socket_addr::SocketAddrDigester;
 use base64::Engine;
 use chrono::Duration;
 use flutter_rust_bridge::{frb, DartFnFuture};
+use hickory_proto::op::{Message, MessageType, OpCode, Query, ResponseCode};
+use hickory_proto::rr::{rdata::svcb::SvcParamValue, DNSClass, Name as DnsName, RData, RecordType};
 use reqwest::cookie::Jar;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::header::{ACCEPT, AGE, CONTENT_TYPE};
 use reqwest::{tls, Certificate, Url};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::{EchConfig, EchMode};
@@ -13,7 +16,6 @@ use rustls::crypto::aws_lc_rs::hpke::ALL_SUPPORTED_SUITES;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, EchConfigListBytes, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, Error as TlsError, RootCertStore, SignatureScheme};
-use serde_json::Value;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr;
@@ -22,8 +24,9 @@ use std::time::{Duration as StdDuration, Instant};
 use tokio::sync::RwLock;
 pub use tokio_util::sync::CancellationToken;
 
-const ALIDNS_RESOLVE_ENDPOINT: &str = "https://223.5.5.5/resolve";
-const ECH_BOOTSTRAP_HOST: &str = "cloudflare-ech.com";
+const ALIDNS_DOH_ENDPOINT: &str = "https://223.5.5.5/dns-query";
+const DNS_MESSAGE_MEDIA_TYPE: &str = "application/dns-message";
+const ECH_BOOTSTRAP_HOST: &str = "cloudflare-ech.com.";
 
 #[derive(Clone)]
 pub struct ClientSettings {
@@ -773,7 +776,7 @@ impl EchTransport {
             .map_err(|e| RhttpError::RhttpUnknownError(e.to_string()))?;
 
         Ok(Self {
-            lookup_url: lookup_url.unwrap_or(ALIDNS_RESOLVE_ENDPOINT).to_owned(),
+            lookup_url: lookup_url.unwrap_or(ALIDNS_DOH_ENDPOINT).to_owned(),
             client,
         })
     }
@@ -788,7 +791,7 @@ impl EchTransport {
         })
     }
 
-    fn lookup_request(&self, host: &str) -> Result<reqwest::RequestBuilder, RhttpError> {
+    fn lookup_request(&self, query: &Query) -> Result<reqwest::RequestBuilder, RhttpError> {
         let endpoint = Url::parse(&self.lookup_url).map_err(|error| {
             RhttpError::RhttpUnknownError(format!("Invalid ECH lookup URL: {error}"))
         })?;
@@ -802,25 +805,28 @@ impl EchTransport {
                 "Invalid ECH lookup URL".to_string(),
             ));
         }
-        let accept = if endpoint.as_str() == ALIDNS_RESOLVE_ENDPOINT {
-            "application/json"
-        } else {
-            "application/dns-json"
-        };
+        let mut message = Message::new(0, MessageType::Query, OpCode::Query);
+        message.metadata.recursion_desired = true;
+        message.add_query(query.clone());
+        let bytes = message.to_vec().map_err(|e| {
+            RhttpError::RhttpUnknownError(format!("Could not encode ECH DNS query: {e}"))
+        })?;
+        let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
         let mut url = endpoint.clone();
-        let custom_params = endpoint
-            .query_pairs()
-            .filter(|(key, _)| key != "name" && key != "type");
+        let custom_params = endpoint.query_pairs().filter(|(key, _)| key != "dns");
         url.query_pairs_mut()
             .clear()
             .extend_pairs(custom_params)
-            .append_pair("name", host)
-            .append_pair("type", "HTTPS");
-        Ok(self.client.get(url).header("accept", accept))
+            .append_pair("dns", &encoded);
+        Ok(self.client.get(url).header(ACCEPT, DNS_MESSAGE_MEDIA_TYPE))
     }
 
     async fn lookup_https_ech(&self, host: &str) -> Result<ParsedHttpsEch, RhttpError> {
-        let response = self.lookup_request(host)?.send().await.map_err(|error| {
+        let name = DnsName::from_ascii(host).map_err(|e| {
+            RhttpError::RhttpUnknownError(format!("Invalid ECH DNS query name: {e}"))
+        })?;
+        let query = Query::query(name, RecordType::HTTPS);
+        let response = self.lookup_request(&query)?.send().await.map_err(|error| {
             RhttpError::RhttpUnknownError(format!(
                 "ECH request failed: {}",
                 full_error_chain(&error)
@@ -834,12 +840,28 @@ impl EchTransport {
             )));
         }
 
+        let headers = response.headers();
+        let media_type = headers
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok());
+        if !media_type.is_some_and(|value| value.eq_ignore_ascii_case(DNS_MESSAGE_MEDIA_TYPE)) {
+            return Err(RhttpError::RhttpUnknownError(format!(
+                "Unexpected ECH DNS response content type: {media_type:?}"
+            )));
+        }
+        let age = headers
+            .get(AGE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(0);
         let body = response
             .bytes()
             .await
             .map_err(|e| RhttpError::RhttpUnknownError(format!("ECH body read failed: {e}")))?;
 
-        parse_https_ech_response(body.as_ref())
+        let mut parsed = parse_https_ech_response(&body, &query)?;
+        parsed.ttl = parsed.ttl.saturating_sub(StdDuration::from_secs(age));
+        Ok(parsed)
     }
 }
 
@@ -853,63 +875,46 @@ fn full_error_chain(err: &(dyn std::error::Error + 'static)) -> String {
     parts.join(" -> ")
 }
 
-fn parse_https_ech_response(body: &[u8]) -> Result<ParsedHttpsEch, RhttpError> {
-    let payload: Value = serde_json::from_slice(body)
-        .map_err(|e| RhttpError::RhttpUnknownError(format!("Invalid ECH DNS JSON: {e}")))?;
-
-    let status = payload
-        .get("Status")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| {
-            RhttpError::RhttpUnknownError("ECH DNS response missing Status".to_string())
-        })?;
-    if status != 0 {
+fn parse_https_ech_response(body: &[u8], query: &Query) -> Result<ParsedHttpsEch, RhttpError> {
+    let message = Message::from_vec(body)
+        .map_err(|e| RhttpError::RhttpUnknownError(format!("Invalid ECH DNS message: {e}")))?;
+    let metadata = message.metadata;
+    if metadata.response_code != ResponseCode::NoError {
         return Err(RhttpError::RhttpUnknownError(format!(
-            "ECH DNS response returned status {status}"
+            "ECH DNS response returned status {}",
+            metadata.response_code
         )));
     }
+    if metadata.message_type != MessageType::Response
+        || metadata.op_code != OpCode::Query
+        || metadata.truncation
+        || message.queries.as_slice() != std::slice::from_ref(query)
+    {
+        return Err(RhttpError::RhttpUnknownError(
+            "Unexpected or truncated ECH DNS response".to_string(),
+        ));
+    }
 
-    let answers = payload
-        .get("Answer")
-        .and_then(Value::as_array)
-        .ok_or_else(|| {
-            RhttpError::RhttpUnknownError("ECH DNS response missing Answer".to_string())
-        })?;
-
-    for answer in answers {
-        let Some(ttl) = answer.get("TTL").and_then(Value::as_u64) else {
+    for answer in message.answers {
+        let RData::HTTPS(record) = answer.data else {
             continue;
         };
-        let Some(data) = answer.get("data").and_then(Value::as_str) else {
+        if answer.dns_class != DNSClass::IN || record.0.svc_priority == 0 {
             continue;
-        };
-        let Some(encoded_ech) = extract_ech_param(data) else {
-            continue;
-        };
-
-        let ech = base64::engine::general_purpose::STANDARD
-            .decode(encoded_ech)
-            .map_err(|e| RhttpError::RhttpUnknownError(format!("Invalid ECH base64: {e}")))?;
-        return Ok(ParsedHttpsEch {
-            ech,
-            ttl: StdDuration::from_secs(ttl),
-        });
+        }
+        for (_, param) in record.0.svc_params {
+            if let SvcParamValue::EchConfigList(ech) = param {
+                return Ok(ParsedHttpsEch {
+                    ech: ech.0,
+                    ttl: StdDuration::from_secs(u64::from(answer.ttl)),
+                });
+            }
+        }
     }
 
     Err(RhttpError::RhttpUnknownError(
         "ECH DNS response did not include an ech parameter".to_string(),
     ))
-}
-
-fn extract_ech_param(data: &str) -> Option<&str> {
-    let value = data
-        .split_ascii_whitespace()
-        .skip(2)
-        .find_map(|param| param.strip_prefix("ech="))?;
-    if let Some(quoted) = value.strip_prefix('"') {
-        return quoted.strip_suffix('"');
-    }
-    Some(value)
 }
 
 #[cfg(test)]
@@ -918,43 +923,49 @@ mod tests {
 
     #[test]
     fn builds_default_and_custom_ech_queries() {
+        let query = Query::query(
+            DnsName::from_ascii(ECH_BOOTSTRAP_HOST).unwrap(),
+            RecordType::HTTPS,
+        );
         let default = EchTransport::new(None).unwrap();
-        let default_request = default
-            .lookup_request(ECH_BOOTSTRAP_HOST)
-            .unwrap()
-            .build()
-            .unwrap();
+        let default_request = default.lookup_request(&query).unwrap().build().unwrap();
         assert_eq!(
             default_request.url().as_str(),
-            "https://223.5.5.5/resolve?name=cloudflare-ech.com&type=HTTPS"
+            "https://223.5.5.5/dns-query?dns=AAABAAABAAAAAAAADmNsb3VkZmxhcmUtZWNoA2NvbQAAQQAB"
         );
-        assert_eq!(default_request.headers()["accept"], "application/json");
+        assert_eq!(default_request.headers()[ACCEPT], DNS_MESSAGE_MEDIA_TYPE);
 
         let custom =
-            EchTransport::new(Some("https://resolver.example/dns-query?type=A&cd=1")).unwrap();
-        let custom_request = custom
-            .lookup_request(ECH_BOOTSTRAP_HOST)
-            .unwrap()
-            .build()
-            .unwrap();
+            EchTransport::new(Some("https://resolver.example/dns-query?dns=old&cd=1")).unwrap();
+        let custom_request = custom.lookup_request(&query).unwrap().build().unwrap();
         assert_eq!(
             custom_request.url().as_str(),
-            "https://resolver.example/dns-query?cd=1&name=cloudflare-ech.com&type=HTTPS"
+            "https://resolver.example/dns-query?cd=1&dns=AAABAAABAAAAAAAADmNsb3VkZmxhcmUtZWNoA2NvbQAAQQAB"
         );
-        assert_eq!(custom_request.headers()["accept"], "application/dns-json");
+        assert_eq!(custom_request.headers()[ACCEPT], DNS_MESSAGE_MEDIA_TYPE);
     }
 
     #[test]
-    fn parses_quoted_and_unquoted_ech_records() {
-        for ech_param in ["ech=YQ==", "ech=\"YQ==\""] {
-            let response = serde_json::json!({
-                "Status": 0,
-                "Answer": [{"TTL": 300, "data": format!("1 . alpn=h3,h2 {ech_param}")}],
-            });
-            let parsed = parse_https_ech_response(response.to_string().as_bytes()).unwrap();
-            assert_eq!(parsed.ech, b"a");
-            assert_eq!(parsed.ttl, StdDuration::from_secs(300));
-        }
+    fn parses_ech_from_alidns_wire_response() {
+        let query = Query::query(
+            DnsName::from_ascii(ECH_BOOTSTRAP_HOST).unwrap(),
+            RecordType::HTTPS,
+        );
+        // Captured AliDNS response with a compressed answer name and an EDNS record.
+        let response = base64::engine::general_purpose::STANDARD
+            .decode(concat!(
+                "AACBgAABAAEAAAABDmNsb3VkZmxhcmUtZWNoA2NvbQAAQQABwAwAQQABAAAAhQCIAAEA",
+                "AAEABgJoMwJoMgAEAAhoEgp2aBILdgAFAEcARf4NAEHdACAAIErGogoXTyaA7jhLVVqixT",
+                "KF1h7jhpS/sh4jPDa+9RxtAAQAAQABABJjbG91ZGZsYXJlLWVjaC5jb20AAAAGACAmBkcA",
+                "AAAAAAAAAABoEgp2JgZHAAAAAAAAAAAAaBILdgAAKQTQAAAAAAAA",
+            ))
+            .unwrap();
+        let parsed = parse_https_ech_response(&response, &query).unwrap();
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD.encode(parsed.ech),
+            "AEX+DQBB3QAgACBKxqIKF08mgO44S1VaosUyhdYe44aUv7IeIzw2vvUcbQAEAAEAAQASY2xvdWRmbGFyZS1lY2guY29tAAA="
+        );
+        assert_eq!(parsed.ttl, StdDuration::from_secs(133));
     }
 }
 

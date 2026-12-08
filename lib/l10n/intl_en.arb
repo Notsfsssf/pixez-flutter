@@ -360,7 +360,7 @@
   "proxy_address_description": "Enter an HTTP, HTTPS, or SOCKS5 proxy address. Leave empty to use the system proxy.",
   "proxy_address_invalid": "Enter a valid proxy address, such as http://127.0.0.1:7890.",
   "ech_lookup_url": "ECH lookup address",
-  "ech_lookup_url_description": "Enhanced connection uses this HTTPS endpoint to look up ECH records in DNS JSON format. Clear the field to use AliDNS.",
+  "ech_lookup_url_description": "Enhanced connection uses this address to look up ECH configs. Enter an HTTPS endpoint that supports DNS over HTTPS (RFC 8484) or leave it blank to use AliDNS.",
   "ech_lookup_url_invalid": "Enter a valid HTTPS URL.",
   "network_mode_standard": "Standard connection",
   "network_mode_standard_message": "Recommended for most networks.",

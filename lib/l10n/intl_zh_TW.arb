@@ -353,7 +353,7 @@
   "network_mode_http3": "HTTP/3 直連",
   "network_mode_http3_message": "TCP 被重置、但 UDP 443 可通時嘗試。透過 QUIC 直連，不使用代理。",
   "ech_lookup_url": "ECH 查詢位址",
-  "ech_lookup_url_description": "增強連線透過此位址查詢 ECH 設定。請輸入支援 DNS JSON 格式的 HTTPS 位址，留空則使用阿里 DNS。",
+  "ech_lookup_url_description": "增強連線透過此位址查詢 ECH 設定。請輸入支援 DNS over HTTPS（RFC 8484）的 HTTPS 位址，留空則使用阿里 DNS。",
   "ech_lookup_url_invalid": "請輸入有效的 HTTPS 位址。",
   "network_mode_standard": "標準連線",
   "network_mode_standard_message": "建議大多數網路環境使用。",

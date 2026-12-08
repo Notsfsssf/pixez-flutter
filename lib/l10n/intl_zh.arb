@@ -360,7 +360,7 @@
   "proxy_address_description": "请输入 HTTP、HTTPS 或 SOCKS5 代理地址，留空则跟随系统代理。",
   "proxy_address_invalid": "请输入有效的代理地址，例如 http://127.0.0.1:7890。",
   "ech_lookup_url": "ECH 查询地址",
-  "ech_lookup_url_description": "增强连接通过此地址查询 ECH 配置。请输入支持 DNS JSON 格式的 HTTPS 地址，留空则使用阿里 DNS。",
+  "ech_lookup_url_description": "增强连接通过此地址查询 ECH 配置。请输入支持 DNS over HTTPS（RFC 8484）的 HTTPS 地址，留空则使用阿里 DNS。",
   "ech_lookup_url_invalid": "请输入有效的 HTTPS 地址。",
   "network_mode_standard": "标准连接",
   "network_mode_standard_message": "大多数网络环境推荐使用。",

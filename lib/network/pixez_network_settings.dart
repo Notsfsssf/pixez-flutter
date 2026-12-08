@@ -11,7 +11,7 @@ class PixezNetworkSettings {
   static const accountHost = 'accounts.pixiv.net';
   static const imageHost = 'i.pximg.net';
   static const imageStaticHost = 's.pximg.net';
-  static const defaultEchLookupUrl = 'https://223.5.5.5/resolve';
+  static const defaultEchLookupUrl = 'https://223.5.5.5/dns-query';
 
   /// Cloudflare anycast addresses. Pixiv is selected by SNI, so any reachable
   /// edge can serve the API and image hosts over HTTP/3.

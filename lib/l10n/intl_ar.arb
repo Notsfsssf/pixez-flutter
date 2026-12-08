@@ -323,7 +323,7 @@
   "proxy_address_description": "أدخل عنوان وكيل HTTP أو HTTPS أو SOCKS5. اتركه فارغًا لاستخدام وكيل النظام.",
   "proxy_address_invalid": "أدخل عنوان وكيل صالحًا، مثل http://127.0.0.1:7890.",
   "ech_lookup_url": "عنوان البحث عن ECH",
-  "ech_lookup_url_description": "يستخدم الاتصال المحسّن نقطة نهاية HTTPS هذه للبحث عن سجلات ECH في DNS بتنسيق JSON. امسح الحقل لاستخدام AliDNS.",
+  "ech_lookup_url_description": "يستخدم الاتصال المحسّن هذا العنوان للبحث عن إعدادات ECH. أدخل عنوان HTTPS يدعم DNS عبر HTTPS ‏(RFC 8484)، أو اتركه فارغًا لاستخدام AliDNS.",
   "ech_lookup_url_invalid": "أدخل عنوان HTTPS صالحًا.",
   "network_mode_standard": "الاتصال القياسي",
   "network_mode_standard_message": "موصى به لمعظم الشبكات.",
