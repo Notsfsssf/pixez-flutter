@@ -14,6 +14,7 @@
  *
  */
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -21,6 +22,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/user_detail.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/page/history/history_store.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'user_store.freezed.dart';
@@ -105,6 +107,7 @@ class UserStore extends _$UserStore {
   }
 
   Future<void> firstFetch() async {
+    final visitTime = DateTime.now().millisecondsSinceEpoch;
     try {
       state = state.copyWith(errorMessage: null);
       Response response = await apiClient.getUser(id);
@@ -115,6 +118,9 @@ class UserStore extends _$UserStore {
         userDetail: userDetail,
         user: userDetail.user,
         isFollow: userDetail.user.isFollowed ?? false,
+      );
+      unawaited(
+        ref.read(historyProvider).recordArtist(userDetail.user, visitTime),
       );
     } on DioException catch (e) {
       if (!ref.mounted) return;

@@ -106,16 +106,14 @@ class DataExportPage extends ConsumerWidget {
           Icons.photo_library_outlined,
           () async {
             try {
-              await ref.read(historyProvider.notifier).fetch();
-              await ref.read(historyProvider.notifier).exportData(context);
+              await ref.read(historyProvider).exportData(context);
             } catch (e) {
               print(e);
             }
           },
           () async {
             try {
-              await ref.read(historyProvider.notifier).fetch();
-              await ref.read(historyProvider.notifier).importData();
+              await ref.read(historyProvider).importData();
             } catch (e) {
               print(e);
               BotToast.showText(text: e.toString());

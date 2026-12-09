@@ -14,6 +14,7 @@
  *
  */
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -58,6 +59,7 @@ class IllustStore extends _$IllustStore {
   }
 
   Future<void> fetch() async {
+    final visitTime = DateTime.now().millisecondsSinceEpoch;
     state = state.copyWith(errorMessage: null);
     final illusts = state.illusts;
     if (illusts == null || illusts.caption.isEmpty) {
@@ -103,9 +105,7 @@ class IllustStore extends _$IllustStore {
     }
     final current = state.illusts;
     if (current != null) {
-      try {
-        History.insertIllust(current);
-      } catch (e) {}
+      unawaited(ref.read(historyProvider).recordIllust(current, visitTime));
     }
     if (current?.series != null && state.illustSeriesDetailResponse == null) {
       try {
