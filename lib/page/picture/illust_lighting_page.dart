@@ -32,6 +32,7 @@ import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/component/star_icon.dart';
 import 'package:pixez/er/illust_cacher.dart';
 import 'package:pixez/er/leader.dart';
+import 'package:pixez/translation/manga_reader_translation.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/models/ban_illust_id.dart';
@@ -131,6 +132,7 @@ class IllustVerticalPage extends ConsumerStatefulWidget {
 
 class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
     with AutomaticKeepAliveClientMixin {
+  final _translation = MangaDetailTranslation();
   late ScrollController _scrollController;
   late EasyRefreshController _refreshController;
   bool tempView = false;
@@ -208,6 +210,7 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
 
   @override
   void dispose() {
+    _translation.dispose();
     _scrollController.dispose();
     _refreshController.dispose();
     _focusNode.dispose();
@@ -228,6 +231,9 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (supportsMangaTranslation(illustState.illusts) &&
+                      illustState.errorMessage == null)
+                    _translation.button(_scrollController),
                   DetailJumpButton(
                     anchorKey: _detailKey,
                     scrollController: _scrollController,
@@ -579,28 +585,34 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
                         PhotoZoomPage(index: 0, illusts: data),
                       );
                     },
-                    child: NullHero(
-                      tag: widget.heroString,
-                      child: PixivImage(
-                        url,
-                        fade: false,
-                        width: MediaQuery.of(context).size.width,
-                        cacheHeaderData: PixEzCacheHeaderData(
-                          key: '${data.id}_0',
-                          quality: IllustQualityExtension.fromValue(
-                            data.type == "manga"
-                                ? ref.read(userSettingProvider).mangaQuality
-                                : ref.read(userSettingProvider).pictureQuality,
+                    child: _translation.image(
+                      data,
+                      0,
+                      NullHero(
+                        tag: widget.heroString,
+                        child: PixivImage(
+                          url,
+                          fade: false,
+                          width: MediaQuery.of(context).size.width,
+                          cacheHeaderData: PixEzCacheHeaderData(
+                            key: '${data.id}_0',
+                            quality: IllustQualityExtension.fromValue(
+                              data.type == "manga"
+                                  ? ref.read(userSettingProvider).mangaQuality
+                                  : ref
+                                        .read(userSettingProvider)
+                                        .pictureQuality,
+                            ),
                           ),
+                          placeWidget: (url != data.imageUrls.medium)
+                              ? PixivImage(
+                                  data.imageUrls.medium,
+                                  width: MediaQuery.of(context).size.width,
+                                  placeWidget: placeWidget,
+                                  fade: false,
+                                )
+                              : placeWidget,
                         ),
-                        placeWidget: (url != data.imageUrls.medium)
-                            ? PixivImage(
-                                data.imageUrls.medium,
-                                width: MediaQuery.of(context).size.width,
-                                placeWidget: placeWidget,
-                                fade: false,
-                              )
-                            : placeWidget,
                       ),
                     ),
                   );
@@ -621,7 +633,11 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
                         PhotoZoomPage(index: index, illusts: data),
                       );
                     },
-                    child: _buildIllustsItem(index, data, height),
+                    child: _translation.image(
+                      data,
+                      index,
+                      _buildIllustsItem(index, data, height),
+                    ),
                   );
                 }, childCount: data.metaPages.length),
               ),
