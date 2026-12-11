@@ -6,7 +6,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/export_tag_history_data.dart';
-import 'package:pixez/file_service.dart';
+import 'package:pixez/file_service_plugin.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'book_tag_store.freezed.dart';
@@ -61,7 +61,7 @@ class BookTagStore extends _$BookTagStore {
   }
 
   Future<void> importData() async {
-    final result = await FileService.pickFileBytes(
+    final result = await FileServicePlugin.pickFileBytes(
       mimeType: 'application/json',
       allowedExtensions: ['json'],
     );
@@ -84,7 +84,7 @@ class BookTagStore extends _$BookTagStore {
     if (Platform.isIOS) {
       await Sharer.exportUint8List(context, uint8List, '${EXPORT_TYPE}.json');
     } else {
-      await FileService.saveFileAs(
+      await FileServicePlugin.saveFileAs(
         data: uint8List,
         fileName: '${EXPORT_TYPE}.json',
         mimeType: 'application/json',

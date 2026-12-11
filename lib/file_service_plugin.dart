@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:pixez_saf/pixez_saf.dart';
 
-class FileService {
+class FileServicePlugin {
   static final _safApi = SafApi();
 
   /// 弹窗选择文件并读取其二进制字节。

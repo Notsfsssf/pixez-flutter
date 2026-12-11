@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/novel_persist.dart';
 import 'package:pixez/models/novel_recom_response.dart';
-import 'package:pixez/file_service.dart';
+import 'package:pixez/file_service_plugin.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'novel_history_store.freezed.dart';
@@ -75,7 +75,7 @@ class NovelHistoryStore extends _$NovelHistoryStore {
   }
 
   Future<void> importData() async {
-    final result = await FileService.pickFileBytes(
+    final result = await FileServicePlugin.pickFileBytes(
       mimeType: 'application/json',
       allowedExtensions: ['json'],
     );
@@ -104,7 +104,7 @@ class NovelHistoryStore extends _$NovelHistoryStore {
     if (Platform.isIOS) {
       await Sharer.exportUint8List(context, uint8List, "novelpersist.json");
     } else {
-      await FileService.saveFileAs(
+      await FileServicePlugin.saveFileAs(
         data: uint8List,
         fileName: 'novelpersist.json',
         mimeType: 'application/json',

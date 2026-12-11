@@ -39,7 +39,7 @@ import 'package:pixez/page/novel/series/novel_series_page.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
 import 'package:pixez/page/novel/viewer/image_text.dart';
 import 'package:pixez/page/novel/viewer/novel_store.dart';
-import 'package:pixez/file_service.dart';
+import 'package:pixez/file_service_plugin.dart';
 import 'package:pixez/store/mute_store.dart';
 import 'package:pixez/store/user_setting.dart';
 import 'package:pixez_text_processing/pixez_text_processing.dart';
@@ -721,7 +721,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
     if (_novelState.novelTextResponse == null) return;
     if (Platform.isAndroid) {
       final data = _novelState.novelTextResponse!.text;
-      final saved = await FileService.saveFileAs(
+      final saved = await FileServicePlugin.saveFileAs(
         data: utf8.encode(data),
         fileName: "${_novelState.novel!.title.trim().toLegal()}.txt",
         mimeType: 'text/plain',
