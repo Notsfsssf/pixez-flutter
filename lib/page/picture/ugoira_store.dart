@@ -27,8 +27,7 @@ import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/models/ugoira_metadata_response.dart';
 import 'package:pixez/network/api_client.dart';
-import 'package:pixez/document_plugin.dart';
-import 'package:pixez_saf/pixez_saf.dart';
+import 'package:pixez/file_service_plugin.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_store.dart';
 import 'package:pixez/store/save_store.dart';
@@ -72,20 +71,21 @@ class UgoiraStore extends _$UgoiraStore {
         zipFileName = applySingleFolder(illusts, zipFileName);
         if (Platform.isAndroid) {
           try {
-            String? uriString = await SAFPlugin.createFile(
-              zipFileName,
-              "application/zip",
+            final saved = await FileServicePlugin.saveBytesAs(
+              data: data,
+              fileName: zipFileName,
+              mimeType: 'application/zip',
             );
-            uriString!;
-            await SAFPlugin.writeUri(uriString, data);
-            BotToast.showText(text: "export success");
+            BotToast.showText(
+              text: saved ? "export success" : "export cancelled",
+            );
             return;
           } catch (e) {
             BotToast.showText(text: "export cancelled");
             return;
           }
         }
-        final success = await DocumentPlugin.save(data, zipFileName);
+        final success = await FileServicePlugin.saveBytes(data, zipFileName);
         if (success == true) {
           BotToast.showText(text: "export success");
         } else {
@@ -132,8 +132,11 @@ class UgoiraStore extends _$UgoiraStore {
           outputPath: gifFile.path,
         );
         saved = Platform.isWindows
-            ? await DocumentPlugin.save(await gifFile.readAsBytes(), targetName)
-            : await DocumentPlugin.saveFromPath(gifFile.path, targetName);
+            ? await FileServicePlugin.saveBytes(
+                await gifFile.readAsBytes(),
+                targetName,
+              )
+            : await FileServicePlugin.saveFile(gifFile.path, targetName);
       } finally {
         await tempDir.delete(recursive: true);
       }
