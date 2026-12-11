@@ -61,7 +61,7 @@ class BookTagStore extends _$BookTagStore {
   }
 
   Future<void> importData() async {
-    final result = await FileServicePlugin.pickFileBytes(
+    final result = await FileServicePlugin.pickBytes(
       mimeType: 'application/json',
       allowedExtensions: ['json'],
     );
@@ -84,7 +84,7 @@ class BookTagStore extends _$BookTagStore {
     if (Platform.isIOS) {
       await Sharer.exportUint8List(context, uint8List, '${EXPORT_TYPE}.json');
     } else {
-      await FileServicePlugin.saveFileAs(
+      await FileServicePlugin.saveBytesAs(
         data: uint8List,
         fileName: '${EXPORT_TYPE}.json',
         mimeType: 'application/json',

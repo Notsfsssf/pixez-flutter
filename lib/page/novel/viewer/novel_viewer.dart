@@ -721,7 +721,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
     if (_novelState.novelTextResponse == null) return;
     if (Platform.isAndroid) {
       final data = _novelState.novelTextResponse!.text;
-      final saved = await FileServicePlugin.saveFileAs(
+      final saved = await FileServicePlugin.saveBytesAs(
         data: utf8.encode(data),
         fileName: "${_novelState.novel!.title.trim().toLegal()}.txt",
         mimeType: 'text/plain',

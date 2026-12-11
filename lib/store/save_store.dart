@@ -22,7 +22,7 @@ import 'dart:typed_data';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pixez/document_plugin.dart';
+import 'package:pixez/file_service_plugin.dart';
 import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/er/toaster.dart';
@@ -307,7 +307,7 @@ class SaveStore {
     if (Platform.isAndroid || Platform.isWindows || Platform.isLinux) {
       try {
         String targetFileName = applySingleFolder(illusts, fileName);
-        final isExist = await DocumentPlugin.exist(targetFileName);
+        final isExist = await FileServicePlugin.exists(targetFileName);
         if (isExist! && !redo) {
           streamController.add(
             SaveStream(SaveState.ALREADY, illusts, index: index),
@@ -344,19 +344,19 @@ class SaveStore {
         }
 
         if (userSetting.isClearOldFormatFile)
-          DocumentPlugin.save(
+          FileServicePlugin.saveBytes(
             uint8list,
             fileName,
             clearOld: userSetting.isClearOldFormatFile,
           );
         else
-          DocumentPlugin.save(uint8list, fileName);
+          FileServicePlugin.saveBytes(uint8list, fileName);
       } catch (e) {
         print(e);
       }
       return;
     } else {
-      DocumentPlugin.save(uint8list, fileName);
+      FileServicePlugin.saveBytes(uint8list, fileName);
     }
   }
 
@@ -444,9 +444,9 @@ class SaveStore {
   }) async {
     if (Platform.isIOS) {
       //IOS APP STORE REVIEW
-      final status = await DocumentPlugin.permissionStatus() ?? false;
+      final status = await FileServicePlugin.checkPermission() ?? false;
       if (!status) {
-        await DocumentPlugin.requestPermission();
+        await FileServicePlugin.requestPermission();
       }
     }
     String memType;

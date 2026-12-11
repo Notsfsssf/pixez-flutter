@@ -164,7 +164,7 @@ class MuteStore extends _$MuteStore {
     if (Platform.isIOS) {
       await Sharer.exportUint8List(context, uint8List, fileName);
     } else {
-      await FileServicePlugin.saveFileAs(
+      await FileServicePlugin.saveBytesAs(
         data: uint8List,
         fileName: fileName,
         mimeType: 'application/json',
@@ -173,7 +173,7 @@ class MuteStore extends _$MuteStore {
   }
 
   Future<void> importFile() async {
-    final uri = await FileServicePlugin.pickFileBytes(
+    final uri = await FileServicePlugin.pickBytes(
       mimeType: 'application/json',
       allowedExtensions: ['json'],
     );
