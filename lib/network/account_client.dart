@@ -133,12 +133,14 @@ class AccountClient {
         ),
       );
     }
+    final settings = appContainer.read(userSettingProvider);
     final compatibleClient = await r.RhttpCompatibleClient.create(
       settings: PixezNetworkSettings.forHost(
         BASE_API_URL_HOST,
-        appContainer.read(userSettingProvider).oauthNetworkMode,
-        echLookupUrl: appContainer.read(userSettingProvider).echLookupUrl,
-        proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
+        settings.oauthNetworkMode,
+        echLookupUrl: settings.echLookupUrl,
+        echLookupDomain: settings.echLookupDomain,
+        proxyUrl: settings.proxyUrl,
       ),
     );
     dio.httpClientAdapter = ConversionLayerAdapter(compatibleClient);

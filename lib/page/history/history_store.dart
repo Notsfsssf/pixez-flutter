@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/lprinter.dart';
+import 'package:pixez/er/prefer.dart';
 import 'package:pixez/er/sharer.dart';
 import 'package:pixez/models/browsing_history.dart';
 import 'package:pixez/models/illust.dart';
@@ -14,6 +15,22 @@ final historyEntriesProvider = FutureProvider.autoDispose
     .family<List<HistoryEntry>, String>((ref, word) {
       return ref.watch(historyProvider).storage.entries(word);
     });
+
+final historyImageModeProvider = NotifierProvider<HistoryImageMode, bool>(
+  HistoryImageMode.new,
+);
+
+class HistoryImageMode extends Notifier<bool> {
+  static const _key = 'history_image_mode';
+
+  @override
+  bool build() => Prefer.getBool(_key) ?? false;
+
+  Future<void> toggle() async {
+    state = !state;
+    await Prefer.setBool(_key, state);
+  }
+}
 
 class History {
   History(this.ref);

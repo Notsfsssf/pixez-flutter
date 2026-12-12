@@ -1,437 +1,417 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:pixez/component/pixiv_image.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/network/network_mode.dart';
-import 'package:pixez/network/pixez_network_settings.dart';
-import 'package:pixez/page/splash/splash_store.dart';
+import 'package:pixez/page/network/network_preferences.dart';
 import 'package:pixez/store/user_setting.dart';
 
 class NetworkPage extends ConsumerStatefulWidget {
   final bool? automaticallyImplyLeading;
 
-  const NetworkPage({Key? key, this.automaticallyImplyLeading})
-    : super(key: key);
+  const NetworkPage({super.key, this.automaticallyImplyLeading});
 
   @override
-  _NetworkPageState createState() => _NetworkPageState();
+  ConsumerState<NetworkPage> createState() => _NetworkPageState();
 }
 
-class _NetworkPageState extends ConsumerState<NetworkPage> {
-  late bool _automaticallyImplyLeading;
-  late TextEditingController _textEditingController;
-
+class _NetworkPageState extends ConsumerState<NetworkPage>
+    with NetworkSettingsActions<NetworkPage> {
   @override
-  void initState() {
-    _textEditingController = TextEditingController(
-      text: ref.read(userSettingProvider).pictureSource,
+  Widget build(BuildContext context) {
+    final settings = ref.watch(userSettingProvider);
+    final labels = I18n.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: widget.automaticallyImplyLeading ?? false,
+        title: Text(labels.network),
+        actions: [
+          if (applying)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 20),
+              child: SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: labels.save,
+                ),
+              ),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: 680,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 16),
+                  child: Text(
+                    labels.network_tip,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 4,
+                    bottom: 10,
+                  ),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      labels.network_mode,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                _SettingsCard(
+                  child: Column(
+                    children: [
+                      for (final service in NetworkService.values) ...[
+                        if (service != NetworkService.values.first)
+                          const Divider(height: 1, indent: 72, endIndent: 16),
+                        _SettingRow(
+                          icon: service == NetworkService.api
+                              ? Icons.collections_outlined
+                              : Icons.key_outlined,
+                          title: service.title(labels),
+                          value: service.mode(settings).title(labels),
+                          onTap: applying ? null : () => selectMode(service),
+                          accent: true,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (settings.networkMode.allowsImageSource) ...[
+                  const SizedBox(height: 12),
+                  _SettingsCard(
+                    child: _SettingRow(
+                      icon: Icons.image_outlined,
+                      title: labels.image_site,
+                      value: networkAddressSummary(settings.pictureSource),
+                      onTap: applying ? null : editImageSource,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                _SettingsCard(
+                  child: ExpansionTile(
+                    key: const PageStorageKey('network-advanced'),
+                    initiallyExpanded: true,
+                    tilePadding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 2,
+                    ),
+                    leading: const Icon(Icons.tune_rounded),
+                    title: Text(labels.network_advanced),
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    children: [
+                      const Divider(height: 1),
+                      for (final address in NetworkAddress.forSettings(
+                        settings,
+                      ))
+                        _SettingRow(
+                          icon: address == NetworkAddress.proxy
+                              ? Icons.route_outlined
+                              : Icons.dns_outlined,
+                          title: address.title(labels),
+                          value: address.summary(labels, settings),
+                          onTap: applying ? null : () => editAddress(address),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
-    _automaticallyImplyLeading = widget.automaticallyImplyLeading ?? false;
-    super.initState();
   }
 
   @override
-  void dispose() {
-    _textEditingController.dispose();
-    super.dispose();
+  Future<NetworkMode?> pickMode(NetworkService service, NetworkMode current) {
+    return showModalBottomSheet<NetworkMode>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) {
+        final labels = I18n.of(context);
+        final theme = Theme.of(context);
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      service.title(labels),
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+                RadioGroup<NetworkMode>(
+                  groupValue: current,
+                  onChanged: (mode) => Navigator.pop(context, mode ?? current),
+                  child: Column(
+                    children: [
+                      for (final mode in NetworkMode.selectableValues)
+                        RadioListTile<NetworkMode>(
+                          value: mode,
+                          toggleable: true,
+                          selected: mode == current,
+                          selectedTileColor:
+                              theme.colorScheme.secondaryContainer,
+                          activeColor: theme.colorScheme.onSecondaryContainer,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          controlAffinity: ListTileControlAffinity.trailing,
+                          title: Text(mode.title(labels)),
+                          subtitle: Text(mode.description(labels)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Future<String?> pickAddress(NetworkAddress address, String? current) {
+    final fieldKey = GlobalKey<FormFieldState<String>>();
+    return showDialog<String>(
+      context: context,
+      builder: (context) {
+        final labels = I18n.of(context);
+        void save() {
+          final field = fieldKey.currentState!;
+          if (field.validate())
+            Navigator.pop(context, field.value?.trim() ?? '');
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          title: Text(address.title(labels)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(address.description(labels)),
+              const SizedBox(height: 16),
+              TextFormField(
+                key: fieldKey,
+                initialValue: current,
+                autofocus: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                decoration: InputDecoration(
+                  hintText: address.hint,
+                  border: const OutlineInputBorder(),
+                  errorMaxLines: 4,
+                ),
+                validator: (value) => address.validate(labels, value),
+                onFieldSubmitted: (_) => save(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(labels.cancel),
+            ),
+            FilledButton(onPressed: save, child: Text(labels.save)),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Future<String?> pickImageSource(String current) => showDialog<String>(
+    context: context,
+    builder: (_) => _ImageSourceDialog(current: current),
+  );
+
+  @override
+  void showSaveError(String title) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$title · ${I18n.of(context).failed}')),
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Card.filled(
+    margin: EdgeInsets.zero,
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    clipBehavior: Clip.antiAlias,
+    semanticContainer: false,
+    child: child,
+  );
+}
+
+class _SettingRow extends StatelessWidget {
+  const _SettingRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onTap,
+    this.accent = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final VoidCallback? onTap;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      enabled: onTap != null,
+      onTap: onTap,
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 4),
+      leading: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: accent
+            ? BoxDecoration(
+                color: colors.secondaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              )
+            : null,
+        child: Icon(
+          icon,
+          size: 22,
+          color: accent ? colors.onSecondaryContainer : colors.onSurfaceVariant,
+        ),
+      ),
+      title: Text(title),
+      subtitle: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: const Icon(Icons.chevron_right, size: 20),
+    );
+  }
+}
+
+class _ImageSourceDialog extends StatefulWidget {
+  const _ImageSourceDialog({required this.current});
+
+  final String current;
+
+  @override
+  State<_ImageSourceDialog> createState() => _ImageSourceDialogState();
+}
+
+class _ImageSourceDialogState extends State<_ImageSourceDialog> {
+  late ImageSourceChoice _choice;
+  late String _customSource;
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
+
+  @override
+  void initState() {
+    super.initState();
+    _choice = ImageSourceChoice.fromSource(widget.current);
+    _customSource = _choice == ImageSourceChoice.custom ? widget.current : '';
+  }
+
+  void _save() {
+    if (_choice == ImageSourceChoice.custom &&
+        !_fieldKey.currentState!.validate())
+      return;
+    Navigator.pop(context, _choice.host ?? _customSource.trim());
   }
 
   @override
   Widget build(BuildContext context) {
-    final userSetting = ref.watch(userSettingProvider);
-    return Scaffold(
-      body: ListView(
-        children: [
-          AppBar(
-            backgroundColor: Colors.transparent,
-            iconTheme: IconThemeData(
-              color: Theme.of(context).textTheme.bodyLarge!.color,
-            ),
-            automaticallyImplyLeading: _automaticallyImplyLeading,
-            elevation: 0.0,
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Text(
-              I18n.of(context).network,
-              style: Theme.of(context).textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.0),
-            child: Text(
-              I18n.of(context).network_tip,
-              style: TextStyle(fontSize: 12.0, color: Colors.grey),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const Padding(padding: EdgeInsets.symmetric(vertical: 5.0)),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: _buildNetworkModeSetting(context, userSetting),
-          ),
-          Visibility(
-            visible: userSetting.networkMode.allowsImageSource,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Card(
-                child: Column(
-                  children: [
-                    ListTile(
-                      title: Text(
-                        I18n.of(context).image_site,
-                        style: TextStyle(
-                          color: Theme.of(context).textTheme.bodyLarge!.color,
-                        ),
-                      ),
-                      trailing: IconButton(
-                        icon: Icon(Icons.refresh_outlined),
-                        onPressed: () async {
-                          ref
-                              .read(userSettingProvider.notifier)
-                              .setPictureSource(ImageHost);
-                          final splashStore = ref.read(
-                            splashStoreProvider.notifier,
-                          );
-                          splashStore.setHost(ImageHost);
-                          splashStore.maybeFetch();
-                        },
-                      ),
-                    ),
-                    ListTile(
-                      title: Text(
-                        I18n.of(context).default_title,
-                        style: TextStyle(
-                          color: Theme.of(context).textTheme.bodyLarge!.color,
-                        ),
-                      ),
-                      selected: userSetting.pictureSource == ImageHost,
-                      selectedTileColor: Theme.of(context)
-                          .colorScheme
-                          .secondary,
-                      onTap: () async {
-                        ref
-                            .read(userSettingProvider.notifier)
-                            .setPictureSource(ImageHost);
-                        final splashStore = ref.read(
-                          splashStoreProvider.notifier,
-                        );
-                        splashStore.setHost(ImageHost);
-                        splashStore.maybeFetch();
-                      },
-                    ),
-                    ListTile(
-                      title: Text(
-                        ImageCatHost,
-                        style: TextStyle(
-                          color: Theme.of(context).textTheme.bodyLarge!.color,
-                        ),
-                      ),
-                      selected: userSetting.pictureSource == ImageCatHost,
-                      selectedTileColor: Theme.of(context)
-                          .colorScheme
-                          .secondary,
-                      onTap: () async {
-                        ref
-                            .read(userSettingProvider.notifier)
-                            .setPictureSource(ImageCatHost);
-                        ref
-                            .read(splashStoreProvider.notifier)
-                            .setHost(ImageCatHost);
-                      },
-                    ),
-                    ListTile(
-                      selected:
-                          userSetting.pictureSource != ImageHost &&
-                          userSetting.pictureSource != ImageCatHost,
-                      selectedTileColor: Theme.of(context)
-                          .colorScheme
-                          .secondary,
-                      title: Theme(
-                        data: Theme.of(context).copyWith(
-                          primaryColor: Theme.of(context).colorScheme.secondary,
-                        ),
-                        child: TextField(
-                          maxLines: 1,
-                          controller: _textEditingController,
-                          decoration: InputDecoration(
-                            hintText: 'Host',
-                            suffixIcon: IconButton(
-                              onPressed: () async {
-                                if (_textEditingController.text.isEmpty) return;
-                                if (_textEditingController.text.trim().contains(
-                                  " ",
-                                )) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text("illegal"),
-                                      backgroundColor: Colors.red,
-                                    ),
-                                  );
-                                  return;
-                                }
-                                final host = _textEditingController.text.trim();
-                                await ref
-                                    .read(userSettingProvider.notifier)
-                                    .setPictureSource(host);
-                                FocusScope.of(context)
-                                    .requestFocus(FocusNode());
-                              },
-                              icon: Icon(Icons.check, color: Colors.black),
-                            ),
-                            labelText: I18n.of(context).custom_host,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+    final labels = I18n.of(context);
+    return AlertDialog(
+      scrollable: true,
+      title: Text(labels.image_site),
+      content: RadioGroup<ImageSourceChoice>(
+        groupValue: _choice,
+        onChanged: (value) {
+          if (value != null) setState(() => _choice = value);
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final option in ImageSourceChoice.values)
+              RadioListTile<ImageSourceChoice>(
+                value: option,
+                contentPadding: EdgeInsets.zero,
+                title: Text(option.title(labels)),
+                subtitle: option.host == null ? null : Text(option.host!),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNetworkModeSetting(
-    BuildContext context,
-    UserSettingState userSetting,
-  ) {
-    return Card(
-      child: Column(
-        children: [
-          ListTile(
-            title: Text(I18n.of(context).network_mode),
-            subtitle: Text(I18n.of(context).network_mode_restart_may_required),
-          ),
-          ListTile(
-            title: Text(I18n.of(context).proxy_address),
-            subtitle: Text(
-              userSetting.proxyUrl ?? I18n.of(context).proxy_address_system,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.edit_outlined),
-            onTap: _editProxyUrl,
-          ),
-          ListTile(
-            title: Text(I18n.of(context).ech_lookup_url),
-            subtitle: Text(
-              userSetting.echLookupUrl ??
-                  PixezNetworkSettings.defaultEchLookupUrl,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.edit_outlined),
-            onTap: _editEchLookupUrl,
-          ),
-          _buildModeGroup(
-            context,
-            title: I18n.of(context).network_mode_oauth,
-            groupValue: userSetting.oauthNetworkMode,
-            onChanged: (value) => ref
-                .read(userSettingProvider.notifier)
-                .setOAuthNetworkMode(value),
-          ),
-          Divider(height: 1),
-          _buildModeGroup(
-            context,
-            title: I18n.of(context).network_mode_api_service,
-            groupValue: userSetting.networkMode,
-            onChanged: (value) =>
-                ref.read(userSettingProvider.notifier).setNetworkMode(value),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _editProxyUrl() async {
-    final fieldKey = GlobalKey<FormFieldState<String>>();
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        final labels = I18n.of(context);
-
-        void save() {
-          final field = fieldKey.currentState;
-          if (field != null && field.validate()) {
-            Navigator.of(context).pop(field.value?.trim() ?? '');
-          }
-        }
-
-        return AlertDialog(
-          title: Text(labels.proxy_address),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(labels.proxy_address_description),
-              const SizedBox(height: 8),
+            if (_choice == ImageSourceChoice.custom)
               TextFormField(
-                key: fieldKey,
-                initialValue: ref.read(userSettingProvider).proxyUrl,
+                key: _fieldKey,
+                initialValue: _customSource,
                 autofocus: true,
                 autocorrect: false,
+                enableSuggestions: false,
                 keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 decoration: const InputDecoration(
-                  hintText: 'http://127.0.0.1:7890',
+                  hintText: 'https://example.org/images',
+                  border: OutlineInputBorder(),
+                  errorMaxLines: 4,
                 ),
-                onFieldSubmitted: (_) => save(),
-                validator: (value) {
-                  final url = (value ?? '').trim();
-                  if (url.isNotEmpty &&
-                      !PixezNetworkSettings.isValidProxyUrl(url)) {
-                    return labels.proxy_address_invalid;
-                  }
-                  return null;
-                },
+                onChanged: (text) => _customSource = text,
+                validator: (text) =>
+                    PixivImageSource.isValidSource((text ?? '').trim())
+                    ? null
+                    : labels.image_source_invalid,
+                onFieldSubmitted: (_) => _save(),
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(labels.cancel),
-            ),
-            FilledButton(onPressed: save, child: Text(labels.save)),
           ],
-        );
-      },
-    );
-    if (value == null) return;
-    try {
-      await ref.read(userSettingProvider.notifier).setProxyUrl(value);
-    } catch (_) {
-      if (!mounted) return;
-      final labels = I18n.of(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${labels.proxy_address} · ${labels.failed}')),
-      );
-    }
-  }
-
-  Future<void> _editEchLookupUrl() async {
-    final fieldKey = GlobalKey<FormFieldState<String>>();
-    final value = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        final labels = I18n.of(context);
-
-        void save() {
-          final field = fieldKey.currentState;
-          if (field != null && field.validate()) {
-            Navigator.of(context).pop(field.value?.trim() ?? '');
-          }
-        }
-
-        return AlertDialog(
-          title: Text(labels.ech_lookup_url),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(labels.ech_lookup_url_description),
-              const SizedBox(height: 8),
-              TextFormField(
-                key: fieldKey,
-                initialValue: ref.read(userSettingProvider).echLookupUrl,
-                autofocus: true,
-                autocorrect: false,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  hintText: PixezNetworkSettings.defaultEchLookupUrl,
-                ),
-                onFieldSubmitted: (_) => save(),
-                validator: (value) {
-                  final url = (value ?? '').trim();
-                  if (url.isNotEmpty &&
-                      !PixezNetworkSettings.isValidEchLookupUrl(url)) {
-                    return labels.ech_lookup_url_invalid;
-                  }
-                  return null;
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(labels.cancel),
-            ),
-            FilledButton(onPressed: save, child: Text(labels.save)),
-          ],
-        );
-      },
-    );
-    if (value == null) return;
-    try {
-      await ref.read(userSettingProvider.notifier).setEchLookupUrl(value);
-    } catch (_) {
-      if (!mounted) return;
-      final labels = I18n.of(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${labels.ech_lookup_url} · ${labels.failed}')),
-      );
-    }
-  }
-
-  Widget _buildModeGroup(
-    BuildContext context, {
-    required String title,
-    required NetworkMode groupValue,
-    required Future Function(NetworkMode value) onChanged,
-  }) {
-    return Column(
-      children: [
-        ListTile(title: Text(title)),
-        RadioGroup<NetworkMode>(
-          groupValue: groupValue,
-          onChanged: (value) async {
-            if (value == null || value == groupValue) return;
-            await onChanged(value);
-          },
-          child: Column(
-            children: NetworkMode.selectableValues.map((mode) {
-              return RadioListTile<NetworkMode>(
-                value: mode,
-                title: Text(_networkModeTitle(context, mode)),
-                subtitle: Text(_networkModeMessage(context, mode)),
-              );
-            }).toList(),
-          ),
         ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(labels.cancel),
+        ),
+        FilledButton(onPressed: _save, child: Text(labels.save)),
       ],
     );
-  }
-
-  String _networkModeTitle(BuildContext context, NetworkMode mode) {
-    switch (mode) {
-      case NetworkMode.compat:
-        return I18n.of(context).network_mode_compat;
-      case NetworkMode.ech:
-        return I18n.of(context).network_mode_ech;
-      case NetworkMode.http3:
-        return I18n.of(context).network_mode_http3;
-      case NetworkMode.standard:
-        return I18n.of(context).network_mode_standard;
-    }
-  }
-
-  String _networkModeMessage(BuildContext context, NetworkMode mode) {
-    switch (mode) {
-      case NetworkMode.compat:
-        return I18n.of(context).network_mode_compat_message;
-      case NetworkMode.ech:
-        return I18n.of(context).network_mode_ech_message;
-      case NetworkMode.http3:
-        return I18n.of(context).network_mode_http3_message;
-      case NetworkMode.standard:
-        return I18n.of(context).network_mode_standard_message;
-    }
   }
 }

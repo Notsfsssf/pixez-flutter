@@ -26,6 +26,7 @@ import 'package:pixez/constants.dart';
 import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/er/hoster.dart';
+import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
@@ -79,6 +80,7 @@ abstract class UserSettingState with _$UserSettingState {
     @Default(NetworkMode.ech) NetworkMode networkMode,
     @Default(NetworkMode.ech) NetworkMode oauthNetworkMode,
     String? echLookupUrl,
+    String? echLookupDomain,
     String? proxyUrl,
     @Default(false) bool singleFolder,
     @Default(false) bool overSanityLevelFolder,
@@ -162,6 +164,7 @@ class UserSetting extends _$UserSetting {
   static const String API_NETWORK_MODE_KEY = "network_mode_app_api_pixiv_net";
   static const String OAUTH_NETWORK_MODE_KEY =
       "network_mode_oauth_secure_pixiv_net";
+  static const String ECH_LOOKUP_DOMAIN_KEY = 'ech_lookup_domain';
   static const String ECH_LOOKUP_URL_KEY = 'ech_lookup_url';
   static const String PROXY_URL_KEY = 'proxy_url';
   static const String LEGACY_DISABLE_BYPASS_SNI_KEY = "disable_bypass_sni";
@@ -320,9 +323,33 @@ class UserSetting extends _$UserSetting {
     state = state.copyWith(defaultPrivateLike: v);
   }
 
-  Future<void> setPictureSource(String value) async {
-    await prefs.setString(PICTURE_SOURCE_KEY, value);
-    state = state.copyWith(pictureSource: value);
+  Future<void> setPictureSource(String value) {
+    return _updateNetworkSettings(() async {
+      if (!state.networkMode.allowsImageSource) return;
+      final source = value.trim();
+      if (!PixivImageSource.isValidSource(source)) {
+        throw ArgumentError.value(value, 'value', 'Invalid image source');
+      }
+      final previous = state.pictureSource;
+      final stored = prefs.getString(PICTURE_SOURCE_KEY);
+      try {
+        if (!await prefs.setString(PICTURE_SOURCE_KEY, source)) {
+          throw StateError('Could not save the image source');
+        }
+        state = state.copyWith(pictureSource: source);
+        await PixivImage.generatePixivCache();
+      } catch (_) {
+        state = state.copyWith(pictureSource: previous);
+        if (stored == null) {
+          await prefs.remove(PICTURE_SOURCE_KEY);
+        } else {
+          await prefs.setString(PICTURE_SOURCE_KEY, stored);
+        }
+        rethrow;
+      }
+      ref.read(splashStoreProvider.notifier).setHost(source);
+      ref.read(fetcherProvider).reloadNetwork();
+    });
   }
 
   Future<void> setSaveMode(int value) async {
@@ -395,10 +422,6 @@ class UserSetting extends _$UserSetting {
     final topMode = prefs.getBool(IS_TOPMODE_KEY) ?? false;
     final langNum = prefs.getInt(LANGUAGE_NUM_KEY) ?? 0;
     await _restoreNetworkMode();
-    final networkMode = state.networkMode;
-    final source = networkMode.allowsImageSource
-        ? (prefs.getString(PICTURE_SOURCE_KEY) ?? ImageHost)
-        : ImageHost;
     ApiClient.Accept_Language = languageList[langNum];
     await _applyNetworkClients();
     apiClient.httpClient.options.headers[HttpHeaders.acceptLanguageHeader] =
@@ -418,7 +441,6 @@ class UserSetting extends _$UserSetting {
       isAMOLED: amoled,
       isTopMode: topMode,
       languageNum: langNum,
-      pictureSource: source,
       locale: locale,
       crossAdapt: crossAdaptValue,
       hCrossAdapt: hCrossAdaptValue,
@@ -430,8 +452,9 @@ class UserSetting extends _$UserSetting {
       padMode: prefs.getInt(PAD_MODE_KEY) ?? 0,
     );
     await Hoster.initMap();
+    ref.read(splashStoreProvider.notifier).setHost(state.pictureSource);
     state = state.copyWith(themeInitState: 1);
-    appContainer.read(fetcherProvider).start(source);
+    appContainer.read(fetcherProvider).start(state.pictureSource);
   }
 
   Future<void> _applyNetworkClients({
@@ -465,6 +488,7 @@ class UserSetting extends _$UserSetting {
         lookupUrl != null && PixezNetworkSettings.isValidEchLookupUrl(lookupUrl)
         ? lookupUrl
         : null;
+    final lookupDomain = prefs.getString(ECH_LOOKUP_DOMAIN_KEY);
     final proxy = prefs.getString(PROXY_URL_KEY)?.trim();
     final proxyUrl = proxy != null && PixezNetworkSettings.isValidProxyUrl(proxy)
         ? proxy
@@ -472,13 +496,29 @@ class UserSetting extends _$UserSetting {
     state = state.copyWith(
       networkMode: networkMode,
       oauthNetworkMode: oauthNetworkMode,
+      pictureSource: _pictureSourceForMode(networkMode),
       echLookupUrl: echLookupUrl,
+      echLookupDomain:
+          lookupDomain != null &&
+              PixezNetworkSettings.isValidEchLookupDomain(lookupDomain)
+          ? lookupDomain
+          : null,
       proxyUrl: proxyUrl,
     );
     await prefs.setString(API_NETWORK_MODE_KEY, networkMode.code);
     await prefs.setString(OAUTH_NETWORK_MODE_KEY, oauthNetworkMode.code);
     await prefs.remove(NETWORK_MODE_KEY);
     await prefs.remove(LEGACY_DISABLE_BYPASS_SNI_KEY);
+  }
+
+  String _pictureSourceForMode(NetworkMode mode) {
+    if (!mode.allowsImageSource) return ImageHost;
+    final source = prefs.getString(PICTURE_SOURCE_KEY)?.trim();
+    // Older releases accepted URLs with a query or fragment and used just
+    // their authority and path when rewriting images.
+    return source != null && PixivImageSource.sourceHost(source) != null
+        ? source
+        : ImageHost;
   }
 
   NetworkMode _restoreMode(String key, NetworkMode fallback) {
@@ -591,9 +631,6 @@ class UserSetting extends _$UserSetting {
         fontSize: state.novelFontsize,
       ),
     );
-    appContainer
-        .read(splashStoreProvider.notifier)
-        .setHost(state.pictureSource);
     if (Platform.isAndroid) {
       try {
         await SecurePlugin.configSecureWindow(state.nsfwMask);
@@ -684,18 +721,9 @@ class UserSetting extends _$UserSetting {
   Future<void> setNetworkMode(NetworkMode value) async {
     await _updateNetworkSettings(() async {
       await prefs.setString(API_NETWORK_MODE_KEY, value.code);
-      if (!value.allowsImageSource) {
-        state = state.copyWith(networkMode: value, pictureSource: ImageHost);
-        appContainer
-            .read(splashStoreProvider.notifier)
-            .setHost(ImageHost);
-      } else {
-        final source = prefs.getString(PICTURE_SOURCE_KEY) ?? ImageHost;
-        state = state.copyWith(networkMode: value, pictureSource: source);
-        appContainer
-            .read(splashStoreProvider.notifier)
-            .setHost(source);
-      }
+      final source = _pictureSourceForMode(value);
+      state = state.copyWith(networkMode: value, pictureSource: source);
+      ref.read(splashStoreProvider.notifier).setHost(source);
       await _applyNetworkClients();
       appContainer.read(fetcherProvider).reloadNetwork();
     });
@@ -727,6 +755,27 @@ class UserSetting extends _$UserSetting {
         throw StateError('Could not save the ECH lookup URL');
       }
       state = state.copyWith(echLookupUrl: url);
+      await _applyNetworkClients(echOnly: true);
+    });
+  }
+
+  Future<void> setEchLookupDomain(String value) async {
+    await _updateNetworkSettings(() async {
+      final input = value.trim().toLowerCase();
+      final domain =
+          input.isEmpty || input == PixezNetworkSettings.defaultEchLookupDomain
+          ? null
+          : input;
+      if (domain == state.echLookupDomain) return;
+      if (domain != null &&
+          !PixezNetworkSettings.isValidEchLookupDomain(domain)) {
+        throw ArgumentError.value(value, 'value', 'Invalid ECH lookup domain');
+      }
+      final saved = domain == null
+          ? await prefs.remove(ECH_LOOKUP_DOMAIN_KEY)
+          : await prefs.setString(ECH_LOOKUP_DOMAIN_KEY, domain);
+      if (!saved) throw StateError('Could not save the ECH lookup domain');
+      state = state.copyWith(echLookupDomain: domain);
       await _applyNetworkClients(echOnly: true);
     });
   }

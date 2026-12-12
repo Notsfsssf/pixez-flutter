@@ -34,24 +34,42 @@ class HistoryPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = useTextEditingController();
     final word = useValueListenable(controller).text.trim();
+    final imageMode = ref.watch(historyImageModeProvider);
     return ScaffoldPage(
       header: PageHeader(
         title: Text(I18n.of(context).history),
-        commandBar: TextBox(
-          controller: controller,
-          placeholder: I18n.of(context).search_word_hint,
-          prefix: IconButton(
-            icon: Icon(FluentIcons.delete),
-            onPressed: () async => await _confirmDelete(context, ref),
-          ),
-          suffix: IconButton(
-            icon: Icon(FluentIcons.clear),
-            onPressed: controller.clear,
-          ),
+        commandBar: Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: TextBox(
+                controller: controller,
+                placeholder: I18n.of(context).search_word_hint,
+                prefix: IconButton(
+                  icon: Icon(FluentIcons.delete),
+                  onPressed: () async => await _confirmDelete(context, ref),
+                ),
+                suffix: IconButton(
+                  icon: Icon(FluentIcons.clear),
+                  onPressed: controller.clear,
+                ),
+              ),
+            ),
+            Tooltip(
+              message: I18n.of(context).layout_mode,
+              child: IconButton(
+                icon: Icon(
+                  imageMode ? FluentIcons.list : WindowsIcons.grid_view,
+                ),
+                onPressed: ref.read(historyImageModeProvider.notifier).toggle,
+              ),
+            ),
+          ],
         ),
       ),
       content: HistoryTimeline(
         word: word,
+        imageMode: imageMode,
         itemBuilder: (context, entry, child) {
           void open() => Leader.push(
             context,

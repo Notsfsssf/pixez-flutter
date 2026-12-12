@@ -17,6 +17,7 @@ const _keepDnsSettings = DnsSettings.static();
 const _keepTimeoutSettings = TimeoutSettings();
 const _keepUserAgent = '__rhttp_keep__';
 const _keepEchLookupUrl = '__rhttp_keep__';
+const _keepEchLookupDomain = '__rhttp_keep__';
 
 class ClientSettings {
   /// Base URL to be prefixed to all requests.
@@ -43,6 +44,9 @@ class ClientSettings {
   final bool requireEch;
 
   final String? echLookupUrl;
+
+  /// Domain whose HTTPS record supplies the ECH config. Defaults to cloudflare-ech.com.
+  final String? echLookupDomain;
 
   /// Proxy settings.
   final ProxySettings? proxySettings;
@@ -71,6 +75,7 @@ class ClientSettings {
     this.enableEch = false,
     this.requireEch = false,
     this.echLookupUrl,
+    this.echLookupDomain,
     this.proxySettings,
     this.redirectSettings,
     this.tlsSettings,
@@ -87,6 +92,7 @@ class ClientSettings {
     bool? enableEch,
     bool? requireEch,
     String? echLookupUrl = _keepEchLookupUrl,
+    String? echLookupDomain = _keepEchLookupDomain,
     ProxySettings? proxySettings = _keepProxySettings,
     RedirectSettings? redirectSettings = _keepRedirectSettings,
     TlsSettings? tlsSettings = _keepTlsSettings,
@@ -108,6 +114,9 @@ class ClientSettings {
       echLookupUrl: identical(echLookupUrl, _keepEchLookupUrl)
           ? this.echLookupUrl
           : echLookupUrl,
+      echLookupDomain: identical(echLookupDomain, _keepEchLookupDomain)
+          ? this.echLookupDomain
+          : echLookupDomain,
       proxySettings: identical(proxySettings, _keepProxySettings)
           ? this.proxySettings
           : proxySettings,
@@ -402,6 +411,7 @@ extension ClientSettingsExt on ClientSettings {
       enableEch: enableEch,
       requireEch: requireEch,
       echLookupUrl: echLookupUrl,
+      echLookupDomain: echLookupDomain,
       proxySettings: proxySettings?._toRustType(),
       redirectSettings: redirectSettings?._toRustType(),
       tlsSettings: tlsSettings?._toRustType(),

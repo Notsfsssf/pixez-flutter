@@ -908,6 +908,7 @@ impl SseDecode for crate::api::client::ClientSettings {
         let mut var_enableEch = <bool>::sse_decode(deserializer);
         let mut var_requireEch = <bool>::sse_decode(deserializer);
         let mut var_echLookupUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_echLookupDomain = <Option<String>>::sse_decode(deserializer);
         let mut var_proxySettings =
             <Option<crate::api::client::ProxySettings>>::sse_decode(deserializer);
         let mut var_redirectSettings =
@@ -924,6 +925,7 @@ impl SseDecode for crate::api::client::ClientSettings {
             enable_ech: var_enableEch,
             require_ech: var_requireEch,
             ech_lookup_url: var_echLookupUrl,
+            ech_lookup_domain: var_echLookupDomain,
             proxy_settings: var_proxySettings,
             redirect_settings: var_redirectSettings,
             tls_settings: var_tlsSettings,
@@ -1857,6 +1859,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::client::ClientSettings {
             self.enable_ech.into_into_dart().into_dart(),
             self.require_ech.into_into_dart().into_dart(),
             self.ech_lookup_url.into_into_dart().into_dart(),
+            self.ech_lookup_domain.into_into_dart().into_dart(),
             self.proxy_settings.into_into_dart().into_dart(),
             self.redirect_settings.into_into_dart().into_dart(),
             self.tls_settings.into_into_dart().into_dart(),
@@ -2578,6 +2581,7 @@ impl SseEncode for crate::api::client::ClientSettings {
         <bool>::sse_encode(self.enable_ech, serializer);
         <bool>::sse_encode(self.require_ech, serializer);
         <Option<String>>::sse_encode(self.ech_lookup_url, serializer);
+        <Option<String>>::sse_encode(self.ech_lookup_domain, serializer);
         <Option<crate::api::client::ProxySettings>>::sse_encode(self.proxy_settings, serializer);
         <Option<crate::api::client::RedirectSettings>>::sse_encode(
             self.redirect_settings,

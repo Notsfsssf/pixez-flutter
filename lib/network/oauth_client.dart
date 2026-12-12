@@ -55,12 +55,14 @@ class OAuthClient {
   static final String AUTHORIZATION = "Authorization";
 
   Future<Dio> createDioClient() async {
+    final settings = appContainer.read(userSettingProvider);
     final compatibleClient = await r.RhttpCompatibleClient.create(
       settings: PixezNetworkSettings.forHost(
         BASE_OAUTH_URL_HOST,
-        appContainer.read(userSettingProvider).oauthNetworkMode,
-        echLookupUrl: appContainer.read(userSettingProvider).echLookupUrl,
-        proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
+        settings.oauthNetworkMode,
+        echLookupUrl: settings.echLookupUrl,
+        echLookupDomain: settings.echLookupDomain,
+        proxyUrl: settings.proxyUrl,
       ),
     );
     httpClient.httpClientAdapter = ConversionLayerAdapter(compatibleClient);

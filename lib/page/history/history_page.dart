@@ -32,6 +32,7 @@ class HistoryPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = useTextEditingController();
     final word = useValueListenable(controller).text.trim();
+    final imageMode = ref.watch(historyImageModeProvider);
     return Scaffold(
       appBar: AppBar(
         title: TextField(
@@ -43,6 +44,11 @@ class HistoryPage extends HookConsumerWidget {
         ),
         actions: <Widget>[
           IconButton(icon: Icon(Icons.close), onPressed: controller.clear),
+          IconButton(
+            tooltip: I18n.of(context).layout_mode,
+            icon: Icon(imageMode ? Icons.view_list_outlined : Icons.grid_view),
+            onPressed: ref.read(historyImageModeProvider.notifier).toggle,
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -53,6 +59,7 @@ class HistoryPage extends HookConsumerWidget {
       ),
       body: HistoryTimeline(
         word: word,
+        imageMode: imageMode,
         itemBuilder: (context, entry, child) => InkWell(
           onTap: () {
             HapticUtil.selectionClick();

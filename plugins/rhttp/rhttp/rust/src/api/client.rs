@@ -37,6 +37,7 @@ pub struct ClientSettings {
     pub enable_ech: bool,
     pub require_ech: bool,
     pub ech_lookup_url: Option<String>,
+    pub ech_lookup_domain: Option<String>,
     pub proxy_settings: Option<ProxySettings>,
     pub redirect_settings: Option<RedirectSettings>,
     pub tls_settings: Option<TlsSettings>,
@@ -140,6 +141,7 @@ impl Default for ClientSettings {
             enable_ech: false,
             require_ech: false,
             ech_lookup_url: None,
+            ech_lookup_domain: None,
             proxy_settings: None,
             redirect_settings: None,
             tls_settings: None,
@@ -212,7 +214,7 @@ impl RequestClient {
             }
         }
 
-        let ech_lookup = match self.runtime.ech.lookup_ech_config(&host).await {
+        let ech_lookup = match self.runtime.ech.lookup_ech_config().await {
             Ok(ech_lookup) => ech_lookup,
             Err(error) => {
                 if self.settings.require_ech {
@@ -290,7 +292,10 @@ fn create_client(settings: ClientSettings) -> Result<RequestClient, RhttpError> 
             .as_ref()
             .filter(|settings| settings.store_cookies)
             .map(|_| Arc::new(Jar::default())),
-        ech: Arc::new(EchTransport::new(settings.ech_lookup_url.as_deref())?),
+        ech: Arc::new(EchTransport::new(
+            settings.ech_lookup_url.as_deref(),
+            settings.ech_lookup_domain.as_deref(),
+        )?),
         ech_clients: RwLock::new(HashMap::new()),
     });
 
@@ -758,11 +763,17 @@ impl Resolve for DynamicResolver {
 
 struct EchTransport {
     lookup_url: String,
+    query: Query,
     client: reqwest::Client,
 }
 
 impl EchTransport {
-    fn new(lookup_url: Option<&str>) -> Result<Self, RhttpError> {
+    fn new(lookup_url: Option<&str>, lookup_domain: Option<&str>) -> Result<Self, RhttpError> {
+        let mut name =
+            DnsName::from_ascii(lookup_domain.unwrap_or(ECH_BOOTSTRAP_HOST)).map_err(|e| {
+                RhttpError::RhttpUnknownError(format!("Invalid ECH DNS query name: {e}"))
+            })?;
+        name.set_fqdn(true);
         let client = reqwest::Client::builder()
             .no_proxy()
             .https_only(true)
@@ -776,22 +787,21 @@ impl EchTransport {
             .map_err(|e| RhttpError::RhttpUnknownError(e.to_string()))?;
 
         Ok(Self {
+            query: Query::query(name, RecordType::HTTPS),
             lookup_url: lookup_url.unwrap_or(ALIDNS_DOH_ENDPOINT).to_owned(),
             client,
         })
     }
 
-    async fn lookup_ech_config(&self, _host: &str) -> Result<EchLookupResult, RhttpError> {
-        // pixiv's ECH front is served via cloudflare-ech.com; resolve the ECH
-        // config from that bootstrap host regardless of the requested host.
-        let parsed = self.lookup_https_ech(ECH_BOOTSTRAP_HOST).await?;
+    async fn lookup_ech_config(&self) -> Result<EchLookupResult, RhttpError> {
+        let parsed = self.lookup_https_ech().await?;
         Ok(EchLookupResult {
             ech_config: Some(parsed.ech),
             ttl: parsed.ttl,
         })
     }
 
-    fn lookup_request(&self, query: &Query) -> Result<reqwest::RequestBuilder, RhttpError> {
+    fn lookup_request(&self) -> Result<reqwest::RequestBuilder, RhttpError> {
         let endpoint = Url::parse(&self.lookup_url).map_err(|error| {
             RhttpError::RhttpUnknownError(format!("Invalid ECH lookup URL: {error}"))
         })?;
@@ -807,7 +817,7 @@ impl EchTransport {
         }
         let mut message = Message::new(0, MessageType::Query, OpCode::Query);
         message.metadata.recursion_desired = true;
-        message.add_query(query.clone());
+        message.add_query(self.query.clone());
         let bytes = message.to_vec().map_err(|e| {
             RhttpError::RhttpUnknownError(format!("Could not encode ECH DNS query: {e}"))
         })?;
@@ -821,12 +831,8 @@ impl EchTransport {
         Ok(self.client.get(url).header(ACCEPT, DNS_MESSAGE_MEDIA_TYPE))
     }
 
-    async fn lookup_https_ech(&self, host: &str) -> Result<ParsedHttpsEch, RhttpError> {
-        let name = DnsName::from_ascii(host).map_err(|e| {
-            RhttpError::RhttpUnknownError(format!("Invalid ECH DNS query name: {e}"))
-        })?;
-        let query = Query::query(name, RecordType::HTTPS);
-        let response = self.lookup_request(&query)?.send().await.map_err(|error| {
+    async fn lookup_https_ech(&self) -> Result<ParsedHttpsEch, RhttpError> {
+        let response = self.lookup_request()?.send().await.map_err(|error| {
             RhttpError::RhttpUnknownError(format!(
                 "ECH request failed: {}",
                 full_error_chain(&error)
@@ -859,7 +865,7 @@ impl EchTransport {
             .await
             .map_err(|e| RhttpError::RhttpUnknownError(format!("ECH body read failed: {e}")))?;
 
-        let mut parsed = parse_https_ech_response(&body, &query)?;
+        let mut parsed = parse_https_ech_response(&body, &self.query)?;
         parsed.ttl = parsed.ttl.saturating_sub(StdDuration::from_secs(age));
         Ok(parsed)
     }
@@ -923,24 +929,27 @@ mod tests {
 
     #[test]
     fn builds_default_and_custom_ech_queries() {
-        let query = Query::query(
-            DnsName::from_ascii(ECH_BOOTSTRAP_HOST).unwrap(),
-            RecordType::HTTPS,
-        );
-        let default = EchTransport::new(None).unwrap();
-        let default_request = default.lookup_request(&query).unwrap().build().unwrap();
+        let default = EchTransport::new(None, None).unwrap();
+        let default_request = default.lookup_request().unwrap().build().unwrap();
         assert_eq!(
             default_request.url().as_str(),
             "https://223.5.5.5/dns-query?dns=AAABAAABAAAAAAAADmNsb3VkZmxhcmUtZWNoA2NvbQAAQQAB"
         );
         assert_eq!(default_request.headers()[ACCEPT], DNS_MESSAGE_MEDIA_TYPE);
 
-        let custom =
-            EchTransport::new(Some("https://resolver.example/dns-query?dns=old&cd=1")).unwrap();
-        let custom_request = custom.lookup_request(&query).unwrap().build().unwrap();
+        let custom = EchTransport::new(
+            Some("https://resolver.example/dns-query?dns=old&cd=1"),
+            Some("ech.example"),
+        )
+        .unwrap();
+        assert_eq!(
+            custom.query.name(),
+            &DnsName::from_ascii("ech.example.").unwrap()
+        );
+        let custom_request = custom.lookup_request().unwrap().build().unwrap();
         assert_eq!(
             custom_request.url().as_str(),
-            "https://resolver.example/dns-query?cd=1&dns=AAABAAABAAAAAAAADmNsb3VkZmxhcmUtZWNoA2NvbQAAQQAB"
+            "https://resolver.example/dns-query?cd=1&dns=AAABAAABAAAAAAAAA2VjaAdleGFtcGxlAABBAAE"
         );
         assert_eq!(custom_request.headers()[ACCEPT], DNS_MESSAGE_MEDIA_TYPE);
     }

@@ -36,6 +36,7 @@ abstract class SplashState with _$SplashState {
 @Riverpod(keepAlive: true)
 class SplashStore extends _$SplashStore {
   static const String OK_TEXT = '♪^∀^●)ノ';
+  bool _fetchingDns = false;
 
   @override
   SplashState build() {
@@ -49,30 +50,35 @@ class SplashStore extends _$SplashStore {
     });
   }
 
-  void maybeFetch() {
-    if (!ref.read(userSettingProvider).needsCompatibleDnsFetch ||
-        state.helloWord == OK_TEXT)
-      return;
-    fetch();
+  bool get _needsDns {
+    final setting = ref.read(userSettingProvider);
+    return setting.needsCompatibleDnsFetch &&
+        setting.pictureSource == ImageHost &&
+        state.host == ImageHost &&
+        state.helloWord != OK_TEXT;
   }
 
-  Future<void> fetch() async {
-    if (state.helloWord == OK_TEXT ||
-        state.host != ImageHost ||
-        !ref.read(userSettingProvider).needsCompatibleDnsFetch ||
-        ref.read(userSettingProvider).pictureSource != ImageHost)
-      return;
+  Future<void> maybeFetch() async {
+    if (_fetchingDns || !_needsDns) return;
+    _fetchingDns = true;
     try {
       await Hoster.dnsQueryAll();
-    } catch (e) {}
-    state = state.copyWith(host: Hoster.iPximgNet(), helloWord: OK_TEXT);
+    } catch (_) {
+      // Fall back to the last known address.
+    } finally {
+      _fetchingDns = false;
+    }
+    if (ref.mounted && _needsDns) {
+      state = state.copyWith(host: Hoster.iPximgNet(), helloWord: OK_TEXT);
+    }
   }
 
   void setHost(String value) {
-    state = state.copyWith(host: value);
-    if (state.host == ImageHost) {
-      state = state.copyWith(helloWord: ' w(ﾟДﾟ)w ');
+    if (value == ImageHost) {
+      state = state.copyWith(host: value, helloWord: ' w(ﾟДﾟ)w ');
       maybeFetch();
+    } else {
+      state = state.copyWith(host: value);
     }
   }
 }

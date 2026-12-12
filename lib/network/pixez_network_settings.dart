@@ -12,6 +12,7 @@ class PixezNetworkSettings {
   static const imageHost = 'i.pximg.net';
   static const imageStaticHost = 's.pximg.net';
   static const defaultEchLookupUrl = 'https://223.5.5.5/dns-query';
+  static const defaultEchLookupDomain = 'cloudflare-ech.com';
 
   /// Cloudflare anycast addresses. Pixiv is selected by SNI, so any reachable
   /// edge can serve the API and image hosts over HTTP/3.
@@ -57,10 +58,21 @@ class PixezNetworkSettings {
     }
   }
 
+  static bool isValidEchLookupDomain(String value) {
+    final domain = value.endsWith('.')
+        ? value.substring(0, value.length - 1)
+        : value;
+    final label = RegExp(r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$');
+    return domain.length <= 253 &&
+        InternetAddress.tryParse(domain) == null &&
+        domain.split('.').every(label.hasMatch);
+  }
+
   static r.ClientSettings? forHost(
     String host,
     NetworkMode mode, {
     String? echLookupUrl,
+    String? echLookupDomain,
     String? proxyUrl,
   }) {
     final proxySettings = proxyUrl == null
@@ -76,6 +88,7 @@ class PixezNetworkSettings {
         enableEch: true,
         requireEch: true,
         echLookupUrl: echLookupUrl,
+        echLookupDomain: echLookupDomain,
         proxySettings: proxySettings,
         tlsSettings: r.TlsSettings(
           verifyCertificates: true,
