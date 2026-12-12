@@ -27,19 +27,23 @@ class _RecomMangaPageState extends ConsumerState<RecomMangaPage> {
 
   @override
   void initState() {
-    final notifier = ref.read(lightingStoreProvider(_tag).notifier);
-    notifier.easyRefreshController = controller;
-    notifier.bind(ApiSource(futureGet: () => apiClient.getMangaRecommend()));
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _store.easyRefreshController = controller;
+      _store.bind(ApiSource(futureGet: () => apiClient.getMangaRecommend()));
+    });
   }
 
   @override
   void dispose() {
+    controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final artworks = _state.iStores;
     return Scaffold(
       appBar: AppBar(title: Text("Manga")),
       extendBody: true,
@@ -53,11 +57,11 @@ class _RecomMangaPageState extends ConsumerState<RecomMangaPage> {
           _store.fetch();
         },
         child: Container(
-          child: _state.iStores.isEmpty
+          child: artworks.isEmpty
               ? Container()
               : ListView.builder(
                   itemBuilder: (context, index) {
-                    final illust = _state.iStores[index];
+                    final illust = artworks[index];
                     return Card(
                       child: InkWell(
                         onTap: () {
@@ -70,7 +74,7 @@ class _RecomMangaPageState extends ConsumerState<RecomMangaPage> {
                       ),
                     );
                   },
-                  itemCount: _state.iStores.length,
+                  itemCount: artworks.length,
                 ),
         ),
       ),
