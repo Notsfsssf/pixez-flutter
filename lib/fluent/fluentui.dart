@@ -31,36 +31,29 @@ initFluent(List<String> args) async {
       minimumSize: const Size(350, 600),
     ),
     () async {
-      await Window.initialize();
-      if (Platform.isWindows) {
-        Window.hideWindowControls();
+      // The Linux runner shows the GTK window on Flutter's first frame.
+      if (!Platform.isWindows) {
+        _effect = WindowEffect.disabled;
+        return;
       }
 
-      _effect = await getEffect();
+      await Window.initialize();
+      Window.hideWindowControls();
+      _effect = await _getWindowsEffect();
       await windowManager.show();
       await windowManager.focus();
     },
   );
 }
 
-Future<WindowEffect> getEffect() async {
-  switch (Platform.operatingSystem) {
-    case "windows":
-      if (await Win32.isBuildOrGreater(22523)) {
-        return WindowEffect.tabbed;
-      } else if (await Win32.isBuildOrGreater(22000)) {
-        return WindowEffect.mica;
-        // 亚克力效果由于存在一些问题所以先不启用
-        // } else if (windows.isBuildOrGreater(17134)) {
-        //   effect = WindowEffect.acrylic;
-      }
-      return WindowEffect.disabled;
-    case "linux":
-    case "macos":
-    default:
-      debugPrint('Not Impliment');
-      return WindowEffect.disabled;
+Future<WindowEffect> _getWindowsEffect() async {
+  if (await Win32.isBuildOrGreater(22523)) {
+    return WindowEffect.tabbed;
   }
+  if (await Win32.isBuildOrGreater(22000)) {
+    return WindowEffect.mica;
+  }
+  return WindowEffect.disabled;
 }
 
 Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
@@ -105,7 +98,7 @@ Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
           material_ui.ThemeMode.light => false,
         };
 
-        if (_effect != null && !Platform.isLinux) {
+        if (Platform.isWindows && _effect != null) {
           debugPrint("背景特效: $_effect; 暗色主题: $isDark;");
           Window.setEffect(effect: _effect!, dark: isDark);
         }
