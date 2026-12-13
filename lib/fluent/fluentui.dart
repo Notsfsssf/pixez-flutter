@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart'
     as material_ui
     show ColorScheme, GlobalMaterialLocalizations, ThemeMode;
 import 'package:flutter/services.dart';
-import 'package:flutter_acrylic/flutter_acrylic.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/fluent/page/splash/splash_page.dart';
 import 'package:pixez/main.dart';
@@ -16,7 +15,7 @@ import 'package:pixez/src/generated/i18n/app_localizations.dart';
 import 'package:pixez_win32/pixez_win32.dart';
 import 'package:window_manager/legacy.dart';
 
-WindowEffect? _effect = null;
+WindowEffect _effect = WindowEffect.disabled;
 
 initFluent(List<String> args) async {
   if (!Constants.isFluent) return;
@@ -31,9 +30,8 @@ initFluent(List<String> args) async {
       minimumSize: const Size(350, 600),
     ),
     () async {
-      await Window.initialize();
       if (Platform.isWindows) {
-        Window.hideWindowControls();
+        await Win32.hideWindowControls();
       }
 
       _effect = await getEffect();
@@ -44,23 +42,19 @@ initFluent(List<String> args) async {
 }
 
 Future<WindowEffect> getEffect() async {
-  switch (Platform.operatingSystem) {
-    case "windows":
-      if (await Win32.isBuildOrGreater(22523)) {
-        return WindowEffect.tabbed;
-      } else if (await Win32.isBuildOrGreater(22000)) {
-        return WindowEffect.mica;
-        // 亚克力效果由于存在一些问题所以先不启用
-        // } else if (windows.isBuildOrGreater(17134)) {
-        //   effect = WindowEffect.acrylic;
-      }
-      return WindowEffect.disabled;
-    case "linux":
-    case "macos":
-    default:
-      debugPrint('Not Impliment');
-      return WindowEffect.disabled;
+  if (!Platform.isWindows) {
+    return WindowEffect.disabled;
   }
+
+  if (await Win32.isBuildOrGreater(22523)) {
+    return WindowEffect.tabbed;
+  } else if (await Win32.isBuildOrGreater(22000)) {
+    return WindowEffect.mica;
+    // 亚克力效果由于存在一些问题所以先不启用
+    // } else if (windows.isBuildOrGreater(17134)) {
+    //   effect = WindowEffect.acrylic;
+  }
+  return WindowEffect.disabled;
 }
 
 Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
@@ -105,9 +99,9 @@ Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
           material_ui.ThemeMode.light => false,
         };
 
-        if (_effect != null && !Platform.isLinux) {
+        if (Platform.isWindows) {
           debugPrint("背景特效: $_effect; 暗色主题: $isDark;");
-          Window.setEffect(effect: _effect!, dark: isDark);
+          Win32.setEffect(effect: _effect, dark: isDark);
         }
         final focusTheme = FocusThemeData(
           glowFactor: is10footScreen(context) ? 2.0 : 0.0,

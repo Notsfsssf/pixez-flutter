@@ -15,4 +15,15 @@ class Win32 {
   static Future<void> migrationAppData() async {
     await _api.migrationAppData();
   }
+
+  static Future<void> setEffect({
+    required WindowEffect effect,
+    bool dark = false,
+  }) async {
+    await _api.setEffect(effect, dark);
+  }
+
+  static Future<void> hideWindowControls() async {
+    await _api.hideWindowControls();
+  }
 }

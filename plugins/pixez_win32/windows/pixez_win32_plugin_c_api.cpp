@@ -9,5 +9,6 @@ void PixezWin32PluginCApiRegisterWithRegistrar(
   auto* plugin_registrar = flutter::PluginRegistrarManager::GetInstance()
                               ->GetRegistrar<flutter::PluginRegistrarWindows>(registrar);
   auto* messenger = plugin_registrar->messenger();
-  Win32::Initialize(messenger);
+  HWND hwnd = plugin_registrar->GetView()->GetNativeWindow();
+  Win32::Initialize(messenger, hwnd);
 }

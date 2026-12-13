@@ -9,10 +9,21 @@ import 'package:pigeon/pigeon.dart';
     cppOptions: CppOptions(namespace: 'pixez_win32'),
   ),
 )
+enum WindowEffect {
+  disabled,
+  tabbed,
+  mica,
+  acrylic,
+}
+
 @HostApi()
 abstract class Win32Api {
   bool isBuildOrGreater(int build);
 
   @async
   void migrationAppData();
+
+  void setEffect(WindowEffect effect, bool dark);
+
+  void hideWindowControls();
 }

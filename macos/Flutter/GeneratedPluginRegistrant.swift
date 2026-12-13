@@ -12,7 +12,6 @@ import file_picker_darwin
 import file_selector_macos
 import in_app_purchase_storekit
 import just_audio
-import macos_window_utils
 import package_info_plus
 import pixez_deep_link
 import pixez_document
@@ -32,7 +31,6 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   FileSelectorPlugin.register(with: registry.registrar(forPlugin: "FileSelectorPlugin"))
   InAppPurchasePlugin.register(with: registry.registrar(forPlugin: "InAppPurchasePlugin"))
   JustAudioPlugin.register(with: registry.registrar(forPlugin: "JustAudioPlugin"))
-  MacOSWindowUtilsPlugin.register(with: registry.registrar(forPlugin: "MacOSWindowUtilsPlugin"))
   FPPPackageInfoPlusPlugin.register(with: registry.registrar(forPlugin: "FPPPackageInfoPlusPlugin"))
   PixezDeepLinkPlugin.register(with: registry.registrar(forPlugin: "PixezDeepLinkPlugin"))
   PixezDocumentPlugin.register(with: registry.registrar(forPlugin: "PixezDocumentPlugin"))

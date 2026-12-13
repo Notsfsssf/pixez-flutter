@@ -57,6 +57,13 @@ template<class T> class ErrorOr {
 };
 
 
+enum class WindowEffect {
+  kDisabled = 0,
+  kTabbed = 1,
+  kMica = 2,
+  kAcrylic = 3
+};
+
 
 class PigeonInternalCodecSerializer : public ::flutter::StandardCodecSerializer {
  public:
@@ -83,6 +90,10 @@ class Win32Api {
   virtual ~Win32Api() {}
   virtual ErrorOr<bool> IsBuildOrGreater(int64_t build) = 0;
   virtual void MigrationAppData(std::function<void(std::optional<FlutterError> reply)> result) = 0;
+  virtual std::optional<FlutterError> SetEffect(
+    const WindowEffect& effect,
+    bool dark) = 0;
+  virtual std::optional<FlutterError> HideWindowControls() = 0;
 
   // The codec used by Win32Api.
   static const ::flutter::StandardMessageCodec& GetCodec();

@@ -1,5 +1,6 @@
 #include "win32_plugin.h"
 
+#include <dwmapi.h>
 #include <shlobj.h>
 #include <winrt/windows.foundation.h>
 #include <winrt/windows.foundation.collections.h>
@@ -14,9 +15,10 @@ using namespace winrt;
 using namespace Windows::Foundation;
 using namespace Windows::Storage;
 
-void Win32::Initialize(BinaryMessenger* messenger)
+void Win32::Initialize(BinaryMessenger* messenger, HWND hwnd)
 {
   static Win32 api;
+  api._hwnd = hwnd;
   Win32Api::SetUp(messenger, &api);
 }
 
@@ -143,4 +145,92 @@ IAsyncAction Win32::MigrationAppDataAsync()
   catch (...)
   {
   }
+}
+
+
+namespace {
+constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+constexpr DWORD kDwmwaSystemBackdropType = 38;
+constexpr DWORD kDwmwaMicaEffect = 1029;
+
+enum DwmSystemBackdropType {
+  kDwmsbtAuto = 0,
+  kDwmsbtNone = 1,
+  kDwmsbtMainWindow = 2,
+  kDwmsbtTransientWindow = 3,
+  kDwmsbtTabbedWindow = 4,
+};
+
+bool CheckBuildOrGreater(DWORD build) {
+  OSVERSIONINFOEX lpVersionInformation{};
+  lpVersionInformation.dwOSVersionInfoSize = sizeof(lpVersionInformation);
+  lpVersionInformation.dwBuildNumber = build;
+  auto dwlConditionMask = VerSetConditionMask(0, VER_BUILDNUMBER, VER_GREATER_EQUAL);
+  return VerifyVersionInfo(&lpVersionInformation, VER_BUILDNUMBER, dwlConditionMask) == TRUE;
+}
+}  // namespace
+
+std::optional<pixez_win32::FlutterError> Win32::SetEffect(
+    const pixez_win32::WindowEffect& effect, bool dark) {
+  if (!_hwnd) {
+    return pixez_win32::FlutterError("invalid_hwnd", "Window handle is null.");
+  }
+
+  HWND root_hwnd = GetAncestor(_hwnd, GA_ROOT);
+  if (!root_hwnd) {
+    root_hwnd = _hwnd;
+  }
+
+  BOOL dark_mode = dark ? TRUE : FALSE;
+  DwmSetWindowAttribute(root_hwnd, kDwmwaUseImmersiveDarkMode, &dark_mode, sizeof(dark_mode));
+
+  MARGINS margins = (effect == pixez_win32::WindowEffect::kDisabled)
+                        ? MARGINS{0, 0, 0, 0}
+                        : MARGINS{-1, -1, -1, -1};
+  DwmExtendFrameIntoClientArea(root_hwnd, &margins);
+
+  if (CheckBuildOrGreater(22523)) {
+    int backdrop_type = kDwmsbtNone;
+    switch (effect) {
+      case pixez_win32::WindowEffect::kDisabled:
+        backdrop_type = kDwmsbtNone;
+        break;
+      case pixez_win32::WindowEffect::kTabbed:
+        backdrop_type = kDwmsbtTabbedWindow;
+        break;
+      case pixez_win32::WindowEffect::kMica:
+        backdrop_type = kDwmsbtMainWindow;
+        break;
+      case pixez_win32::WindowEffect::kAcrylic:
+        backdrop_type = kDwmsbtTransientWindow;
+        break;
+    }
+    DwmSetWindowAttribute(root_hwnd, kDwmwaSystemBackdropType, &backdrop_type, sizeof(backdrop_type));
+  } else if (CheckBuildOrGreater(22000)) {
+    BOOL mica_effect = (effect == pixez_win32::WindowEffect::kMica ||
+                        effect == pixez_win32::WindowEffect::kTabbed)
+                           ? TRUE
+                           : FALSE;
+    DwmSetWindowAttribute(root_hwnd, kDwmwaMicaEffect, &mica_effect, sizeof(mica_effect));
+  }
+
+  return std::nullopt;
+}
+
+std::optional<pixez_win32::FlutterError> Win32::HideWindowControls() {
+  if (!_hwnd) {
+    return pixez_win32::FlutterError("invalid_hwnd", "Window handle is null.");
+  }
+
+  HWND root_hwnd = GetAncestor(_hwnd, GA_ROOT);
+  if (!root_hwnd) {
+    root_hwnd = _hwnd;
+  }
+
+  LONG style = GetWindowLong(root_hwnd, GWL_STYLE);
+  SetWindowLong(root_hwnd, GWL_STYLE, style & ~WS_SYSMENU);
+  SetWindowPos(root_hwnd, nullptr, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+
+  return std::nullopt;
 }

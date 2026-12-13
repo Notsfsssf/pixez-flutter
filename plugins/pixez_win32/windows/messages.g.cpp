@@ -325,12 +325,27 @@ PigeonInternalCodecSerializer::PigeonInternalCodecSerializer() {}
 EncodableValue PigeonInternalCodecSerializer::ReadValueOfType(
   uint8_t type,
   ::flutter::ByteStreamReader* stream) const {
-  return ::flutter::StandardCodecSerializer::ReadValueOfType(type, stream);
+  switch (type) {
+    case 129: {
+      const auto& encodable_enum_arg = ReadValue(stream);
+      const int64_t enum_arg_value = encodable_enum_arg.IsNull() ? 0 : encodable_enum_arg.LongValue();
+      return encodable_enum_arg.IsNull() ? EncodableValue() : CustomEncodableValue(static_cast<WindowEffect>(enum_arg_value));
+    }
+    default:
+      return ::flutter::StandardCodecSerializer::ReadValueOfType(type, stream);
+  }
 }
 
 void PigeonInternalCodecSerializer::WriteValue(
   const EncodableValue& value,
   ::flutter::ByteStreamWriter* stream) const {
+  if (const CustomEncodableValue* custom_value = std::get_if<CustomEncodableValue>(&value)) {
+    if (custom_value->type() == typeid(WindowEffect)) {
+      stream->WriteByte(129);
+      WriteValue(EncodableValue(static_cast<int>(std::any_cast<WindowEffect>(*custom_value))), stream);
+      return;
+    }
+  }
   ::flutter::StandardCodecSerializer::WriteValue(value, stream);
 }
 
@@ -393,6 +408,61 @@ void Win32Api::SetUp(
             wrapped.push_back(EncodableValue());
             reply(EncodableValue(std::move(wrapped)));
           });
+        } catch (const std::exception& exception) {
+          reply(WrapError(exception.what()));
+        }
+      });
+    } else {
+      channel.SetMessageHandler(nullptr);
+    }
+  }
+  {
+    BasicMessageChannel<> channel(binary_messenger, "dev.flutter.pigeon.pixez_win32.Win32Api.setEffect" + prepended_suffix, &GetCodec());
+    if (api != nullptr) {
+      channel.SetMessageHandler([api](const EncodableValue& message, const ::flutter::MessageReply<EncodableValue>& reply) {
+        try {
+          const auto& args = std::get<EncodableList>(message);
+          const auto& encodable_effect_arg = args.at(0);
+          if (encodable_effect_arg.IsNull()) {
+            reply(WrapError("effect_arg unexpectedly null."));
+            return;
+          }
+          const auto& effect_arg = std::any_cast<const WindowEffect&>(std::get<CustomEncodableValue>(encodable_effect_arg));
+          const auto& encodable_dark_arg = args.at(1);
+          if (encodable_dark_arg.IsNull()) {
+            reply(WrapError("dark_arg unexpectedly null."));
+            return;
+          }
+          const auto& dark_arg = std::get<bool>(encodable_dark_arg);
+          std::optional<FlutterError> output = api->SetEffect(effect_arg, dark_arg);
+          if (output.has_value()) {
+            reply(WrapError(output.value()));
+            return;
+          }
+          EncodableList wrapped;
+          wrapped.push_back(EncodableValue());
+          reply(EncodableValue(std::move(wrapped)));
+        } catch (const std::exception& exception) {
+          reply(WrapError(exception.what()));
+        }
+      });
+    } else {
+      channel.SetMessageHandler(nullptr);
+    }
+  }
+  {
+    BasicMessageChannel<> channel(binary_messenger, "dev.flutter.pigeon.pixez_win32.Win32Api.hideWindowControls" + prepended_suffix, &GetCodec());
+    if (api != nullptr) {
+      channel.SetMessageHandler([api](const EncodableValue& message, const ::flutter::MessageReply<EncodableValue>& reply) {
+        try {
+          std::optional<FlutterError> output = api->HideWindowControls();
+          if (output.has_value()) {
+            reply(WrapError(output.value()));
+            return;
+          }
+          EncodableList wrapped;
+          wrapped.push_back(EncodableValue());
+          reply(EncodableValue(std::move(wrapped)));
         } catch (const std::exception& exception) {
           reply(WrapError(exception.what()));
         }
