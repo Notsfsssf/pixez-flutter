@@ -35,8 +35,6 @@ plugins {
     id("com.android.library")
 }
 
-apply(plugin = "org.jetbrains.kotlin.android")
-
 android {
     namespace = "com.flutter_rust_bridge.rhttp"
 
