@@ -1,2 +1,19 @@
 [tools]
 flutter = "3.50.3"
+
+[tasks."gen:rhttp"]
+description = "在 plugins/rhttp/rhttp 执行 build_runner"
+dir = "plugins/rhttp/rhttp"
+run = "dart run build_runner build"
+
+[tasks."gen:app"]
+description = "在项目根目录执行 build_runner"
+run = "dart run build_runner build"
+
+[tasks."gen:pigeon"]
+description = "为所有 plugins/pixez_* 生成 Pigeon 代码"
+run = "dart run tool/gen_pigeon.dart"
+
+[tasks.gen]
+description = "执行所有代码生成任务"
+depends = ["gen:pigeon", "gen:rhttp", "gen:app"]
