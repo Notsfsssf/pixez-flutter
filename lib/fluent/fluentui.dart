@@ -18,43 +18,7 @@ import 'package:nativeapi/nativeapi.dart'
     show Application, Brightness;
 import 'package:window_manager/window_manager.dart';
 
-/// 当前的窗口背景特效。系统不支持或应用失败时会回退到
-/// [VisualEffect.none]，让主题重新按不透明背景绘制。
-final ValueNotifier<VisualEffect> _effect = ValueNotifier(VisualEffect.none);
-
-({VisualEffect effect, bool dark})? _lastRequestedEffect;
-({VisualEffect effect, bool dark})? _pendingEffect;
-Future<void>? _effectUpdateFuture;
-
-void _scheduleEffectUpdate(VisualEffect effect, {required bool dark}) {
-  if (!Platform.isWindows) return;
-
-  final next = (effect: effect, dark: dark);
-  if (_pendingEffect == next ||
-      (_pendingEffect == null && _lastRequestedEffect == next)) {
-    return;
-  }
-
-  _pendingEffect = next;
-  _effectUpdateFuture ??= _drainEffectUpdates();
-}
-
-Future<void> _drainEffectUpdates() async {
-  try {
-    while (_pendingEffect != null) {
-      final target = _pendingEffect!;
-      _pendingEffect = null;
-      _lastRequestedEffect = target;
-      debugPrint("背景特效: ${target.effect}; 暗色主题: ${target.dark};");
-      await _applyEffect(target.effect, dark: target.dark);
-    }
-  } finally {
-    _effectUpdateFuture = null;
-    if (_pendingEffect != null) {
-      _effectUpdateFuture = _drainEffectUpdates();
-    }
-  }
-}
+final _effectController = _WindowEffectController();
 
 initFluent(List<String> args) async {
   if (!Constants.isFluent) return;
@@ -69,32 +33,13 @@ initFluent(List<String> args) async {
   // Linux/macOS 的 runner 会在 Flutter 首帧时显示窗口，这里提前
   // show/focus 会先露出一个空窗口。
   if (!Platform.isWindows) {
-    _effect.value = VisualEffect.none;
+    _effectController.effect.value = VisualEffect.none;
     return;
   }
 
-  _effect.value = await getEffect();
+  _effectController.effect.value = await getEffect();
   window.show();
   window.focus();
-}
-
-/// 应用窗口背景特效。失败时回退到不透明主题，避免透明面板画在
-/// 没有背景特效的窗口上。
-Future<void> _applyEffect(VisualEffect effect, {required bool dark}) async {
-  try {
-    nativeapi.Application.instance.setBrightness(
-      dark ? nativeapi.Brightness.dark : nativeapi.Brightness.light,
-    );
-    final applied =
-        WindowManager.instance.getCurrent()?.setVisualEffect(effect) ?? false;
-    if (!applied && effect != VisualEffect.none) {
-      debugPrint("应用背景特效失败，回退到不透明主题");
-      _effect.value = VisualEffect.none;
-    }
-  } catch (error) {
-    debugPrint("应用背景特效失败，回退到不透明主题: $error");
-    _effect.value = VisualEffect.none;
-  }
 }
 
 Future<VisualEffect> getEffect() async {
@@ -125,7 +70,7 @@ Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
   final botToastBuilder = BotToastInit();
 
   return ValueListenableBuilder<VisualEffect>(
-    valueListenable: _effect,
+    valueListenable: _effectController.effect,
     builder: (context, effect, child) => DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
         {
@@ -156,7 +101,7 @@ Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
 
           if (Platform.isWindows) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              _scheduleEffectUpdate(effect, dark: isDark);
+              _effectController.scheduleUpdate(effect, dark: isDark);
             });
           }
           final focusTheme = FocusThemeData(
@@ -257,5 +202,64 @@ class _FluentLocalizationsDelegate
   @override
   bool shouldReload(covariant LocalizationsDelegate<FluentLocalizations> old) {
     return false;
+  }
+}
+
+class _WindowEffectController {
+  /// 当前的窗口背景特效。系统不支持或应用失败时会回退到
+  /// [VisualEffect.none]，让主题重新按不透明背景绘制。
+  final ValueNotifier<VisualEffect> effect = ValueNotifier(VisualEffect.none);
+
+  ({VisualEffect effect, bool dark})? _lastRequested;
+  ({VisualEffect effect, bool dark})? _pending;
+  Future<void>? _updateFuture;
+
+  void scheduleUpdate(VisualEffect nextEffect, {required bool dark}) {
+    if (!Platform.isWindows) return;
+
+    final next = (effect: nextEffect, dark: dark);
+    if (_pending == next || (_pending == null && _lastRequested == next)) {
+      return;
+    }
+
+    _pending = next;
+    _updateFuture ??= _drainUpdates();
+  }
+
+  Future<void> _drainUpdates() async {
+    try {
+      while (_pending != null) {
+        final target = _pending!;
+        _pending = null;
+        _lastRequested = target;
+        debugPrint("背景特效: ${target.effect}; 暗色主题: ${target.dark};");
+        await _apply(target.effect, dark: target.dark);
+      }
+    } finally {
+      _updateFuture = null;
+      if (_pending != null) {
+        _updateFuture = _drainUpdates();
+      }
+    }
+  }
+
+  /// 应用窗口背景特效。失败时回退到不透明主题，避免透明面板画在
+  /// 没有背景特效的窗口上。
+  Future<void> _apply(VisualEffect targetEffect, {required bool dark}) async {
+    try {
+      nativeapi.Application.instance.setBrightness(
+        dark ? nativeapi.Brightness.dark : nativeapi.Brightness.light,
+      );
+      final applied =
+          WindowManager.instance.getCurrent()?.setVisualEffect(targetEffect) ??
+          false;
+      if (!applied && targetEffect != VisualEffect.none) {
+        debugPrint("应用背景特效失败，回退到不透明主题");
+        effect.value = VisualEffect.none;
+      }
+    } catch (error) {
+      debugPrint("应用背景特效失败，回退到不透明主题: $error");
+      effect.value = VisualEffect.none;
+    }
   }
 }
