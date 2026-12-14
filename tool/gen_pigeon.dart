@@ -23,7 +23,7 @@ Future<void> main() async {
     if (!packageConfig.existsSync()) {
       stdout.writeln('==> Fetching dependencies for $name');
       final pubGet = await Process.run(
-        'dart',
+        'flutter',
         ['pub', 'get'],
         workingDirectory: dir.path,
         runInShell: true,

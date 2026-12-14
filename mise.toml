@@ -13,6 +13,7 @@ run = "dart run build_runner build"
 
 [tasks."gen:app"]
 description = "在项目根目录执行 build_runner"
+depends = ["gen:pigeon"]
 run = "dart run build_runner build"
 
 [tasks."gen:pigeon"]
