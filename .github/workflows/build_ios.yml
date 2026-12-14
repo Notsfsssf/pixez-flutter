@@ -23,12 +23,8 @@ jobs:
         working-directory: plugins/rhttp/rhttp
         run: flutter pub get
 
-      - name: Generate rhttp freezed files
-        working-directory: plugins/rhttp/rhttp
-        run: dart run build_runner build
-
-      - name: Generate app files
-        run: dart run build_runner build
+      - name: Generate code
+        run: mise run gen
 
       - name: Build iOS
         run: flutter build ios --release --no-codesign
