@@ -1,6 +1,11 @@
 [tools]
 flutter = "3.50.3"
 
+[tasks."tool:pub"]
+description = "安装 tool/ 独立脚本包依赖"
+dir = "tool"
+run = "dart pub get"
+
 [tasks."gen:rhttp"]
 description = "在 plugins/rhttp/rhttp 执行 build_runner"
 dir = "plugins/rhttp/rhttp"
@@ -12,8 +17,14 @@ run = "dart run build_runner build"
 
 [tasks."gen:pigeon"]
 description = "为所有 plugins/pixez_* 生成 Pigeon 代码"
-run = "dart run tool/gen_pigeon.dart"
+depends = ["tool:pub"]
+run = "dart --packages=tool/.dart_tool/package_config.json tool/gen_pigeon.dart"
 
 [tasks.gen]
 description = "执行所有代码生成任务"
 depends = ["gen:pigeon", "gen:rhttp", "gen:app"]
+
+[tasks."msix:create"]
+description = "使用 tool/ 独立包上下文打包 MSIX"
+depends = ["tool:pub"]
+run = "dart --packages=tool/.dart_tool/package_config.json tool/create_msix.dart"
