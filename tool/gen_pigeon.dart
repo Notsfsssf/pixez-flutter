@@ -17,6 +17,26 @@ Future<void> main() async {
     if (!pigeonFile.existsSync()) continue;
 
     final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+    final packageConfig = File(
+      '${dir.path}${Platform.pathSeparator}.dart_tool${Platform.pathSeparator}package_config.json',
+    );
+    if (!packageConfig.existsSync()) {
+      stdout.writeln('==> Fetching dependencies for $name');
+      final pubGet = await Process.run(
+        'dart',
+        ['pub', 'get'],
+        workingDirectory: dir.path,
+        runInShell: true,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      );
+      stdout.write(pubGet.stdout);
+      stderr.write(pubGet.stderr);
+      if (pubGet.exitCode != 0) {
+        exit(pubGet.exitCode);
+      }
+    }
+
     stdout.writeln('==> Generating pigeon for $name');
     final result = await Process.run(
       'dart',

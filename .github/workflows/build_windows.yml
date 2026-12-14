@@ -105,7 +105,7 @@ jobs:
           CERTIFICATE_SUBJECT: ${{ steps.restore-cert.outputs.CERTIFICATE_SUBJECT }}
           MSIX_VERSION: ${{ steps.gitversion.outputs.assemblySemVer }}
         run: |-
-          dart run tool/create_msix.dart
+          mise run msix:create
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 上传 MSIX

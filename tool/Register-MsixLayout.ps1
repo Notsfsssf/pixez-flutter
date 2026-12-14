@@ -35,7 +35,7 @@ if ($Configuration -eq 'Debug') {
 
 & dart @msixArgs
 if ($LASTEXITCODE -ne 0) {
-    throw "msix:create 执行失败，退出码: $LASTEXITCODE"
+    throw "msix:build 执行失败，退出码: $LASTEXITCODE"
 }
 
 if (-not (Test-Path $manifestPath)) {
