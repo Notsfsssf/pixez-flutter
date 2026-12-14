@@ -1,5 +1,6 @@
 [tools]
 flutter = "3.50.3"
+rust = "stable"
 
 [tasks."tool:pub"]
 description = "安装 tool/ 独立脚本包依赖"
