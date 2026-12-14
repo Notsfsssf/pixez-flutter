@@ -39,9 +39,6 @@ jobs:
       - name: 初始化 mise
         uses: jdx/mise-action@v5
 
-      - name: 初始化 Rust 工具链
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-
       - name: 还原依赖
         run: flutter pub get --no-example --enforce-lockfile
 
