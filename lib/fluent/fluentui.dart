@@ -13,14 +13,14 @@ import 'package:pixez/fluent/page/splash/splash_page.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/src/generated/i18n/app_localizations.dart';
-import 'package:window_manager/legacy.dart' hide WindowManager;
+import 'package:nativeapi/nativeapi.dart'
+    as nativeapi
+    show Application, Brightness;
 import 'package:window_manager/window_manager.dart';
 
 /// 当前的窗口背景特效。系统不支持或应用失败时会回退到
 /// [VisualEffect.none]，让主题重新按不透明背景绘制。
-final ValueNotifier<VisualEffect> _effect = ValueNotifier(
-  VisualEffect.none,
-);
+final ValueNotifier<VisualEffect> _effect = ValueNotifier(VisualEffect.none);
 
 ({VisualEffect effect, bool dark})? _lastRequestedEffect;
 ({VisualEffect effect, bool dark})? _pendingEffect;
@@ -59,38 +59,34 @@ Future<void> _drainEffectUpdates() async {
 initFluent(List<String> args) async {
   if (!Constants.isFluent) return;
 
-  // Must add this line.
-  await windowManager.ensureInitialized();
-  await windowManager.waitUntilReadyToShow(
-    WindowOptions(
-      titleBarStyle: TitleBarStyle.hidden,
-      center: true,
-      skipTaskbar: false,
-      minimumSize: const Size(350, 600),
-    ),
-    () async {
-      // Linux/macOS 的 runner 会在 Flutter 首帧时显示窗口，这里提前
-      // show/focus 会先露出一个空窗口。
-      if (!Platform.isWindows) {
-        _effect.value = VisualEffect.none;
-        return;
-      }
+  final window = WindowManager.instance.getCurrent();
+  if (window == null) return;
 
-      _effect.value = await getEffect();
-      await windowManager.show();
-      await windowManager.focus();
-    },
-  );
+  window.titleBarStyle = TitleBarStyle.hidden;
+  window.center();
+  window.minimumSize = const Size(350, 600).toNative();
+
+  // Linux/macOS 的 runner 会在 Flutter 首帧时显示窗口，这里提前
+  // show/focus 会先露出一个空窗口。
+  if (!Platform.isWindows) {
+    _effect.value = VisualEffect.none;
+    return;
+  }
+
+  _effect.value = await getEffect();
+  window.show();
+  window.focus();
 }
 
 /// 应用窗口背景特效。失败时回退到不透明主题，避免透明面板画在
 /// 没有背景特效的窗口上。
 Future<void> _applyEffect(VisualEffect effect, {required bool dark}) async {
   try {
-    await windowManager.setBrightness(dark ? Brightness.dark : Brightness.light);
+    nativeapi.Application.instance.setBrightness(
+      dark ? nativeapi.Brightness.dark : nativeapi.Brightness.light,
+    );
     final applied =
-        WindowManager.instance.getCurrent()?.setVisualEffect(effect) ??
-        false;
+        WindowManager.instance.getCurrent()?.setVisualEffect(effect) ?? false;
     if (!applied && effect != VisualEffect.none) {
       debugPrint("应用背景特效失败，回退到不透明主题");
       _effect.value = VisualEffect.none;
