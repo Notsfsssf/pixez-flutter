@@ -22,10 +22,21 @@
       "flutterMode": "profile"
     },
     {
+      "name": "(Windows) 启动",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/windows/x64/runner/Debug/pixez.exe",
+      "args": [],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}/build/windows/x64/runner/Debug",
+      "environment": [],
+      "console": "internalConsole"
+    },
+    {
       "name": "(Windows) 附加",
       "type": "cppvsdbg",
       "request": "attach",
-      "processId": "${command:pickProcess}"
+      "program": "${workspaceFolder}/build/windows/x64/runner/Debug/pixez.exe",
     }
   ]
 }
