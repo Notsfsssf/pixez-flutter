@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
@@ -7,53 +8,51 @@ import 'package:material_ui/material_ui.dart'
     as material_ui
     show ColorScheme, GlobalMaterialLocalizations, ThemeMode;
 import 'package:flutter/services.dart';
-import 'package:flutter_acrylic/flutter_acrylic.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/fluent/page/splash/splash_page.dart';
 import 'package:pixez/main.dart';
 import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/src/generated/i18n/app_localizations.dart';
-import 'package:pixez_win32/pixez_win32.dart';
-import 'package:window_manager/legacy.dart';
+import 'package:nativeapi/nativeapi.dart'
+    as nativeapi
+    show Application, Brightness;
+import 'package:window_manager/window_manager.dart';
 
-WindowEffect? _effect = null;
+final _effectController = _WindowEffectController();
 
 initFluent(List<String> args) async {
   if (!Constants.isFluent) return;
 
-  // Must add this line.
-  await windowManager.ensureInitialized();
-  await windowManager.waitUntilReadyToShow(
-    WindowOptions(
-      titleBarStyle: TitleBarStyle.hidden,
-      center: true,
-      skipTaskbar: false,
-      minimumSize: const Size(350, 600),
-    ),
-    () async {
-      // The Linux runner shows the GTK window on Flutter's first frame.
-      if (!Platform.isWindows) {
-        _effect = WindowEffect.disabled;
-        return;
-      }
+  final window = WindowManager.instance.getCurrent();
+  if (window == null) return;
 
-      await Window.initialize();
-      Window.hideWindowControls();
-      _effect = await _getWindowsEffect();
-      await windowManager.show();
-      await windowManager.focus();
-    },
-  );
+  window.titleBarStyle = TitleBarStyle.hidden;
+  window.center();
+  window.minimumSize = const Size(350, 600).toNative();
+
+  // Linux/macOS 的 runner 会在 Flutter 首帧时显示窗口，这里提前
+  // show/focus 会先露出一个空窗口。
+  if (!Platform.isWindows) {
+    _effectController.effect.value = VisualEffect.none;
+    return;
+  }
+
+  _effectController.effect.value = await getEffect();
+  window.show();
+  window.focus();
 }
 
-Future<WindowEffect> _getWindowsEffect() async {
-  if (await Win32.isBuildOrGreater(22523)) {
-    return WindowEffect.tabbed;
-  }
-  if (await Win32.isBuildOrGreater(22000)) {
-    return WindowEffect.mica;
-  }
-  return WindowEffect.disabled;
+Future<VisualEffect> getEffect() async {
+  if (Window.isVisualEffectSupported(VisualEffect.micaAlt))
+    return VisualEffect.micaAlt;
+  if (Window.isVisualEffectSupported(VisualEffect.mica))
+    return VisualEffect.mica;
+  if (Window.isVisualEffectSupported(VisualEffect.acrylic))
+    return VisualEffect.acrylic;
+  if (Window.isVisualEffectSupported(VisualEffect.blur))
+    return VisualEffect.blur;
+
+  return VisualEffect.none;
 }
 
 Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
@@ -70,111 +69,119 @@ Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
   );
   final botToastBuilder = BotToastInit();
 
-  return DynamicColorBuilder(
-    builder: (lightDynamic, darkDynamic) {
-      {
-        material_ui.ColorScheme lightColorScheme;
-        material_ui.ColorScheme darkColorScheme;
-        if (userSetting.useDynamicColor &&
-            lightDynamic != null &&
-            darkDynamic != null) {
-          lightColorScheme = lightDynamic.harmonized();
-          darkColorScheme = darkDynamic.harmonized();
-        } else {
-          Color primary = userSetting.seedColor;
-          lightColorScheme = material_ui.ColorScheme.fromSeed(
-            seedColor: primary,
+  return ValueListenableBuilder<VisualEffect>(
+    valueListenable: _effectController.effect,
+    builder: (context, effect, child) => DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        {
+          material_ui.ColorScheme lightColorScheme;
+          material_ui.ColorScheme darkColorScheme;
+          if (userSetting.useDynamicColor &&
+              lightDynamic != null &&
+              darkDynamic != null) {
+            lightColorScheme = lightDynamic.harmonized();
+            darkColorScheme = darkDynamic.harmonized();
+          } else {
+            Color primary = userSetting.seedColor;
+            lightColorScheme = material_ui.ColorScheme.fromSeed(
+              seedColor: primary,
+            );
+            darkColorScheme = material_ui.ColorScheme.fromSeed(
+              seedColor: primary,
+              brightness: Brightness.dark,
+            );
+          }
+
+          final isDark = switch (userSetting.themeMode) {
+            material_ui.ThemeMode.dark => true,
+            material_ui.ThemeMode.system =>
+              MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+            material_ui.ThemeMode.light => false,
+          };
+
+          if (Platform.isWindows) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _effectController.scheduleUpdate(effect, dark: isDark);
+            });
+          }
+          final focusTheme = FocusThemeData(
+            glowFactor: is10footScreen(context) ? 2.0 : 0.0,
           );
-          darkColorScheme = material_ui.ColorScheme.fromSeed(
-            seedColor: primary,
-            brightness: Brightness.dark,
-          );
-        }
 
-        final isDark = switch (userSetting.themeMode) {
-          material_ui.ThemeMode.dark => true,
-          material_ui.ThemeMode.system =>
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark,
-          material_ui.ThemeMode.light => false,
-        };
+          if (userSetting.themeInitState != 1) {
+            return FluentTheme(
+              data: isDark ? FluentThemeData.dark() : FluentThemeData.light(),
+              child: Container(child: Center(child: ProgressRing())),
+            );
+          }
 
-        if (Platform.isWindows && _effect != null) {
-          debugPrint("背景特效: $_effect; 暗色主题: $isDark;");
-          Window.setEffect(effect: _effect!, dark: isDark);
-        }
-        final focusTheme = FocusThemeData(
-          glowFactor: is10footScreen(context) ? 2.0 : 0.0,
-        );
-
-        if (userSetting.themeInitState != 1) {
-          return FluentTheme(
-            data: isDark ? FluentThemeData.dark() : FluentThemeData.light(),
-            child: Container(child: Center(child: ProgressRing())),
-          );
-        }
-
-        return FluentApp(
-          navigatorObservers: [BotToastNavigatorObserver(), routeObserver],
-          locale: userSetting.locale,
-          home: Builder(
-            builder: (context) {
-              return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: SystemUiOverlayStyle(
-                  systemNavigationBarColor: Colors.transparent,
-                  systemNavigationBarDividerColor: Colors.transparent,
-                  systemNavigationBarContrastEnforced: false,
-                  statusBarColor: Colors.transparent,
-                ),
-                child: SplashPage(),
+          return FluentApp(
+            navigatorObservers: [BotToastNavigatorObserver(), routeObserver],
+            locale: userSetting.locale,
+            home: Builder(
+              builder: (context) {
+                return AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemUiOverlayStyle(
+                    systemNavigationBarColor: Colors.transparent,
+                    systemNavigationBarDividerColor: Colors.transparent,
+                    systemNavigationBarContrastEnforced: false,
+                    statusBarColor: Colors.transparent,
+                  ),
+                  child: SplashPage(),
+                );
+              },
+            ),
+            title: 'PixEz',
+            builder: (context, child) {
+              child = botToastBuilder(context, child);
+              return Directionality(
+                textDirection: TextDirection.ltr,
+                child: child,
               );
             },
-          ),
-          title: 'PixEz',
-          builder: (context, child) {
-            child = botToastBuilder(context, child);
-            return Directionality(
-              textDirection: TextDirection.ltr,
-              child: child,
-            );
-          },
-          themeMode: ThemeMode.values[userSetting.themeMode.index],
-          theme: FluentThemeData.light().copyWith(
-            visualDensity: VisualDensity.standard,
-            accentColor: lightColorScheme.primary.toAccentColor(),
-            scaffoldBackgroundColor: userSetting.isAMOLED ? Colors.white : null,
-            micaBackgroundColor: Colors.transparent,
-            cardColor: lightColorScheme.surfaceContainer,
-            focusTheme: focusTheme,
-            navigationPaneTheme: _effect != WindowEffect.disabled
-                ? NavigationPaneThemeData(
-                    highlightColor: lightColorScheme.primary,
-                    backgroundColor: Colors.transparent,
-                  )
-                : null,
-          ),
-          darkTheme: FluentThemeData.dark().copyWith(
-            visualDensity: VisualDensity.standard,
-            accentColor: darkColorScheme.primary.toAccentColor(),
-            scaffoldBackgroundColor: userSetting.isAMOLED ? Colors.black : null,
-            micaBackgroundColor: Colors.transparent,
-            cardColor: darkColorScheme.surfaceContainer,
-            focusTheme: focusTheme,
-            navigationPaneTheme: _effect != WindowEffect.disabled
-                ? NavigationPaneThemeData(
-                    highlightColor: darkColorScheme.primary,
-                    backgroundColor: Colors.transparent,
-                  )
-                : null,
-          ),
-          localizationsDelegates: [
-            _FluentLocalizationsDelegate(),
-            AppLocalizations.delegate,
-            ...material_ui.GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-        );
-      }
-    },
+            themeMode: ThemeMode.values[userSetting.themeMode.index],
+            theme: FluentThemeData.light().copyWith(
+              visualDensity: VisualDensity.standard,
+              accentColor: lightColorScheme.primary.toAccentColor(),
+              scaffoldBackgroundColor: userSetting.isAMOLED
+                  ? Colors.white
+                  : null,
+              micaBackgroundColor: Colors.transparent,
+              cardColor: lightColorScheme.surfaceContainer,
+              focusTheme: focusTheme,
+              navigationPaneTheme: effect != VisualEffect.none
+                  ? NavigationPaneThemeData(
+                      highlightColor: lightColorScheme.primary,
+                      backgroundColor: Colors.transparent,
+                    )
+                  : null,
+            ),
+            darkTheme: FluentThemeData.dark().copyWith(
+              visualDensity: VisualDensity.standard,
+              accentColor: darkColorScheme.primary.toAccentColor(),
+              scaffoldBackgroundColor: userSetting.isAMOLED
+                  ? Colors.black
+                  : null,
+              micaBackgroundColor: Colors.transparent,
+              cardColor: darkColorScheme.surfaceContainer,
+              focusTheme: focusTheme,
+              navigationPaneTheme: effect != VisualEffect.none
+                  ? NavigationPaneThemeData(
+                      highlightColor: darkColorScheme.primary,
+                      backgroundColor: Colors.transparent,
+                    )
+                  : null,
+            ),
+            localizationsDelegates: [
+              _FluentLocalizationsDelegate(),
+              AppLocalizations.delegate,
+              ...material_ui.GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+          );
+        }
+      },
+    ),
   );
 }
 
@@ -195,5 +202,64 @@ class _FluentLocalizationsDelegate
   @override
   bool shouldReload(covariant LocalizationsDelegate<FluentLocalizations> old) {
     return false;
+  }
+}
+
+class _WindowEffectController {
+  /// 当前的窗口背景特效。系统不支持或应用失败时会回退到
+  /// [VisualEffect.none]，让主题重新按不透明背景绘制。
+  final ValueNotifier<VisualEffect> effect = ValueNotifier(VisualEffect.none);
+
+  ({VisualEffect effect, bool dark})? _lastRequested;
+  ({VisualEffect effect, bool dark})? _pending;
+  Future<void>? _updateFuture;
+
+  void scheduleUpdate(VisualEffect nextEffect, {required bool dark}) {
+    if (!Platform.isWindows) return;
+
+    final next = (effect: nextEffect, dark: dark);
+    if (_pending == next || (_pending == null && _lastRequested == next)) {
+      return;
+    }
+
+    _pending = next;
+    _updateFuture ??= _drainUpdates();
+  }
+
+  Future<void> _drainUpdates() async {
+    try {
+      while (_pending != null) {
+        final target = _pending!;
+        _pending = null;
+        _lastRequested = target;
+        debugPrint("背景特效: ${target.effect}; 暗色主题: ${target.dark};");
+        await _apply(target.effect, dark: target.dark);
+      }
+    } finally {
+      _updateFuture = null;
+      if (_pending != null) {
+        _updateFuture = _drainUpdates();
+      }
+    }
+  }
+
+  /// 应用窗口背景特效。失败时回退到不透明主题，避免透明面板画在
+  /// 没有背景特效的窗口上。
+  Future<void> _apply(VisualEffect targetEffect, {required bool dark}) async {
+    try {
+      nativeapi.Application.instance.setBrightness(
+        dark ? nativeapi.Brightness.dark : nativeapi.Brightness.light,
+      );
+      final applied =
+          WindowManager.instance.getCurrent()?.setVisualEffect(targetEffect) ??
+          false;
+      if (!applied && targetEffect != VisualEffect.none) {
+        debugPrint("应用背景特效失败，回退到不透明主题");
+        effect.value = VisualEffect.none;
+      }
+    } catch (error) {
+      debugPrint("应用背景特效失败，回退到不透明主题: $error");
+      effect.value = VisualEffect.none;
+    }
   }
 }

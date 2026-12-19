@@ -1,4 +1,7 @@
-﻿[CmdletBinding()]
+﻿#!/usr/bin/env pwsh
+#Requires -Version 7.1
+
+[CmdletBinding()]
 param (
   [Parameter(Mandatory)]
   [string]
@@ -8,13 +11,16 @@ param (
   $FriendlyName,
   [Parameter()]
   [string]
-  $Password
+  $Password,
+  [Parameter()]
+  [datetime]
+  $ExpireDate = [datetime]::Now.AddYears(1)
 )
 
 $ErrorActionPreference = 'Stop'
 
 while (-not $Password) {
-  $Password = Read-Host -Prompt '请输入证书密码'
+  $Password = Read-Host -Prompt '请输入证书密码' -MaskInput
 }
 
 $Private:TempFile = New-TemporaryFile
@@ -25,7 +31,8 @@ try {
     -CertStoreLocation 'Cert:\CurrentUser\My' `
     -Subject $Subject `
     -FriendlyName $FriendlyName `
-    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') 
+    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') `
+    -NotAfter $ExpireDate
   try {
 
     $Private:PfxPassword = ConvertTo-SecureString -String $Password -AsPlainText -Force
