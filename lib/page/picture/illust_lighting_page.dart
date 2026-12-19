@@ -580,6 +580,7 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
                       );
                     },
                     child: NullHero(
+                      aspectRatio: data.width / data.height,
                       tag: widget.heroString,
                       child: PixivImage(
                         url,
@@ -664,6 +665,7 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
       String url = illust.managaDetailImageUrl(index);
       if (index == 0)
         return NullHero(
+          aspectRatio: illust.width / illust.height,
           child: PixivImage(
             url,
             placeWidget: PixivImage(
@@ -704,6 +706,7 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
     return index == 0
         ? (userSetting.pictureQuality >= 1
               ? NullHero(
+                  aspectRatio: illust.width / illust.height,
                   child: PixivImage(
                     illust.illustDetailImageUrl(index),
                     placeWidget: PixivImage(
@@ -721,6 +724,7 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
                   tag: widget.heroString,
                 )
               : NullHero(
+                  aspectRatio: illust.width / illust.height,
                   child: PixivImage(
                     illust.metaPages[index].imageUrls!.medium,
                     fade: false,

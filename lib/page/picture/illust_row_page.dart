@@ -510,6 +510,7 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
               Leader.push(context, PhotoZoomPage(index: 0, illusts: data));
             },
             child: NullHero(
+              aspectRatio: data.width / data.height,
               tag: widget.heroString,
               child: PixivImage(
                 url,
@@ -567,6 +568,7 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
       String url = illust.managaDetailImageUrl(index);
       if (index == 0)
         return NullHero(
+          aspectRatio: illust.width / illust.height,
           child: PixivImage(
             url,
             placeWidget: PixivImage(
@@ -597,6 +599,7 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
     return index == 0
         ? (userSetting.pictureQuality >= 1
               ? NullHero(
+                  aspectRatio: illust.width / illust.height,
                   child: PixivImage(
                     illust.illustDetailImageUrl(index),
                     placeWidget: PixivImage(
@@ -608,6 +611,7 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
                   tag: widget.heroString,
                 )
               : NullHero(
+                  aspectRatio: illust.width / illust.height,
                   child: PixivImage(
                     illust.metaPages[index].imageUrls!.medium,
                     fade: false,

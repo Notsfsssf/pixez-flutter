@@ -18,16 +18,25 @@ import 'package:flutter/widgets.dart';
 class NullHero extends StatelessWidget {
   final String? tag;
   final Widget child;
+  final double? aspectRatio;
 
-  const NullHero({Key? key, this.tag, required this.child}) : super(key: key);
+  const NullHero({super.key, this.tag, required this.child, this.aspectRatio});
 
   @override
   Widget build(BuildContext context) {
-    return tag == null
-        ? child
-        : Hero(
-            tag: tag!,
-            child: child,
-          );
+    if (tag == null) return child;
+    final ratio = aspectRatio;
+    if (ratio == null || !ratio.isFinite || ratio <= 0) {
+      return Hero(tag: tag!, child: child);
+    }
+    // Hero measures its destination before the first image frame may arrive.
+    return AspectRatio(
+      aspectRatio: ratio,
+      child: Hero(
+        tag: tag!,
+        createRectTween: (begin, end) => RectTween(begin: begin, end: end),
+        child: child,
+      ),
+    );
   }
 }
