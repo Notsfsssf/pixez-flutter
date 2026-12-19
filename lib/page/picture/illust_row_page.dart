@@ -26,6 +26,7 @@ import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/component/star_icon.dart';
 import 'package:pixez/er/leader.dart';
+import 'package:pixez/translation/manga_reader_translation.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
@@ -69,6 +70,7 @@ class IllustRowPage extends ConsumerStatefulWidget {
 
 class _IllustRowPageState extends ConsumerState<IllustRowPage>
     with AutomaticKeepAliveClientMixin {
+  final _translation = MangaDetailTranslation();
   late ScrollController _scrollController;
   late EasyRefreshController _refreshController;
   bool tempView = false;
@@ -143,6 +145,8 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
 
   @override
   void dispose() {
+    _imageScroll.dispose();
+    _translation.dispose();
     _scrollController.dispose();
     _refreshController.dispose();
     super.dispose();
@@ -162,6 +166,9 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (supportsMangaTranslation(illustState.illusts) &&
+                      illustState.errorMessage == null)
+                    _translation.button(_imageScroll),
                   Builder(
                     builder: (buttonContext) {
                       return IconButton(
@@ -308,7 +315,7 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
     ),
   );
 
-  ScrollController scrollController = ScrollController();
+  final _imageScroll = ScrollController();
 
   Widget _buildContent(
     BuildContext context,
@@ -353,6 +360,7 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
                 Container(
                   width: expectWidth,
                   child: CustomScrollView(
+                    controller: _imageScroll,
                     slivers: [
                       ..._buildPhotoList(data, centerType, height),
                       SliverToBoxAdapter(
@@ -486,7 +494,11 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
                         PhotoZoomPage(index: index, illusts: data),
                       );
                     },
-                    child: _buildIllustsItem(index, data, height),
+                    child: _translation.image(
+                      data,
+                      index,
+                      _buildIllustsItem(index, data, height),
+                    ),
                   );
                 }, childCount: data.metaPages.length),
               ),
@@ -509,20 +521,24 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
             onTap: () {
               Leader.push(context, PhotoZoomPage(index: 0, illusts: data));
             },
-            child: NullHero(
-              tag: widget.heroString,
-              child: PixivImage(
-                url,
-                fade: false,
-                width: MediaQuery.of(context).size.width,
-                placeWidget: (url != data.imageUrls.medium)
-                    ? PixivImage(
-                        data.imageUrls.medium,
-                        width: MediaQuery.of(context).size.width,
-                        placeWidget: placeWidget,
-                        fade: false,
-                      )
-                    : placeWidget,
+            child: _translation.image(
+              data,
+              0,
+              NullHero(
+                tag: widget.heroString,
+                child: PixivImage(
+                  url,
+                  fade: false,
+                  width: MediaQuery.of(context).size.width,
+                  placeWidget: (url != data.imageUrls.medium)
+                      ? PixivImage(
+                          data.imageUrls.medium,
+                          width: MediaQuery.of(context).size.width,
+                          placeWidget: placeWidget,
+                          fade: false,
+                        )
+                      : placeWidget,
+                ),
               ),
             ),
           );

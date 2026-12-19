@@ -41,6 +41,8 @@ import 'package:pixez/page/novel/viewer/image_text.dart';
 import 'package:pixez/page/novel/viewer/novel_store.dart';
 import 'package:pixez/store/mute_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/translation/reader_translation.dart';
+import 'package:pixez/translation/translation_service.dart';
 import 'package:pixez_saf/pixez_saf.dart';
 import 'package:pixez_text_processing/pixez_text_processing.dart';
 import 'package:share_plus/share_plus.dart';
@@ -64,7 +66,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   double _localOffset = 0.0;
   bool supportTranslate = false;
   String _selectedText = "";
-  NovelSpansGenerator novelSpansGenerator = NovelSpansGenerator();
+  final novelSpansGenerator = NovelSpansGenerator();
+  ReaderTranslation<List<NovelSpansData>>? _translation;
 
   Future<void> initMethod() async {
     if (!Platform.isAndroid) return;
@@ -79,9 +82,39 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   @override
   void initState() {
     super.initState();
-    _novelStore = ref.read(
-      novelStoreProvider(widget.id, widget.novel).notifier,
-    );
+    final provider = novelStoreProvider(widget.id, widget.novel);
+    _novelStore = ref.read(provider.notifier);
+    if (Platform.isAndroid) {
+      final translation = _translation = ReaderTranslation(
+        TranslationKind.novel,
+        (settings, token) async {
+          final spans = ref.read(provider).spans;
+          final translated = <NovelSpansData>[];
+          for (final span in spans) {
+            translated.add(
+              span.type == NovelSpansType.normal
+                  ? NovelSpansData(
+                      span.type,
+                      await TranslationService.instance.text(
+                        span.text,
+                        settings,
+                        token,
+                      ),
+                    )
+                  : span,
+            );
+          }
+          return translated;
+        },
+        available: () => ref.read(provider).spans.isNotEmpty,
+      );
+      translation.addListener(_translationChanged);
+      ref.listenManual(
+        provider.select((state) => state.spans),
+        (_, _) => translation.reload(),
+      );
+      translation.initialize();
+    }
     ref.listenManual(
       novelStoreProvider(
         widget.id,
@@ -96,8 +129,13 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
     initMethod();
   }
 
+  void _translationChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _translation?.dispose();
     if (_novelState.positionBooked) {
       _novelStore.bookPosition(_localOffset);
     }
@@ -180,21 +218,22 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   }
 
   Widget _buildBody(BuildContext context) {
+    final spans = _translation?.result ?? _novelState.spans;
     return ListView.builder(
       padding: EdgeInsets.all(0),
       controller: _controller,
       itemBuilder: (context, index) {
         if (index == 0) {
           return _buildHeader(context);
-        } else if (index == _novelState.spans.length + 1) {
+        } else if (index == spans.length + 1) {
           return _buildCommentButton(context);
-        } else if (index == _novelState.spans.length + 2) {
+        } else if (index == spans.length + 2) {
           return Container(height: 10 + MediaQuery.of(context).padding.bottom);
         } else {
-          return _buildSpanText(context, index - 1, _novelState.spans);
+          return _buildSpanText(context, index - 1, spans);
         }
       },
-      itemCount: 3 + _novelState.spans.length,
+      itemCount: 3 + spans.length,
     );
   }
 
@@ -216,6 +255,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
       ),
       backgroundColor: Colors.transparent,
       actions: <Widget>[
+        if (_translation case final translation?)
+          TranslationMenu(state: translation),
         NovelBookmarkButton(novel: _novelState.novel!),
         IconButton(
           onPressed: () {

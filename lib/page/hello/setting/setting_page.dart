@@ -35,6 +35,7 @@ import 'package:pixez/page/book/tag/book_tag_page.dart';
 import 'package:pixez/page/hello/recom/recom_manga_page.dart';
 import 'package:pixez/page/hello/setting/data_export_page.dart';
 import 'package:pixez/page/hello/setting/setting_quality_page.dart';
+import 'package:pixez/page/hello/setting/translation_settings_page.dart';
 import 'package:pixez/page/history/history_page.dart';
 import 'package:pixez/page/login/login_page.dart';
 import 'package:pixez/page/novel/history/novel_history_page.dart';
@@ -241,6 +242,15 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                         );
                       },
                     ),
+                    if (Platform.isAndroid)
+                      ListTile(
+                        leading: const Icon(Icons.translate),
+                        title: const Text('阅读翻译'),
+                        onTap: () => Leader.push(
+                          context,
+                          const TranslationSettingsPage(),
+                        ),
+                      ),
                     ListTile(
                       leading: Icon(Icons.bookmark),
                       title: Text(I18n.of(context).favorited_tag),

@@ -10,13 +10,16 @@ import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:pixez/clipboard_plugin.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/translation/manga_reader_translation.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_store.dart';
 import 'package:pixez/store/save_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/translation/reader_translation.dart';
+import 'package:pixez/translation/translation_service.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:path/path.dart';
+import 'package:path/path.dart' show join, basenameWithoutExtension;
 
 class PhotoZoomPage extends ConsumerStatefulWidget {
   final int index;
@@ -32,6 +35,8 @@ class PhotoZoomPage extends ConsumerStatefulWidget {
 class _PhotoZoomPageState extends ConsumerState<PhotoZoomPage> {
   late Illusts _illusts;
   int _index = 0;
+  late final PageController _pageController;
+  ReaderTranslation<Uint8List>? _translation;
 
   @override
   void initState() {
@@ -47,11 +52,68 @@ class _PhotoZoomPageState extends ConsumerState<PhotoZoomPage> {
               : _illusts.metaPages[_index].imageUrls!.large);
 
     super.initState();
+    _pageController = PageController(initialPage: _index);
     initCache();
+    if (supportsMangaTranslation(_illusts)) {
+      final translation = _translation = ReaderTranslation(
+        TranslationKind.manga,
+        (settings, token) =>
+            translateMangaPage(mangaPageUrl(_illusts, _index), settings, token),
+      );
+      translation.addListener(_translationChanged);
+      translation.initialize(allowAutomatic: _illusts.type == 'manga');
+    }
+  }
+
+  void _translationChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_translation?.error case final message?) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  ImageProvider _pageImage(String url, int index) {
+    final bytes = index == _index ? _translation?.result : null;
+    return bytes == null ? PixivProvider.url(url) : MemoryImage(bytes);
+  }
+
+  Widget _withTranslationControl(Widget image) {
+    final translation = _translation;
+    if (translation == null) return image;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        image,
+        Positioned(
+          top: 0,
+          right: 8,
+          child: SafeArea(
+            child: MangaTranslateButton(
+              label: mangaTranslationLabel(translation),
+              onPressed: () async {
+                if (!translation.settings.configured(TranslationKind.manga)) {
+                  await openMangaTranslationSettings(this.context);
+                  if (mounted)
+                    await translation.initialize(allowAutomatic: false);
+                } else if (translation.error != null) {
+                  translation.reload();
+                } else {
+                  translation.toggle();
+                }
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   void dispose() {
+    _translation?.dispose();
+    _pageController.dispose();
     if (_fullScreen)
       SystemChrome.setEnabledSystemUIMode(
         SystemUiMode.manual,
@@ -81,12 +143,12 @@ class _PhotoZoomPageState extends ConsumerState<PhotoZoomPage> {
             extendBodyBehindAppBar: true,
             backgroundColor: Colors.black,
             bottomNavigationBar: _buildBottom(context),
-            body: Container(
-              child: PhotoView(
+            body: _withTranslationControl(
+              PhotoView(
                 filterQuality: FilterQuality.high,
                 initialScale: PhotoViewComputedScale.contained,
                 heroAttributes: PhotoViewHeroAttributes(tag: url),
-                imageProvider: PixivProvider.url(url),
+                imageProvider: _pageImage(url, 0),
                 loadingBuilder: (context, event) => _buildLoading(event),
               ),
             ),
@@ -97,47 +159,54 @@ class _PhotoZoomPageState extends ConsumerState<PhotoZoomPage> {
             bottomNavigationBar: _buildBottom(context),
             extendBodyBehindAppBar: true,
             backgroundColor: Colors.black,
-            body: ScrollConfiguration(
-              // Flutter excludes mouse from dragDevices by default (#1308).
-              behavior: ScrollConfiguration.of(context).copyWith(
-                dragDevices: {
-                  PointerDeviceKind.touch,
-                  PointerDeviceKind.stylus,
-                  PointerDeviceKind.invertedStylus,
-                  PointerDeviceKind.trackpad,
-                  PointerDeviceKind.mouse,
-                },
-              ),
-              child: PhotoViewGallery.builder(
-                scrollPhysics: const BouncingScrollPhysics(),
-                pageController: PageController(initialPage: _index),
-                builder: (BuildContext context, int index) {
-                  final url = _loadSource
-                      ? _illusts.metaPages[index].imageUrls!.original
-                      : _illusts.metaPages[index].imageUrls!.large;
-                  return PhotoViewGalleryPageOptions(
-                    imageProvider: PixivProvider.url(url),
-                    initialScale: PhotoViewComputedScale.contained,
-                    heroAttributes: PhotoViewHeroAttributes(tag: url),
-                    filterQuality: FilterQuality.high,
-                  );
-                },
-                itemCount: _illusts.metaPages.length,
-                onPageChanged: (index) async {
-                  nowUrl = _loadSource
-                      ? _illusts.metaPages[index].imageUrls!.original
-                      : _illusts.metaPages[index].imageUrls!.large;
-                  setState(() {
-                    _index = index;
-                    shareShow = false;
-                  });
-                  var file = await pixivCacheManager!.getFileFromCache(nowUrl);
-                  if (file != null && mounted)
+            body: _withTranslationControl(
+              ScrollConfiguration(
+                // Flutter excludes mouse from dragDevices by default (#1308).
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  dragDevices: {
+                    PointerDeviceKind.touch,
+                    PointerDeviceKind.stylus,
+                    PointerDeviceKind.invertedStylus,
+                    PointerDeviceKind.trackpad,
+                    PointerDeviceKind.mouse,
+                  },
+                ),
+                child: PhotoViewGallery.builder(
+                  scrollPhysics: const BouncingScrollPhysics(),
+                  pageController: _pageController,
+                  builder: (BuildContext context, int index) {
+                    final url = _loadSource
+                        ? _illusts.metaPages[index].imageUrls!.original
+                        : _illusts.metaPages[index].imageUrls!.large;
+                    return PhotoViewGalleryPageOptions(
+                      imageProvider: _pageImage(url, index),
+                      initialScale: PhotoViewComputedScale.contained,
+                      heroAttributes: PhotoViewHeroAttributes(tag: url),
+                      filterQuality: FilterQuality.high,
+                    );
+                  },
+                  itemCount: _illusts.metaPages.length,
+                  onPageChanged: (index) async {
+                    nowUrl = _loadSource
+                        ? _illusts.metaPages[index].imageUrls!.original
+                        : _illusts.metaPages[index].imageUrls!.large;
                     setState(() {
-                      shareShow = true;
+                      _index = index;
+                      shareShow = false;
                     });
-                },
-                loadingBuilder: (context, event) => _buildLoading(event),
+                    _translation?.reload(
+                      delay: const Duration(milliseconds: 500),
+                    );
+                    var file = await pixivCacheManager!.getFileFromCache(
+                      nowUrl,
+                    );
+                    if (file != null && mounted)
+                      setState(() {
+                        shareShow = true;
+                      });
+                  },
+                  loadingBuilder: (context, event) => _buildLoading(event),
+                ),
               ),
             ),
           );
