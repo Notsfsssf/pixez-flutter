@@ -77,21 +77,12 @@ class NovelHistoryStore extends _$NovelHistoryStore {
   Future<void> importData() async {
     final result = await SAFPlugin.openFile();
     if (result == null) return;
-    final json = utf8.decode(result);
-    final decoder = JsonDecoder();
-    List<dynamic> maps = decoder.convert(json);
-    maps.forEach((illust) {
-      var novelMap = Map.from(illust);
-      var novelPersist = NovelPersist(
-        novelId: novelMap['novel_id'],
-        userId: novelMap['user_id'],
-        pictureUrl: novelMap['picture_url'],
-        time: novelMap['time'],
-        title: novelMap['title'],
-        userName: novelMap['user_name'],
-      );
-      novelPersistProvider.insert(novelPersist);
-    });
+    final rows = jsonDecode(utf8.decode(result)) as List;
+    await novelPersistProvider.open();
+    await novelPersistProvider.mergeHistory(
+      rows.cast<Map<String, dynamic>>().map(NovelPersist.fromJson),
+    );
+    await fetch();
   }
 
   Future<void> exportData(BuildContext context) async {
