@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 import 'package:pixez/page/novel/component/novel_bookmark_button.dart';
@@ -31,10 +32,15 @@ import 'package:pixez/store/mute_store.dart';
 
 class NovelLightingList extends ConsumerStatefulWidget {
   final FutureGet futureGet;
+  final ClientSortSpec? clientSort;
   final bool? isNested;
 
-  const NovelLightingList({Key? key, required this.futureGet, this.isNested})
-    : super(key: key);
+  const NovelLightingList({
+    Key? key,
+    required this.futureGet,
+    this.clientSort,
+    this.isNested,
+  }) : super(key: key);
 
   @override
   _NovelLightingListState createState() => _NovelLightingListState();
@@ -56,17 +62,31 @@ class _NovelLightingListState extends ConsumerState<NovelLightingList> {
     Future.microtask(() {
       ref
           .read(novelLightingStoreProvider(_tag).notifier)
-          .bind(widget.futureGet, controller: _easyRefreshController);
+          .bind(
+            widget.futureGet,
+            controller: _easyRefreshController,
+            clientSort: widget.clientSort,
+          );
     });
   }
 
   @override
   void didUpdateWidget(NovelLightingList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.futureGet != widget.futureGet) {
-      ref
-          .read(novelLightingStoreProvider(_tag).notifier)
-          .bind(widget.futureGet, controller: _easyRefreshController);
+    if (oldWidget.futureGet != widget.futureGet ||
+        oldWidget.clientSort != widget.clientSort) {
+      // Defer out of the build phase: riverpod forbids provider writes from
+      // didUpdateWidget.
+      Future.microtask(() {
+        if (!mounted) return;
+        ref
+            .read(novelLightingStoreProvider(_tag).notifier)
+            .bind(
+              widget.futureGet,
+              controller: _easyRefreshController,
+              clientSort: widget.clientSort,
+            );
+      });
     }
   }
 
@@ -106,7 +126,39 @@ class _NovelLightingListState extends ConsumerState<NovelLightingList> {
         ),
       );
     }
-    return _buildListBody(context, state);
+    return state.scanning
+        ? _buildScanBanner(context, state)
+        : _buildListBody(context, state);
+  }
+
+  /// Shown in place of the list while the store scans the popular-sort window
+  /// (client-side ranking without premium, see NovelLightingStore._runClientSort).
+  Widget _buildScanBanner(BuildContext context, NovelLightingState state) {
+    final target = widget.clientSort?.targetCount ?? state.scannedCount;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LinearProgressIndicator(
+              value: target > 0
+                  ? (state.scannedCount / target).clamp(0.0, 1.0)
+                  : null,
+            ),
+            SizedBox(height: 12.0),
+            Text(I18n.of(context).scanning_popular(state.scannedCount, target)),
+            SizedBox(height: 12.0),
+            TextButton(
+              onPressed: () => ref
+                  .read(novelLightingStoreProvider(_tag).notifier)
+                  .finishScan(),
+              child: Text(I18n.of(context).show_now),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   ListView _buildListBody(BuildContext context, NovelLightingState state) {

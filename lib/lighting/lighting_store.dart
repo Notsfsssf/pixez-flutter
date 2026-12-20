@@ -21,6 +21,7 @@ import 'package:pixez/models/glance_illust_persist.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/recommend.dart';
 import 'package:pixez/exts.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/store/mute_store.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -30,9 +31,18 @@ part 'lighting_store.g.dart';
 
 typedef Future<Response> FutureGet();
 typedef Future<Response> FutureRefreshGet(bool force);
+typedef NextPageLoader = Future<Response> Function(String url);
 
 abstract class LightSource {
   String? glanceKey;
+
+  /// When set, the store pages in the API's order, accumulates up to
+  /// [ClientSortSpec.targetCount] works and ranks them locally
+  /// (pixiv's popular order without premium; see client_popular_sort.dart).
+  ClientSortSpec? clientSort;
+
+  /// Test seam for follow-up pages; defaults to [ApiClient.getNext].
+  NextPageLoader? nextLoader;
 }
 
 class ApiSource extends LightSource {
@@ -40,7 +50,14 @@ class ApiSource extends LightSource {
 
   String? g;
 
-  ApiSource({required this.futureGet}) : super();
+  ApiSource({
+    required this.futureGet,
+    ClientSortSpec? clientSort,
+    NextPageLoader? nextLoader,
+  }) : super() {
+    this.clientSort = clientSort;
+    this.nextLoader = nextLoader;
+  }
 
   Future<Response> fetch() {
     return futureGet();
@@ -50,9 +67,15 @@ class ApiSource extends LightSource {
 class ApiForceSource extends LightSource {
   FutureRefreshGet futureGet;
 
-  ApiForceSource({required this.futureGet, String? glanceKey = null})
-    : super() {
+  ApiForceSource({
+    required this.futureGet,
+    String? glanceKey = null,
+    ClientSortSpec? clientSort,
+    NextPageLoader? nextLoader,
+  }) : super() {
     this.glanceKey = glanceKey;
+    this.clientSort = clientSort;
+    this.nextLoader = nextLoader;
   }
 
   Future<Response> fetch(bool force) {
@@ -65,6 +88,8 @@ abstract class LightingState with _$LightingState {
   const factory LightingState({
     @Default([]) List<Illusts> iStores,
     @Default(false) bool refreshing,
+    @Default(false) bool scanning,
+    @Default(0) int scannedCount,
     String? errorMessage,
   }) = _LightingState;
 }
@@ -77,6 +102,8 @@ class LightingStore extends _$LightingStore {
   String? nextUrl;
   String? portal;
   bool _lock = false;
+  int _scanGeneration = 0;
+  bool _scanAbort = false;
   EasyRefreshController? easyRefreshController;
   final GlanceIllustPersistProvider glanceIllustPersistProvider =
       GlanceIllustPersistProvider();
@@ -115,8 +142,15 @@ class LightingStore extends _$LightingStore {
     final source = _source;
     if (_lock || source == null) return false;
     _lock = true;
+    final gen = ++_scanGeneration;
+    _scanAbort = false;
     nextUrl = null;
-    state = state.copyWith(errorMessage: null, refreshing: true);
+    state = state.copyWith(
+      errorMessage: null,
+      refreshing: true,
+      scanning: false,
+      scannedCount: 0,
+    );
     try {
       Response? result = null;
       if (source is ApiSource) {
@@ -125,6 +159,9 @@ class LightingStore extends _$LightingStore {
         result = await source.fetch(force);
       }
       if (!ref.mounted) return false;
+      // A superseding fetch may have taken over while this first page was in
+      // flight; its owner writes the state, not us.
+      if (_scanGeneration != gen) return false;
 
       Recommend recommend = Recommend.fromJson(result!.data);
       nextUrl = recommend.nextUrl;
@@ -146,14 +183,76 @@ class LightingStore extends _$LightingStore {
         if (!ref.mounted) return false;
       }
       easyRefreshController?.finishRefresh(IndicatorResult.success);
+      // Cooperate with superseding fetches: a scan holds no lock while it
+      // pages on, so changing the sort or pulling to refresh mid-scan starts
+      // a new generation instead of silently returning false. The banner
+      // (state.scanning) keeps bottom-triggered load-more out of the window.
+      _lock = false;
+      await _runClientSort(gen, source);
       return true;
     } catch (e) {
       if (!ref.mounted) return false;
-      state = state.copyWith(refreshing: false, errorMessage: e.toString());
+      state = state.copyWith(
+        refreshing: false,
+        scanning: false,
+        errorMessage: e.toString(),
+      );
       easyRefreshController?.finishRefresh(IndicatorResult.fail);
       return false;
     } finally {
       _lock = false;
+    }
+  }
+
+  Future<Response> _getNext(String url) =>
+      (_source?.nextLoader ?? apiClient.getNext)(url);
+
+  /// A [finishScan] request (the grid's "show now") ends the loop; works from
+  /// an already in-flight page are discarded.
+  void finishScan() {
+    _scanAbort = true;
+  }
+
+  /// Client-side popular sort: keep paging in the API's (date) order until the
+  /// scan window is filled or the list runs out, ranking the accumulated works
+  /// locally. The loop intentionally does not hold [_lock]: a superseding
+  /// fetch/update (new sort, filter change, pull-to-refresh) bumps
+  /// [_scanGeneration], and the generation check drops this scan's in-flight
+  /// page instead of polluting the new owner's state.
+  Future<void> _runClientSort(int gen, LightSource source) async {
+    final spec = source.clientSort;
+    if (spec == null) return;
+    if (state.errorMessage != null) return;
+    state = state.copyWith(scanning: true, scannedCount: state.iStores.length);
+    final loader = source.nextLoader ?? apiClient.getNext;
+    while (_scanGeneration == gen &&
+        !_scanAbort &&
+        nextUrl != null &&
+        nextUrl!.isNotEmpty &&
+        state.iStores.length < spec.targetCount) {
+      Response result;
+      try {
+        result = await loader(nextUrl!);
+      } catch (_) {
+        // A failed scan page simply cuts the ranking window short.
+        break;
+      }
+      if (!ref.mounted || _scanGeneration != gen) return; // superseded
+      if (_scanAbort) break; // show now: rank what we have
+      final Recommend recommend = Recommend.fromJson(result.data);
+      nextUrl = recommend.nextUrl;
+      final seen = state.iStores.map((e) => e.id).toSet();
+      final merged = [
+        ...state.iStores,
+        ...recommend.illusts.where((e) => seen.add(e.id)),
+      ];
+      state = state.copyWith(iStores: merged, scannedCount: merged.length);
+    }
+    if (_scanGeneration == gen && ref.mounted) {
+      state = state.copyWith(
+        iStores: sortIllustsClient(state.iStores, spec.metric),
+        scanning: false,
+      );
     }
   }
 
@@ -164,11 +263,12 @@ class LightingStore extends _$LightingStore {
 
   Future<bool> fetchNext() async {
     if (_lock) return false;
+    if (state.scanning) return false; // the scan owns the window
     _lock = true;
     state = state.copyWith(errorMessage: null);
     try {
       if (nextUrl != null && nextUrl!.isNotEmpty) {
-        Response result = await apiClient.getNext(nextUrl!);
+        Response result = await _getNext(nextUrl!);
         if (!ref.mounted) return false;
         Recommend recommend = Recommend.fromJson(result.data);
         nextUrl = recommend.nextUrl;
@@ -177,7 +277,19 @@ class LightingStore extends _$LightingStore {
           final iterable = state.iStores.map((element) => element.id);
           map = map.where((element) => !iterable.contains(element.id)).toList();
         }
-        state = state.copyWith(iStores: [...state.iStores, ...map]);
+        final spec = _source?.clientSort;
+        if (spec != null) {
+          // Client-ranked feed: pages arrive in date order, so drop works the
+          // scan window already holds and re-rank the full list.
+          final seen = state.iStores.map((e) => e.id).toSet();
+          map = map.where((e) => seen.add(e.id)).toList();
+        }
+        final merged = [...state.iStores, ...map];
+        state = state.copyWith(
+          iStores: spec == null
+              ? merged
+              : sortIllustsClient(merged, spec.metric),
+        );
         easyRefreshController?.finishLoad(IndicatorResult.success);
       } else {
         easyRefreshController?.finishLoad(IndicatorResult.noMore);

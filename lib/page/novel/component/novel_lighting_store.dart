@@ -17,6 +17,7 @@
 import 'package:dio/dio.dart';
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 import 'package:pixez/network/api_client.dart';
@@ -29,6 +30,8 @@ part 'novel_lighting_store.g.dart';
 abstract class NovelLightingState with _$NovelLightingState {
   const factory NovelLightingState({
     @Default([]) List<Novel> novels,
+    @Default(false) bool scanning,
+    @Default(0) int scannedCount,
     String? errorMessage,
   }) = _NovelLightingState;
 }
@@ -38,6 +41,10 @@ class NovelLightingStore extends _$NovelLightingStore {
   FutureGet? _source;
   EasyRefreshController? controller;
   String? nextUrl;
+  ClientSortSpec? _clientSort;
+  NextPageLoader? _nextLoader;
+  int _scanGeneration = 0;
+  bool _scanAbort = false;
 
   @override
   NovelLightingState build(String tag) {
@@ -47,20 +54,33 @@ class NovelLightingStore extends _$NovelLightingStore {
   Future<void> bind(
     FutureGet source, {
     EasyRefreshController? controller,
+    ClientSortSpec? clientSort,
+    NextPageLoader? nextLoader,
   }) async {
     _source = source;
     this.controller = controller;
+    _clientSort = clientSort;
+    _nextLoader = nextLoader;
     await fetch();
   }
 
   Future<void> fetch() async {
     final source = _source;
     if (source == null) return;
+    final gen = ++_scanGeneration;
+    _scanAbort = false;
     nextUrl = null;
-    state = state.copyWith(errorMessage: null);
+    state = state.copyWith(
+      errorMessage: null,
+      scanning: false,
+      scannedCount: 0,
+    );
     try {
       Response response = await source();
       if (!ref.mounted) return;
+      // A superseding bind/fetch may have taken over while this first page was
+      // in flight; its owner writes the state, not us.
+      if (_scanGeneration != gen) return;
       NovelRecomResponse novelRecomResponse = NovelRecomResponse.fromJson(
         response.data,
       );
@@ -71,22 +91,82 @@ class NovelLightingStore extends _$NovelLightingStore {
     } catch (e) {
       if (!ref.mounted) return;
       print(e);
-      state = state.copyWith(errorMessage: e.toString());
+      state = state.copyWith(errorMessage: e.toString(), scanning: false);
       controller?.finishRefresh(IndicatorResult.fail);
+      return;
+    }
+    await _runClientSort(gen);
+  }
+
+  /// A [finishScan] request (the list's "show now") ends the loop; works from
+  /// an already in-flight page are discarded.
+  void finishScan() {
+    _scanAbort = true;
+  }
+
+  /// Client-side popular sort (see LightingStore._runClientSort): page in the
+  /// API's (date) order until the scan window is filled or the list runs out,
+  /// then rank locally. No lock is held mid-scan; a superseding bind/fetch
+  /// bumps [_scanGeneration] and this loop drops its in-flight page.
+  Future<void> _runClientSort(int gen) async {
+    final spec = _clientSort;
+    if (spec == null) return;
+    if (state.errorMessage != null) return;
+    state = state.copyWith(scanning: true, scannedCount: state.novels.length);
+    final loader = _nextLoader ?? apiClient.getNext;
+    while (_scanGeneration == gen &&
+        !_scanAbort &&
+        nextUrl != null &&
+        nextUrl!.isNotEmpty &&
+        state.novels.length < spec.targetCount) {
+      Response result;
+      try {
+        result = await loader(nextUrl!);
+      } catch (_) {
+        // A failed scan page simply cuts the ranking window short.
+        break;
+      }
+      if (!ref.mounted || _scanGeneration != gen) return; // superseded
+      if (_scanAbort) break; // show now: rank what we have
+      final novelRecomResponse = NovelRecomResponse.fromJson(result.data);
+      nextUrl = novelRecomResponse.nextUrl;
+      final seen = state.novels.map((e) => e.id).toSet();
+      final merged = [
+        ...state.novels,
+        ...novelRecomResponse.novels.where((e) => seen.add(e.id)),
+      ];
+      state = state.copyWith(novels: merged, scannedCount: merged.length);
+    }
+    if (_scanGeneration == gen && ref.mounted) {
+      state = state.copyWith(
+        novels: sortNovelsClient(state.novels, spec.metric),
+        scanning: false,
+      );
     }
   }
 
   Future<void> next() async {
+    if (state.scanning) return; // the scan owns the window
     if (nextUrl != null && nextUrl!.isNotEmpty) {
       try {
-        Response response = await apiClient.getNext(nextUrl!);
+        Response response = await (_nextLoader ?? apiClient.getNext)(nextUrl!);
         if (!ref.mounted) return;
         NovelRecomResponse novelRecomResponse = NovelRecomResponse.fromJson(
           response.data,
         );
         nextUrl = novelRecomResponse.nextUrl;
-        final novel = novelRecomResponse.novels;
-        state = state.copyWith(novels: [...state.novels, ...novel]);
+        var novel = novelRecomResponse.novels;
+        final spec = _clientSort;
+        if (spec != null) {
+          // Client-ranked feed: pages arrive in date order, so drop novels the
+          // scan window already holds and re-rank the full list.
+          final seen = state.novels.map((e) => e.id).toSet();
+          novel = novel.where((e) => seen.add(e.id)).toList();
+        }
+        final merged = [...state.novels, ...novel];
+        state = state.copyWith(
+          novels: spec == null ? merged : sortNovelsClient(merged, spec.metric),
+        );
         controller?.finishLoad(IndicatorResult.success);
       } catch (e) {
         if (!ref.mounted) return;
