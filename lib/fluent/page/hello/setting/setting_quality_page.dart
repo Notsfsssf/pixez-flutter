@@ -26,6 +26,7 @@ import 'package:pixez/constants.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/updater.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/page/about/languages.dart';
 import 'package:pixez/fluent/page/hello/setting/copy_text_page.dart';
 import 'package:pixez/fluent/page/hello/setting/setting_cross_adapter_page.dart';
@@ -166,6 +167,26 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage> {
               ref
                   .read(userSettingProvider.notifier)
                   .changeFeedPreviewQuality(index ?? 0);
+            },
+          ),
+        ),
+        ListTile(
+          leading: const Icon(FluentIcons.flame_solid),
+          title: Text(I18n.of(context).popular_scan_depth),
+          trailing: ComboBox<int>(
+            value: popularScanTargetPresets.indexOf(
+              userSetting.popularScanTargetCount,
+            ),
+            items: [
+              for (final (index, target) in popularScanTargetPresets.indexed)
+                ComboBoxItem(child: Text(target.toString()), value: index),
+            ],
+            onChanged: (index) {
+              ref
+                  .read(userSettingProvider.notifier)
+                  .setPopularScanTargetCount(
+                    popularScanTargetPresets[index ?? 1],
+                  );
             },
           ),
         ),

@@ -187,11 +187,41 @@ class _LightingListState extends ConsumerState<LightingList> {
   Widget _buildContent(context, LightingState state) {
     return state.errorMessage != null
         ? _buildErrorContent(context, state)
+        : state.scanning
+        ? _buildScanBanner(context, state)
         : state.iStores.isNotEmpty
         ? (widget.header != null
               ? _buildWithHeader(context, state)
               : _buildWithoutHeader(context, state, _filteredIllusts(state)))
         : Container(child: state.refreshing ? WaterFallLoading() : Container());
+  }
+
+  /// Shown in place of the grid while the store scans the popular-sort window
+  /// (client-side ranking without premium, see LightingStore._runClientSort).
+  Widget _buildScanBanner(BuildContext context, LightingState state) {
+    final target = widget.source.clientSort?.targetCount ?? state.scannedCount;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LinearProgressIndicator(
+              value: target > 0
+                  ? (state.scannedCount / target).clamp(0.0, 1.0)
+                  : null,
+            ),
+            SizedBox(height: 12.0),
+            Text(I18n.of(context).scanning_popular(state.scannedCount, target)),
+            SizedBox(height: 12.0),
+            TextButton(
+              onPressed: () => _store.finishScan(),
+              child: Text(I18n.of(context).show_now),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildErrorContent(context, LightingState state) {

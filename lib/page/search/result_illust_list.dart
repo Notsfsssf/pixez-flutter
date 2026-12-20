@@ -16,17 +16,18 @@
 
 import 'dart:async';
 
-import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/lighting/lighting_page.dart';
 import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/search/suggest/search_suggestion_page.dart';
 import 'package:pixez/store/account_store.dart';
 import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 enum UgoiraFilter { all, onlyUgoira, noUgoira }
 
@@ -324,29 +325,37 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
   }
 
   _changeQueryParams() {
+    // Client-side popular/view ranking: the API call stays in date order and
+    // the store scans + ranks a window of results (no premium required).
+    final clientSort = clientSortSpecFor(
+      selectSort,
+      ref.read(userSettingProvider).popularScanTargetCount,
+    );
     if (_starValue == 0)
       futureGet = ApiForceSource(
         futureGet: (bool e) => apiClient.getSearchIllust(
           widget.word,
           search_target: searchTarget,
-          sort: selectSort,
+          sort: apiSortParam(selectSort),
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
           bookmark_num: _bookmarkNumList,
           search_ai_type: searchAIType,
         ),
+        clientSort: clientSort,
       );
     else
       futureGet = ApiForceSource(
         futureGet: (bool e) => apiClient.getSearchIllust(
           '${widget.word} ${_starValue}users入り',
           search_target: searchTarget,
-          sort: selectSort,
+          sort: apiSortParam(selectSort),
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
           bookmark_num: _bookmarkNumList,
           search_ai_type: searchAIType,
         ),
+        clientSort: clientSort,
       );
   }
 
@@ -356,13 +365,6 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
       selectSort: selectSort,
       searchTarget: searchTarget,
       ugoiraFilter: ugoiraFilter,
-      onPremium: () {
-        setState(() {
-          futureGet = ApiForceSource(
-            futureGet: (bool e) => apiClient.getPopularPreview(widget.word),
-          );
-        });
-      },
       onApply: () {
         setState(() {
           _changeQueryParams();
@@ -491,7 +493,6 @@ class ResultIllustSortWidget extends ConsumerStatefulWidget {
   final String selectSort;
   final String searchTarget;
   final UgoiraFilter ugoiraFilter;
-  final Function onPremium;
   final Function onApply;
   final Function({
     required String searchTarget,
@@ -507,7 +508,6 @@ class ResultIllustSortWidget extends ConsumerStatefulWidget {
     required this.selectSort,
     required this.searchTarget,
     required this.ugoiraFilter,
-    required this.onPremium,
     required this.onApply,
     required this.onSateChange,
   });
@@ -529,6 +529,7 @@ class _ResultIllustSortWidgetState
     "popular_desc",
     "popular_male_desc",
     "popular_female_desc",
+    clientViewSortKey,
   ];
   static List<String> search_target = [
     "partial_match_for_tags",
@@ -567,6 +568,9 @@ class _ResultIllustSortWidgetState
         3: I18n.of(context).popular_male_desc,
         4: I18n.of(context).popular_female_desc,
       },
+      // pixiv has no server-side view order; we rank the scanned window locally
+      // for everyone.
+      5: I18n.of(context).view_desc,
     };
     final ugoiraFilterMap = {
       UgoiraFilter.all: I18n.of(context).all,
@@ -630,8 +634,8 @@ class _ResultIllustSortWidgetState
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final (index, data) in selectSortMap.entries.indexed)
-                      _buildSortItem(index, context, data),
+                    for (final data in selectSortMap.entries)
+                      _buildSortItem(context, data),
                   ],
                 ),
               ),
@@ -696,31 +700,29 @@ class _ResultIllustSortWidgetState
     );
   }
 
-  Widget _buildSortItem(
-    int index,
-    BuildContext context,
-    MapEntry<int, String> data,
-  ) {
+  Widget _buildSortItem(BuildContext context, MapEntry<int, String> data) {
+    final index = data.key;
     return GestureDetector(
       onTap: () {
         final account = ref.read(accountStoreProvider).now;
-        if (account != null && index == 2) {
-          if (account.isPremium == 0) {
-            BotToast.showText(text: 'not premium');
-            widget.onPremium();
-            Navigator.of(context).pop();
-            return;
-          }
-        }
         setState(() {
-          selectSort = sort[index];
+          // A free account picking "popular" gets the client-side bookmark
+          // ranking (scan window, no premium nag); premium keeps pixiv's
+          // server-side popular order.
+          if (index == 2 && account != null && account.isPremium == 0) {
+            selectSort = clientBookmarkSortKey;
+          } else {
+            selectSort = sort[index];
+          }
         });
       },
       behavior: HitTestBehavior.opaque,
       child: Container(
         margin: EdgeInsets.only(bottom: 8.0),
         child: Text(data.value),
-        decoration: selectSort == sort[index]
+        decoration:
+            selectSort == sort[index] ||
+                (index == 2 && selectSort == clientBookmarkSortKey)
             ? BoxDecoration(
                 color: Theme.of(context).colorScheme.secondaryContainer,
                 borderRadius: BorderRadius.circular(8.0),

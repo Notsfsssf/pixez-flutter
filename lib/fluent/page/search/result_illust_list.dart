@@ -16,16 +16,17 @@
 
 import 'dart:async';
 
-import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show DateTimeRange;
 import 'package:pixez/i18n.dart';
 import 'package:pixez/fluent/lighting/fluent_lighting_page.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/store/account_store.dart';
 import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 class ResultIllustList extends ConsumerStatefulWidget {
   final String word;
@@ -82,6 +83,7 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
     "popular_desc",
     "popular_male_desc",
     "popular_female_desc",
+    clientViewSortKey,
   ];
   static List<String> search_target = [
     "partial_match_for_tags",
@@ -144,27 +146,35 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
   }
 
   _changeQueryParams() {
+    // Client-side popular/view ranking: the API call stays in date order and
+    // the store scans + ranks a window of results (no premium required).
+    final clientSort = clientSortSpecFor(
+      selectSort,
+      ref.read(userSettingProvider).popularScanTargetCount,
+    );
     if (_starValue == 0)
       futureGet = ApiForceSource(
         futureGet: (bool e) => apiClient.getSearchIllust(
           widget.word,
           search_target: searchTarget,
-          sort: selectSort,
+          sort: apiSortParam(selectSort),
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
           bookmark_num: null,
         ),
+        clientSort: clientSort,
       );
     else
       futureGet = ApiForceSource(
         futureGet: (bool e) => apiClient.getSearchIllust(
           '${widget.word} ${_starValue}users入り',
           search_target: searchTarget,
-          sort: selectSort,
+          sort: apiSortParam(selectSort),
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
           bookmark_num: null,
         ),
+        clientSort: clientSort,
       );
   }
 
@@ -220,7 +230,9 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
                         child: SizedBox(
                           width: double.infinity,
                           child: ComboBox<int>(
-                            value: sort.indexOf(selectSort),
+                            value: selectSort == clientBookmarkSortKey
+                                ? 2
+                                : sort.indexOf(selectSort),
                             items: [
                               ComboBoxItem(
                                 child: Text(I18n.of(context).date_desc),
@@ -244,23 +256,24 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
                                 ),
                                 value: 4,
                               ),
+                              ComboBoxItem(
+                                child: Text(I18n.of(context).view_desc),
+                                value: 5,
+                              ),
                             ],
                             onChanged: (int? index) {
                               final account = ref
                                   .read(accountStoreProvider)
                                   .now;
-                              if (account != null && index == 2) {
-                                if (account.isPremium == 0) {
-                                  BotToast.showText(text: 'not premium');
-                                  setState(() {
-                                    futureGet = ApiForceSource(
-                                      futureGet: (bool e) => apiClient
-                                          .getPopularPreview(widget.word),
-                                    );
-                                  });
-                                  Navigator.of(context).pop();
-                                  return;
-                                }
+                              if (index == 2 &&
+                                  account != null &&
+                                  account.isPremium == 0) {
+                                // Free account: client-side bookmark ranking
+                                // instead of a premium nag.
+                                setS(() {
+                                  selectSort = clientBookmarkSortKey;
+                                });
+                                return;
                               }
                               setS(() {
                                 selectSort = sort[index!];

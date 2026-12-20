@@ -28,6 +28,7 @@ import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/er/prefer.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/network/network_mode.dart';
@@ -54,9 +55,7 @@ abstract class UserSettingState with _$UserSettingState {
     @Default(false) bool crossAdapt,
     @Default(100) int hCrossAdapterWidth,
     @Default(false) bool hCrossAdapt,
-    @Default(
-      "title:{title}\npainter:{user_name}\nillust id:{illust_id}",
-    )
+    @Default("title:{title}\npainter:{user_name}\nillust id:{illust_id}")
     String copyInfoText,
     @Default(true) bool animContainer,
     @Default(false) bool isClearOldFormatFile,
@@ -70,6 +69,7 @@ abstract class UserSettingState with _$UserSettingState {
     @Default(false) bool isBangs,
     @Default(0) int zoomQuality,
     @Default(0) int feedPreviewQuality,
+    @Default(1000) int popularScanTargetCount,
     @Default(0) int pictureQuality,
     @Default(0) int mangaQuality,
     @Default(0) int languageNum,
@@ -144,6 +144,8 @@ class UserSetting extends _$UserSetting {
   Future<void> _pendingNetworkSettings = Future<void>.value();
   static const String ZOOM_QUALITY_KEY = "zoom_quality";
   static const String FEED_PREVIEW_QUALITY = "feed_preview_quality";
+  static const String POPULAR_SCAN_TARGET_COUNT_KEY =
+      "popular_scan_target_count";
   static const String SINGLE_FOLDER_KEY = "single_folder";
   static const String SAVE_FORMAT_KEY = "save_format";
   static const String LANGUAGE_NUM_KEY = "language_num";
@@ -490,7 +492,8 @@ class UserSetting extends _$UserSetting {
         : null;
     final lookupDomain = prefs.getString(ECH_LOOKUP_DOMAIN_KEY);
     final proxy = prefs.getString(PROXY_URL_KEY)?.trim();
-    final proxyUrl = proxy != null && PixezNetworkSettings.isValidProxyUrl(proxy)
+    final proxyUrl =
+        proxy != null && PixezNetworkSettings.isValidProxyUrl(proxy)
         ? proxy
         : null;
     state = state.copyWith(
@@ -586,6 +589,9 @@ class UserSetting extends _$UserSetting {
     state = state.copyWith(
       zoomQuality: prefs.getInt(ZOOM_QUALITY_KEY) ?? 0,
       feedPreviewQuality: prefs.getInt(FEED_PREVIEW_QUALITY) ?? 0,
+      popularScanTargetCount: normalizeScanTarget(
+        prefs.getInt(POPULAR_SCAN_TARGET_COUNT_KEY),
+      ),
       singleFolder: prefs.getBool(SINGLE_FOLDER_KEY) ?? false,
       displayMode: prefs.getInt('display_mode'),
       hIsNotAllow: prefs.getBool('h_is_not_allow') ?? false,
@@ -607,13 +613,11 @@ class UserSetting extends _$UserSetting {
       saveMode: saveMode,
       saveEffect: prefs.getInt(SAVE_EFFECT_KEY) ?? 0,
       saveEffectEnable: prefs.getBool(SAVE_EFFECT_ENABLE_KEY) ?? false,
-      copyInfoText:
-          prefs.getString(COPY_INFO_TEXT_KEY) ?? state.copyInfoText,
+      copyInfoText: prefs.getString(COPY_INFO_TEXT_KEY) ?? state.copyInfoText,
       fileNameEval: prefs.getInt("file_name_eval") ?? 0,
       nameEval: prefs.getString(NAME_EVAL_KEY),
       defaultPrivateLike: prefs.getBool(DEFAULT_PRIVATE_LIKE_KEY) ?? false,
-      longPressSaveConfirm:
-          prefs.getBool(LONG_PRESS_SAVE_CONFIRM_KEY) ?? false,
+      longPressSaveConfirm: prefs.getBool(LONG_PRESS_SAVE_CONFIRM_KEY) ?? false,
       imagePickerType: prefs.getInt(IMAGE_PICKER_TYPE_KEY) ?? 0,
       swipeChangeArtwork: prefs.getBool(SWIPE_CHANGE_ARTWORK_KEY) ?? true,
       useSaunceNaoWebview: prefs.getBool(USE_SAUNCE_NAO_WEBVIEW) ?? false,
@@ -837,6 +841,11 @@ class UserSetting extends _$UserSetting {
   Future<void> changeFeedPreviewQuality(int value) async {
     await prefs.setInt(FEED_PREVIEW_QUALITY, value);
     state = state.copyWith(feedPreviewQuality: value);
+  }
+
+  Future<void> setPopularScanTargetCount(int value) async {
+    await prefs.setInt(POPULAR_SCAN_TARGET_COUNT_KEY, value);
+    state = state.copyWith(popularScanTargetCount: value);
   }
 
   Future<void> changeNsfwMask(bool value) async {
