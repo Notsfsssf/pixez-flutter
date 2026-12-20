@@ -26,6 +26,7 @@ import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/er/updater.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/page/about/languages.dart';
 import 'package:pixez/page/hello/setting/copy_text_page.dart';
 import 'package:pixez/page/hello/setting/setting_cross_adapter_page.dart';
@@ -150,6 +151,26 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage>
                   ref
                       .read(userSettingProvider.notifier)
                       .changeFeedPreviewQuality(index);
+                },
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.local_fire_department),
+              title: Text(I18n.of(context).popular_scan_depth),
+              trailing: SettingSelectMenu(
+                index: popularScanTargetPresets.indexOf(
+                  userSetting.popularScanTargetCount,
+                ),
+                items: [
+                  for (final target in popularScanTargetPresets)
+                    target.toString(),
+                ],
+                onChange: (index) {
+                  ref
+                      .read(userSettingProvider.notifier)
+                      .setPopularScanTargetCount(
+                        popularScanTargetPresets[index],
+                      );
                 },
               ),
             ),
