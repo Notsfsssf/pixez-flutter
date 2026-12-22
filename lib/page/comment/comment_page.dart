@@ -183,6 +183,10 @@ class _CommentPageState extends ConsumerState<CommentPage> {
     CommentState commentState,
     MuteState mute,
   ) {
+    final parentName = parentCommentName;
+    final replyLabel = parentName == null
+        ? I18n.of(context).reply
+        : "${I18n.of(context).reply_to.trimRight()} $parentName";
     return Container(
       child: Scaffold(
         appBar: AppBar(title: Text('${I18n.of(context).view_comment}')),
@@ -445,8 +449,7 @@ class _CommentPageState extends ConsumerState<CommentPage> {
                                   controller: _editController,
                                   maxLength: 140,
                                   decoration: InputDecoration(
-                                    labelText:
-                                        "${I18n.of(context).reply_to} ${parentCommentName == null ? "illust" : parentCommentName}",
+                                    labelText: replyLabel,
                                     suffixIcon: IconButton(
                                       icon: Icon(Icons.send),
                                       onPressed: () async {
