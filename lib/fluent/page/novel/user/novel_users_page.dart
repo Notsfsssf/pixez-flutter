@@ -4,6 +4,7 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:pixez/er/leader.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -219,20 +220,19 @@ class _NovelUsersPageState extends ConsumerState<NovelUsersPage> {
                       const SizedBox(height: 2),
                       HyperlinkButton(
                         onPressed: () {
-                          Navigator.of(context).push(
-                            FluentPageRoute(
-                              builder: (BuildContext context) {
-                                return ScaffoldPage(
-                                  header: PageHeader(
-                                    title: Text(I18n.of(context).followed),
-                                  ),
-                                  content: FollowList(
-                                    id: widget.id,
-                                    isNovel: true,
-                                  ),
-                                );
-                              },
+                          Leader.push(
+                            context,
+                            ScaffoldPage(
+                              header: PageHeader(
+                                title: Text(I18n.of(context).followed),
+                              ),
+                              content: FollowList(
+                                id: widget.id,
+                                isNovel: true,
+                              ),
                             ),
+                            icon: const Icon(FluentIcons.follow_user),
+                            title: Text(I18n.of(context).followed),
                           );
                         },
                         child: Text(
@@ -370,10 +370,11 @@ class _NovelUsersPageState extends ConsumerState<NovelUsersPage> {
         MenuFlyoutItem(
           text: Text(I18n.of(context).illust_page),
           onPressed: () {
-            Navigator.of(context).push(
-              FluentPageRoute(
-                builder: (BuildContext context) => UsersPage(id: widget.id),
-              ),
+            Leader.push(
+              context,
+              UsersPage(id: widget.id),
+              icon: const Icon(FluentIcons.contact),
+              title: Text(I18n.of(context).illust_page),
             );
           },
         ),

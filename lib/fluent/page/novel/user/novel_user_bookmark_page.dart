@@ -16,6 +16,7 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:pixez/er/leader.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
@@ -149,11 +150,11 @@ class _NovelUserBookmarkPageState extends ConsumerState<NovelUserBookmarkPage> {
           padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
           child: HoverButton(
             onPressed: () {
-              Navigator.of(context, rootNavigator: true).push(
-                FluentPageRoute(
-                  builder: (BuildContext context) =>
-                      NovelViewerPage(id: novel.id, novel: novel),
-                ),
+              Leader.push(
+                context,
+                NovelViewerPage(id: novel.id, novel: novel),
+                icon: const Icon(FluentIcons.reading_mode),
+                title: Text(novel.title),
               );
             },
             builder: (context, states) {

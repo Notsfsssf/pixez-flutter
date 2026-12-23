@@ -292,13 +292,14 @@ class _NovelSearchPageState extends ConsumerState<NovelSearchPage> {
       ],
       child: Button(
         onPressed: () {
-          Navigator.of(context, rootNavigator: true).push(
-            FluentPageRoute(
-              builder: (context) => NovelResultPage(
-                word: f.name,
-                translatedName: f.translatedName,
-              ),
+          Leader.push(
+            context,
+            NovelResultPage(
+              word: f.name,
+              translatedName: f.translatedName,
             ),
+            icon: const Icon(FluentIcons.search),
+            title: Text(f.name),
           );
         },
         child: Text(f.name, style: const TextStyle(fontSize: 12.0)),

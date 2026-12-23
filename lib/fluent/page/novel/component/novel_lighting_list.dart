@@ -19,6 +19,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/er/leader.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/fluent/page/novel/component/novel_bookmark_button.dart';
 import 'package:pixez/fluent/page/novel/user/novel_users_page.dart';
@@ -122,11 +123,11 @@ class _NovelLightingListState extends ConsumerState<NovelLightingList> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {
-              Navigator.of(context, rootNavigator: true).push(
-                FluentPageRoute(
-                  builder: (BuildContext context) =>
-                      NovelViewerPage(id: novel.id, novel: novel),
-                ),
+              Leader.push(
+                context,
+                NovelViewerPage(id: novel.id, novel: novel),
+                icon: const Icon(FluentIcons.reading_mode),
+                title: Text(novel.title),
               );
             },
             child: Card(
@@ -170,15 +171,11 @@ class _NovelLightingListState extends ConsumerState<NovelLightingList> {
                                     GestureDetector(
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () {
-                                        Navigator.of(
+                                        Leader.push(
                                           context,
-                                          rootNavigator: true,
-                                        ).push(
-                                          FluentPageRoute(
-                                            builder: (_) => NovelUsersPage(
-                                              id: novel.user.id,
-                                            ),
-                                          ),
+                                          NovelUsersPage(id: novel.user.id),
+                                          icon: const Icon(FluentIcons.contact),
+                                          title: Text(novel.user.name),
                                         );
                                       },
                                       child: Text(

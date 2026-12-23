@@ -16,6 +16,7 @@
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/page/novel/viewer/novel_viewer.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 
@@ -37,11 +38,11 @@ class _NovelCardState extends State<NovelCard> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        Navigator.of(context, rootNavigator: true).push(
-          FluentPageRoute(
-            builder: (BuildContext context) =>
-                NovelViewerPage(id: widget.id, novel: widget.novel),
-          ),
+        Leader.push(
+          context,
+          NovelViewerPage(id: widget.id, novel: widget.novel),
+          icon: const Icon(FluentIcons.reading_mode),
+          title: Text(widget.novel.title),
         );
       },
       child: Card(

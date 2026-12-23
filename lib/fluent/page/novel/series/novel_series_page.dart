@@ -293,11 +293,11 @@ class NovelSeriesPage extends HookConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () async {
-            await Navigator.of(context, rootNavigator: true).push(
-              FluentPageRoute(
-                builder: (BuildContext context) =>
-                    NovelViewerPage(id: novel.id, novel: novel),
-              ),
+            Leader.push(
+              context,
+              NovelViewerPage(id: novel.id, novel: novel),
+              icon: const Icon(FluentIcons.reading_mode),
+              title: Text(novel.title),
             );
             refreshState.value = refreshState.value + 1;
           },
