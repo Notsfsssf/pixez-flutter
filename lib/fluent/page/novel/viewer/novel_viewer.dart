@@ -66,6 +66,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   NovelState _novelState = const NovelState();
   double _localOffset = 0.0;
   bool supportTranslate = false;
+  int _currentPage = 0;
   NovelSpansGenerator novelSpansGenerator = NovelSpansGenerator();
 
   Future<void> initMethod() async {
@@ -116,9 +117,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   Widget build(BuildContext context) {
     final userSetting = ref.watch(userSettingProvider);
     _novelState = ref.watch(novelStoreProvider(widget.id, widget.novel));
-    _textStyle = FluentTheme.of(
-      context,
-    ).typography.body!.copyWith(fontSize: userSetting.novelFontsize);
+    _textStyle = FluentTheme.of(context).typography.body!
+        .copyWith(fontSize: userSetting.novelFontsize);
     if (_novelState.errorMessage != null) {
       return _buildErrorContent(context);
     }
@@ -138,9 +138,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
       );
     }
     return ScaffoldPage(
-      header: PageHeader(
-        title: const SizedBox.shrink(),
-      ),
+      header: PageHeader(title: const SizedBox.shrink()),
       content: const Center(child: ProgressRing()),
     );
   }
@@ -180,21 +178,26 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      controller: _controller,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return _buildHeader(context);
-        } else if (index == _novelState.spans.length + 1) {
-          return _buildCommentButton(context);
-        } else if (index == _novelState.spans.length + 2) {
-          return Container(height: 10 + MediaQuery.of(context).padding.bottom);
-        } else {
-          return _buildSpanText(context, index - 1, _novelState.spans);
-        }
-      },
-      itemCount: 3 + _novelState.spans.length,
+    final pageCount = _novelState.spans.length;
+    final safePage = pageCount == 0
+        ? 0
+        : _currentPage.clamp(0, pageCount - 1);
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            controller: _controller,
+            children: [
+              _buildHeader(context),
+              if (pageCount > 0)
+                _buildSpanText(context, safePage, _novelState.spans),
+              Container(height: 16 + MediaQuery.of(context).padding.bottom),
+            ],
+          ),
+        ),
+        if (pageCount > 1) _buildPaginationBar(context, safePage, pageCount),
+      ],
     );
   }
 
@@ -228,11 +231,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
               message: _novelState.positionBooked ? i18n.delete : i18n.history,
               child: Icon(
                 FluentIcons.history,
-                color: FluentTheme.of(
-                  context,
-                ).typography.body!.color!.withAlpha(
-                  _novelState.positionBooked ? 225 : 120,
-                ),
+                color: FluentTheme.of(context).typography.body!.color!
+                    .withAlpha(_novelState.positionBooked ? 225 : 120),
               ),
             ),
             label: Text(
@@ -272,13 +272,15 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
               label: Text(i18n.pre),
               onPressed: prevNovel.viewable
                   ? () {
-                      Navigator.of(context, rootNavigator: true)
-                          .pushReplacement(
-                            FluentPageRoute(
-                              builder: (BuildContext context) =>
-                                  NovelViewerPage(id: prevNovel.id),
-                            ),
-                          );
+                      Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      ).pushReplacement(
+                        FluentPageRoute(
+                          builder: (BuildContext context) =>
+                              NovelViewerPage(id: prevNovel.id),
+                        ),
+                      );
                     }
                   : null,
             ),
@@ -291,13 +293,15 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
               label: Text(i18n.next),
               onPressed: nextNovel.viewable
                   ? () {
-                      Navigator.of(context, rootNavigator: true)
-                          .pushReplacement(
-                            FluentPageRoute(
-                              builder: (BuildContext context) =>
-                                  NovelViewerPage(id: nextNovel.id),
-                            ),
-                          );
+                      Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      ).pushReplacement(
+                        FluentPageRoute(
+                          builder: (BuildContext context) =>
+                              NovelViewerPage(id: nextNovel.id),
+                        ),
+                      );
                     }
                   : null,
             ),
@@ -342,6 +346,80 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
     );
   }
 
+  Widget _buildPaginationBar(
+    BuildContext context,
+    int currentPage,
+    int pageCount,
+  ) {
+    final i18n = I18n.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      decoration: BoxDecoration(
+        color: FluentTheme.of(context).micaBackgroundColor,
+        border: Border(
+          top: BorderSide(
+            color: FluentTheme.of(context).resources.dividerStrokeColorDefault,
+          ),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Tooltip(
+            message: i18n.pre,
+            child: IconButton(
+              icon: const Icon(FluentIcons.chevron_left),
+              onPressed: currentPage > 0
+                  ? () => _goToPage(currentPage - 1)
+                  : null,
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < pageCount; i++) ...[
+                    const SizedBox(width: 4),
+                    if (i == currentPage)
+                      FilledButton(
+                        onPressed: () {},
+                        child: Text('${i + 1}'),
+                      )
+                    else
+                      Button(
+                        onPressed: () => _goToPage(i),
+                        child: Text('${i + 1}'),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Tooltip(
+            message: i18n.next,
+            child: IconButton(
+              icon: const Icon(FluentIcons.chevron_right),
+              onPressed: currentPage < pageCount - 1
+                  ? () => _goToPage(currentPage + 1)
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _goToPage(int page) {
+    setState(() {
+      _currentPage = page;
+    });
+    _controller?.jumpTo(0);
+  }
+
   Widget _buildSpanText(
     BuildContext context,
     int index,
@@ -358,27 +436,6 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
           style: _textStyle,
           textHeightBehavior: const TextHeightBehavior(
             applyHeightToLastDescent: true,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCommentButton(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 16.0),
-      child: Center(
-        child: Button(
-          onPressed: () {
-            Leader.push(
-              context,
-              CommentPage(id: widget.id, type: CommentArtWorkType.NOVEL),
-              icon: const Icon(FluentIcons.comment),
-              title: Text(I18n.of(context).view_comment),
-            );
-          },
-          child: Text(
-            '${I18n.of(context).view_comment}(${_novelState.novel?.totalComments ?? 0})',
           ),
         ),
       ),
@@ -430,7 +487,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           PainterAvatar(
-                            url: _novelState.novel!.user.profileImageUrls.medium,
+                            url:
+                                _novelState.novel!.user.profileImageUrls.medium,
                             id: _novelState.novel!.user.id,
                             size: const Size(24, 24),
                             onTap: () {
@@ -598,27 +656,27 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
       ],
       child: GestureDetector(
         onTap: () {
-        Leader.push(
-          context,
-          NovelResultPage(
-            word: f.name,
-            translatedName: f.translatedName ?? "",
-          ),
-          icon: const Icon(FluentIcons.search),
-          title: Text(f.name),
-        );
-      },
-      child: RichText(
-        textAlign: TextAlign.center,
-        text: TextSpan(
-          text: "#${f.name}",
-          children: [
-            TextSpan(text: " ", style: theme.typography.caption),
-            TextSpan(
-              text: "${f.translatedName ?? "~"}",
-              style: theme.typography.caption,
+          Leader.push(
+            context,
+            NovelResultPage(
+              word: f.name,
+              translatedName: f.translatedName ?? "",
             ),
-          ],
+            icon: const Icon(FluentIcons.search),
+            title: Text(f.name),
+          );
+        },
+        child: RichText(
+          textAlign: TextAlign.center,
+          text: TextSpan(
+            text: "#${f.name}",
+            children: [
+              TextSpan(text: " ", style: theme.typography.caption),
+              TextSpan(
+                text: "${f.translatedName ?? "~"}",
+                style: theme.typography.caption,
+              ),
+            ],
             style: theme.typography.caption!.copyWith(color: theme.accentColor),
           ),
         ),
