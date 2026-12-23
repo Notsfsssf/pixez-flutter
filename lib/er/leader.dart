@@ -22,7 +22,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/er/fluent_leader.dart';
 import 'package:pixez/er/lprinter.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/account_store.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/network/oauth_client.dart';
 import 'package:pixez/page/hello/android_hello_page.dart';
@@ -164,7 +165,7 @@ class Leader {
             isMailAuthorized: user.isMailAuthorized ? 1 : 0,
           );
           await accountProvider.insert(accountPersist);
-          await accountStore.fetch();
+          await appContainer.read(accountStoreProvider.notifier).fetch();
           BotToast.showText(text: "Login Success");
           if (Platform.isIOS || Platform.isLinux) pushUntilHome(context);
         } catch (e) {
@@ -296,7 +297,7 @@ class Leader {
             Navigator.of(context, rootNavigator: true).push(
               MaterialPageRoute(
                 builder: (context) {
-                  return NovelViewerPage(id: int.parse(id!), novelStore: null);
+                  return NovelViewerPage(id: int.parse(id!));
                 },
               ),
             );

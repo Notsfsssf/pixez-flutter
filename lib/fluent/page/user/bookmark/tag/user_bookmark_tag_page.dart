@@ -16,18 +16,17 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/user/bookmark/tag/bookmark_tag_store.dart';
+import 'package:pixez/store/account_store.dart';
 
 class UserBookmarkTagPage extends StatefulWidget {
   @override
   _UserBookmarkTagPageState createState() => _UserBookmarkTagPageState();
 }
 
-class _UserBookmarkTagPageState extends State<UserBookmarkTagPage>
-    with SingleTickerProviderStateMixin {
+class _UserBookmarkTagPageState extends State<UserBookmarkTagPage> {
   @override
   Widget build(BuildContext context) {
     return ScaffoldPage(
@@ -64,19 +63,19 @@ class NewWidget extends StatelessWidget {
   }
 }
 
-class _BookmarkTagList extends StatefulWidget {
+class _BookmarkTagList extends ConsumerStatefulWidget {
   final String restrict;
 
   const _BookmarkTagList({required this.restrict});
 
   @override
-  State<_BookmarkTagList> createState() => _BookmarkTagListState();
+  ConsumerState<_BookmarkTagList> createState() => _BookmarkTagListState();
 }
 
-class _BookmarkTagListState extends State<_BookmarkTagList> {
+class _BookmarkTagListState extends ConsumerState<_BookmarkTagList> {
   late final EasyRefreshController _easyRefreshController;
-  late final BookMarkTagStore _bookMarkTagStore;
   late final TextEditingController _searchController;
+  late int _userId;
 
   @override
   void initState() {
@@ -85,14 +84,17 @@ class _BookmarkTagListState extends State<_BookmarkTagList> {
       controlFinishLoad: true,
       controlFinishRefresh: true,
     );
-    _bookMarkTagStore = BookMarkTagStore(
-      int.parse(accountStore.now!.userId),
-      _easyRefreshController,
-    );
+    _userId = int.parse(ref.read(accountStoreProvider).now!.userId);
     _searchController = TextEditingController();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _bookMarkTagStore.fetch(widget.restrict);
-    });
+    final notifier = ref.read(
+      bookMarkTagStoreProvider(_userId, widget.restrict).notifier,
+    );
+    notifier.controller = _easyRefreshController;
+    Future.microtask(
+      () => ref
+          .read(bookMarkTagStoreProvider(_userId, widget.restrict).notifier)
+          .fetch(),
+    );
   }
 
   @override
@@ -104,69 +106,70 @@ class _BookmarkTagListState extends State<_BookmarkTagList> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(
-      builder: (_) {
-        final query = _searchController.text.trim().toLowerCase();
-        final tags = _bookMarkTagStore.bookmarkTags
-            .where(
-              (tag) => query.isEmpty || tag.name.toLowerCase().contains(query),
-            )
-            .toList();
-        return EasyRefresh(
-          controller: _easyRefreshController,
-          refreshOnStart: false,
-          child: ListView.builder(
-            itemBuilder: (context, index) {
-              if (index == 0)
-                return Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: TextBox(
-                    controller: _searchController,
-                    placeholder: I18n.of(context).tag,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                );
-              else if (index == 1)
-                return ListTile(
-                  title: Text(I18n.of(context).all),
-                  onPressed: () {
-                    Navigator.pop(context, {
-                      "tag": null,
-                      "restrict": widget.restrict,
-                    });
-                  },
-                );
-              else if (index == 2)
-                return ListTile(
-                  title: Text(I18n.of(context).unclassified),
-                  onPressed: () {
-                    Navigator.pop(context, {
-                      "tag": "未分類",
-                      "restrict": widget.restrict,
-                    }); //日语
-                  },
-                );
-              var bookmarkTag = tags[index - 3];
-              return ListTile(
-                title: Text(bookmarkTag.name),
-                trailing: Text(bookmarkTag.count.toString()),
-                onPressed: () {
-                  Navigator.pop(context, {
-                    "tag": bookmarkTag.name,
-                    "restrict": widget.restrict,
-                  });
-                },
-              );
+    final bookmarkTags = ref
+        .watch(bookMarkTagStoreProvider(_userId, widget.restrict))
+        .bookmarkTags;
+    final query = _searchController.text.trim().toLowerCase();
+    final tags = bookmarkTags
+        .where((tag) => query.isEmpty || tag.name.toLowerCase().contains(query))
+        .toList();
+    return EasyRefresh(
+      controller: _easyRefreshController,
+      refreshOnStart: false,
+      child: ListView.builder(
+        itemBuilder: (context, index) {
+          if (index == 0)
+            return Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextBox(
+                controller: _searchController,
+                placeholder: I18n.of(context).tag,
+                onChanged: (_) => setState(() {}),
+              ),
+            );
+          else if (index == 1)
+            return ListTile(
+              title: Text(I18n.of(context).all),
+              onPressed: () {
+                Navigator.pop(context, {
+                  "tag": null,
+                  "restrict": widget.restrict,
+                });
+              },
+            );
+          else if (index == 2)
+            return ListTile(
+              title: Text(I18n.of(context).unclassified),
+              onPressed: () {
+                Navigator.pop(context, {
+                  "tag": "未分類",
+                  "restrict": widget.restrict,
+                }); //日语
+              },
+            );
+          var bookmarkTag = tags[index - 3];
+          return ListTile(
+            title: Text(bookmarkTag.name),
+            trailing: Text(bookmarkTag.count.toString()),
+            onPressed: () {
+              Navigator.pop(context, {
+                "tag": bookmarkTag.name,
+                "restrict": widget.restrict,
+              });
             },
-            itemCount: tags.length + 3,
-          ),
-          onRefresh: () async {
-            await _bookMarkTagStore.fetch(widget.restrict);
-          },
-          onLoad: () async {
-            await _bookMarkTagStore.next();
-          },
-        );
+          );
+        },
+        itemCount: tags.length + 3,
+      ),
+      onRefresh: () async {
+        await ref
+            .read(bookMarkTagStoreProvider(_userId, widget.restrict).notifier)
+            .fetch();
+      },
+      onLoad: () async {
+        await ref
+            .read(bookMarkTagStoreProvider(_userId, widget.restrict).notifier)
+            .next();
       },
     );
   }

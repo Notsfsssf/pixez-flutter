@@ -25,7 +25,8 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/crypto_plugin.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
 import 'package:rhttp/rhttp.dart' as r;
 
@@ -54,10 +55,14 @@ class OAuthClient {
   static final String AUTHORIZATION = "Authorization";
 
   Future<Dio> createDioClient() async {
+    final settings = appContainer.read(userSettingProvider);
     final compatibleClient = await r.RhttpCompatibleClient.create(
       settings: PixezNetworkSettings.forHost(
         BASE_OAUTH_URL_HOST,
-        userSetting.oauthNetworkMode,
+        settings.oauthNetworkMode,
+        echLookupUrl: settings.echLookupUrl,
+        echLookupDomain: settings.echLookupDomain,
+        proxyUrl: settings.proxyUrl,
       ),
     );
     httpClient.httpClientAdapter = ConversionLayerAdapter(compatibleClient);

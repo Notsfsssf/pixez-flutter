@@ -1293,8 +1293,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ClientSettings dco_decode_client_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return ClientSettings(
       cookieSettings: dco_decode_opt_box_autoadd_cookie_settings(arr[0]),
       httpVersionPref: dco_decode_http_version_pref(arr[1]),
@@ -1302,14 +1302,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throwOnStatusCode: dco_decode_bool(arr[3]),
       enableEch: dco_decode_bool(arr[4]),
       requireEch: dco_decode_bool(arr[5]),
-      proxySettings: dco_decode_opt_box_autoadd_proxy_settings(arr[6]),
-      redirectSettings: dco_decode_opt_box_autoadd_redirect_settings(arr[7]),
-      tlsSettings: dco_decode_opt_box_autoadd_tls_settings(arr[8]),
+      echLookupUrl: dco_decode_opt_String(arr[6]),
+      echLookupDomain: dco_decode_opt_String(arr[7]),
+      proxySettings: dco_decode_opt_box_autoadd_proxy_settings(arr[8]),
+      redirectSettings: dco_decode_opt_box_autoadd_redirect_settings(arr[9]),
+      tlsSettings: dco_decode_opt_box_autoadd_tls_settings(arr[10]),
       dnsSettings:
           dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDnsSettings(
-            arr[9],
+            arr[11],
           ),
-      userAgent: dco_decode_opt_String(arr[10]),
+      userAgent: dco_decode_opt_String(arr[12]),
     );
   }
 
@@ -2281,6 +2283,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_throwOnStatusCode = sse_decode_bool(deserializer);
     var var_enableEch = sse_decode_bool(deserializer);
     var var_requireEch = sse_decode_bool(deserializer);
+    var var_echLookupUrl = sse_decode_opt_String(deserializer);
+    var var_echLookupDomain = sse_decode_opt_String(deserializer);
     var var_proxySettings = sse_decode_opt_box_autoadd_proxy_settings(
       deserializer,
     );
@@ -2300,6 +2304,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throwOnStatusCode: var_throwOnStatusCode,
       enableEch: var_enableEch,
       requireEch: var_requireEch,
+      echLookupUrl: var_echLookupUrl,
+      echLookupDomain: var_echLookupDomain,
       proxySettings: var_proxySettings,
       redirectSettings: var_redirectSettings,
       tlsSettings: var_tlsSettings,
@@ -3516,6 +3522,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.throwOnStatusCode, serializer);
     sse_encode_bool(self.enableEch, serializer);
     sse_encode_bool(self.requireEch, serializer);
+    sse_encode_opt_String(self.echLookupUrl, serializer);
+    sse_encode_opt_String(self.echLookupDomain, serializer);
     sse_encode_opt_box_autoadd_proxy_settings(self.proxySettings, serializer);
     sse_encode_opt_box_autoadd_redirect_settings(
       self.redirectSettings,

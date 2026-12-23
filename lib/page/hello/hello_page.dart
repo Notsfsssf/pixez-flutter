@@ -18,14 +18,14 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/constants.dart';
-import 'package:pixez/deep_link_plugin.dart';
+import 'package:pixez_deep_link/pixez_deep_link.dart';
+import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/Init/guide_page.dart';
 import 'package:pixez/page/hello/new/new_page.dart';
 import 'package:pixez/page/hello/ranking/rank_page.dart';
@@ -33,15 +33,20 @@ import 'package:pixez/page/hello/recom/recom_spotlight_page.dart';
 import 'package:pixez/page/hello/setting/setting_page.dart';
 import 'package:pixez/page/preview/preview_page.dart';
 import 'package:pixez/page/search/search_page.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/fullscreen_store.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
-class HelloPage extends StatefulWidget {
+class HelloPage extends ConsumerStatefulWidget {
   @override
   _HelloPageState createState() => _HelloPageState();
 }
 
-class _HelloPageState extends State<HelloPage> {
-  late StreamSubscription _sub;
+class _HelloPageState extends ConsumerState<HelloPage> {
+  StreamSubscription? _sub;
   late int index;
   late PageController _pageController;
   double? bottomNavigatorHeight = null;
@@ -49,7 +54,7 @@ class _HelloPageState extends State<HelloPage> {
 
   @override
   void dispose() {
-    _sub.cancel();
+    _sub?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -57,17 +62,17 @@ class _HelloPageState extends State<HelloPage> {
   @override
   void initState() {
     _lists = <Widget>[
-      Observer(
-        builder: (context) {
-          if (accountStore.now != null)
+      Consumer(
+        builder: (context, ref, _) {
+          if (ref.watch(accountStoreProvider).now != null)
             return RecomSpolightPage();
           else
             return PreviewPage();
         },
       ),
-      Observer(
-        builder: (context) {
-          if (accountStore.now != null)
+      Consumer(
+        builder: (context, ref, _) {
+          if (ref.watch(accountStoreProvider).now != null)
             return RankPage();
           else
             return Column(
@@ -83,12 +88,13 @@ class _HelloPageState extends State<HelloPage> {
       SettingPage(),
     ];
     Constants.type = 0;
-    fetcher.context = context;
-    index = userSetting.materialWelcomePageIndex;
+    ref.read(fetcherProvider).context = context;
+    index = ref.read(userSettingProvider).materialWelcomePageIndex;
     _pageController = PageController(
-      initialPage: userSetting.materialWelcomePageIndex,
+      initialPage: ref.read(userSettingProvider).materialWelcomePageIndex,
     );
     super.initState();
+    final saveStore = ref.read(saveStoreProvider);
     saveStore.ctx = this.context;
     saveStore.saveStream.listen((stream) {
       saveStore.listenBehavior(stream);
@@ -110,10 +116,13 @@ class _HelloPageState extends State<HelloPage> {
   Future<void> initLinksStream() async {
     try {
       Uri? initialLink = await DeepLinkPlugin.getInitialUri();
-      if (initialLink != null) Leader.pushWithUri(context, initialLink);
-      _sub = DeepLinkPlugin.uriLinkStream.listen(
-        (Uri? link) => Leader.pushWithUri(context, link!),
-      );
+      if (initialLink != null && mounted) {
+        Leader.pushWithUri(context, initialLink);
+      }
+      if (!mounted) return;
+      _sub = DeepLinkPlugin.uriLinkStream.listen((Uri? link) {
+        if (link != null && mounted) Leader.pushWithUri(context, link);
+      });
     } catch (e) {
       print(e);
     }
@@ -124,6 +133,7 @@ class _HelloPageState extends State<HelloPage> {
     if (bottomNavigatorHeight == null) {
       bottomNavigatorHeight = MediaQuery.of(context).padding.bottom + 80;
     }
+    final fullscreen = ref.watch(fullScreenStoreProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth > constraints.maxHeight;
@@ -137,18 +147,14 @@ class _HelloPageState extends State<HelloPage> {
           extendBody: true,
           bottomNavigationBar: wide
               ? null
-              : Observer(
-                  builder: (context) {
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 400),
-                      transform: Matrix4.translationValues(
-                        0,
-                        fullScreenStore.fullscreen ? bottomNavigatorHeight! : 0,
-                        0,
-                      ),
-                      child: _buildNavigationBar(context),
-                    );
-                  },
+              : AnimatedContainer(
+                  duration: const Duration(milliseconds: 400),
+                  transform: Matrix4.translationValues(
+                    0,
+                    fullscreen ? bottomNavigatorHeight! : 0,
+                    0,
+                  ),
+                  child: _buildNavigationBar(context),
                 ),
         );
       },
@@ -156,6 +162,7 @@ class _HelloPageState extends State<HelloPage> {
   }
 
   List<Widget> _buildRail(BuildContext context) {
+    final account = ref.watch(accountStoreProvider).now;
     return [
       Stack(
         children: [
@@ -165,7 +172,7 @@ class _HelloPageState extends State<HelloPage> {
             onDestinationSelected: (int index) {
               HapticUtil.selectionClick();
               if (this.index == index) {
-                topStore.setTop("${index + 1}00");
+                ref.read(topStoreProvider).setTop("${index + 1}00");
               }
               _pageController.jumpToPage(index);
               setState(() {
@@ -215,10 +222,10 @@ class _HelloPageState extends State<HelloPage> {
                 child: SizedBox(
                   width: 40,
                   height: 40,
-                  child: accountStore.now != null
+                  child: account != null
                       ? PainterAvatar(
-                          url: accountStore.now!.userImage,
-                          id: int.tryParse(accountStore.now!.userId) ?? 0,
+                          url: account.userImage,
+                          id: int.tryParse(account.userId) ?? 0,
                         )
                       : Container(),
                 ),
@@ -237,9 +244,8 @@ class _HelloPageState extends State<HelloPage> {
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: NavigationBar(
           height: 68,
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surface.withValues(alpha: 0.9),
+          backgroundColor: Theme.of(context).colorScheme.surface
+              .withValues(alpha: 0.9),
           destinations: [
             NavigationDestination(
               icon: Icon(Icons.home),
@@ -266,7 +272,7 @@ class _HelloPageState extends State<HelloPage> {
           onDestinationSelected: (value) {
             HapticUtil.selectionClick();
             if (this.index == value) {
-              topStore.setTop("${value + 1}00");
+              ref.read(topStoreProvider).setTop("${value + 1}00");
             }
             setState(() {
               this.index = value;

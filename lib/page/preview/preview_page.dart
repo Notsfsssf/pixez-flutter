@@ -16,7 +16,7 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
@@ -34,9 +34,7 @@ class GoToLoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(illust.title),
-      ),
+      appBar: AppBar(title: Text(illust.title)),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -64,9 +62,9 @@ class GoToLoginPage extends StatelessWidget {
                       ),
                       Text(illust.createDate),
                     ],
-                  )
+                  ),
                 ],
-              )
+              ),
             ],
           ),
         ),
@@ -83,50 +81,59 @@ class LoginInFirst extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
+          Center(child: Text('>_<', style: TextStyle(fontSize: 26))),
           Center(
-            child: Text(
-              '>_<',
-              style: TextStyle(fontSize: 26),
+            child: Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Text(I18n.of(context).login_message),
             ),
           ),
-          Center(
-              child: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Text(I18n.of(context).login_message),
-          )),
           ElevatedButton(
             child: Text(I18n.of(context).go_to_login),
             onPressed: () {
-              Navigator.push(context,
-                  MaterialPageRoute(builder: (BuildContext context) {
-                return LoginPage();
-              }));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (BuildContext context) {
+                    return LoginPage();
+                  },
+                ),
+              );
             },
-          )
+          ),
         ],
       ),
     );
   }
 }
 
-class PreviewPage extends StatefulWidget {
+class PreviewPage extends ConsumerStatefulWidget {
   @override
   _PreviewPageState createState() => _PreviewPageState();
 }
 
-class _PreviewPageState extends State<PreviewPage> {
-  late LightingStore _lightingStore;
+class _PreviewPageState extends ConsumerState<PreviewPage> {
+  late final String _tag = '${identityHashCode(this)}';
   EasyRefreshController _easyRefreshController = EasyRefreshController(
-      controlFinishLoad: true, controlFinishRefresh: true);
+    controlFinishLoad: true,
+    controlFinishRefresh: true,
+  );
+
+  LightingStore get _lightingStore =>
+      ref.read(lightingStoreProvider(_tag).notifier);
+
+  LightingState get _lightingState => ref.watch(lightingStoreProvider(_tag));
 
   @override
   void initState() {
-    _lightingStore = LightingStore(
-      ApiSource(futureGet: () => apiClient.walkthroughIllusts()),
-    );
-    _lightingStore.easyRefreshController = _easyRefreshController;
+    final notifier = ref.read(lightingStoreProvider(_tag).notifier);
+    notifier.easyRefreshController = _easyRefreshController;
     super.initState();
-    _lightingStore.fetch();
+    Future.microtask(
+      () => notifier.bind(
+        ApiSource(futureGet: () => apiClient.walkthroughIllusts()),
+      ),
+    );
   }
 
   @override
@@ -137,36 +144,38 @@ class _PreviewPageState extends State<PreviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (_) {
-      return SafeArea(
-        child: EasyRefresh(
-          controller: _easyRefreshController,
-          onRefresh: () => _lightingStore.fetch(url: "walkthrough"),
-          onLoad: () => _lightingStore.fetchNext(),
-          child: WaterfallFlow.builder(
-            shrinkWrap: true,
-            gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-            ),
-            itemBuilder: (BuildContext context, int index) {
-              return InkWell(
-                onTap: () {
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (BuildContext context) => GoToLoginPage(
-                          illust: _lightingStore.iStores[index].illusts!)));
-                },
-                child: Card(
-                  child: Container(
-                    child: PixivImage(_lightingStore
-                        .iStores[index].illusts!.imageUrls.squareMedium),
+    return SafeArea(
+      child: EasyRefresh(
+        controller: _easyRefreshController,
+        onRefresh: () => _lightingStore.fetch(url: "walkthrough"),
+        onLoad: () => _lightingStore.fetchNext(),
+        child: WaterfallFlow.builder(
+          shrinkWrap: true,
+          gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+          ),
+          itemBuilder: (BuildContext context, int index) {
+            return InkWell(
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (BuildContext context) =>
+                        GoToLoginPage(illust: _lightingState.iStores[index]),
+                  ),
+                );
+              },
+              child: Card(
+                child: Container(
+                  child: PixivImage(
+                    _lightingState.iStores[index].imageUrls.squareMedium,
                   ),
                 ),
-              );
-            },
-            itemCount: _lightingStore.iStores.length,
-          ),
+              ),
+            );
+          },
+          itemCount: _lightingState.iStores.length,
         ),
-      );
-    });
+      ),
+    );
   }
 }

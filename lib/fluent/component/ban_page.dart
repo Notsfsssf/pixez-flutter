@@ -24,7 +24,7 @@ class BanPage extends StatefulWidget {
   final VoidCallback? onPressed;
 
   const BanPage({Key? key, required this.name, this.onPressed})
-      : super(key: key);
+    : super(key: key);
 
   @override
   _BanPageState createState() => _BanPageState();
@@ -39,19 +39,14 @@ class _BanPageState extends State<BanPage> {
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.all(8.0),
-              child: Text(
-                'X_X',
-                style: TextStyle(fontSize: 26),
-              ),
+              child: Text('X_X', style: TextStyle(fontSize: 26)),
             ),
             Text(
               I18n.of(context).shield_message(widget.name),
               textAlign: TextAlign.center,
             ),
             Padding(
-              padding: const EdgeInsets.only(
-                top: 8.0,
-              ),
+              padding: const EdgeInsets.only(top: 8.0),
               child: FilledButton(
                 child: Text(I18n.of(context).shielding_settings),
                 onPressed: () {
@@ -65,10 +60,11 @@ class _BanPageState extends State<BanPage> {
               ),
             ),
             HyperlinkButton(
-                onPressed: () {
-                  if (widget.onPressed != null) widget.onPressed!();
-                },
-                child: Text(I18n.of(context).temporarily_visible)),
+              onPressed: () {
+                if (widget.onPressed != null) widget.onPressed!();
+              },
+              child: Text(I18n.of(context).temporarily_visible),
+            ),
           ],
           crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisAlignment: MainAxisAlignment.center,

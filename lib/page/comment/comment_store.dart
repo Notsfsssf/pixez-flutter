@@ -14,17 +14,16 @@
  *
  */
 
-
 import 'package:dio/dio.dart';
 import 'package:easy_refresh/easy_refresh.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/comment_response.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/comment/comment_page.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'comment_store.freezed.dart';
 part 'comment_store.g.dart';
-
-class CommentStore = _CommentStoreBase with _$CommentStore;
 
 final emojisMap = {
   '(normal)': '101.png',
@@ -64,65 +63,74 @@ final emojisMap = {
   '(sleep4)': '408.png',
   '(heart)': '501.png',
   '(teardrop)': '502.png',
-  '(star)': '503.png'
+  '(star)': '503.png',
 };
 
-abstract class _CommentStoreBase with Store {
+@freezed
+abstract class CommentState with _$CommentState {
+  const factory CommentState({
+    @Default([]) List<Comment> comments,
+    String? errorMessage,
+    @Default(false) bool isEmpty,
+  }) = _CommentState;
+}
+
+@riverpod
+class CommentStore extends _$CommentStore {
+  EasyRefreshController? controller;
   String? nextUrl;
-  @observable
-  ObservableList<Comment> comments = ObservableList();
-  @observable
-  String? errorMessage;
-  @observable
-  bool isEmpty = false;
-  final EasyRefreshController _controller;
-  final int id;
-  final CommentArtWorkType type;
-  int? pId;
-  final bool isReplay;
 
-  _CommentStoreBase(
-      this._controller, this.id, this.pId, this.isReplay, this.type);
+  @override
+  CommentState build(int id, int? pId, bool isReplay, CommentArtWorkType type) {
+    return const CommentState();
+  }
 
-  @action
-  fetch() async {
-    errorMessage = null;
+  Future<void> fetch() async {
+    state = state.copyWith(errorMessage: null);
     nextUrl = null;
     try {
       Response response = type == CommentArtWorkType.ILLUST
           ? (isReplay
-              ? await apiClient.getIllustCommentsReplies(pId!)
-              : await apiClient.getIllustComments(id, force: true))
+                ? await apiClient.getIllustCommentsReplies(pId!)
+                : await apiClient.getIllustComments(id, force: true))
           : (isReplay
-              ? await apiClient.getNovelCommentsReplies(pId!)
-              : await apiClient.getNovelComments(id, force: true));
+                ? await apiClient.getNovelCommentsReplies(pId!)
+                : await apiClient.getNovelComments(id, force: true));
+      if (!ref.mounted) return;
       CommentResponse commentResponse = CommentResponse.fromJson(response.data);
       nextUrl = commentResponse.nextUrl;
-      comments.clear();
-      comments.addAll(commentResponse.comments);
-      isEmpty = comments.isEmpty;
-      _controller.finishRefresh(IndicatorResult.success);
+      state = state.copyWith(
+        comments: [...commentResponse.comments],
+        isEmpty: commentResponse.comments.isEmpty,
+        errorMessage: null,
+      );
+      controller?.finishRefresh(IndicatorResult.success);
     } catch (e) {
-      errorMessage = e.toString();
-      _controller.finishRefresh(IndicatorResult.fail);
+      if (!ref.mounted) return;
+      state = state.copyWith(errorMessage: e.toString());
+      controller?.finishRefresh(IndicatorResult.fail);
     }
   }
 
-  @action
-  next() async {
+  Future<void> next() async {
     if (nextUrl != null && nextUrl!.isNotEmpty) {
       try {
         Response response = await apiClient.getNext(nextUrl!);
-        CommentResponse commentResponse =
-            CommentResponse.fromJson(response.data);
+        if (!ref.mounted) return;
+        CommentResponse commentResponse = CommentResponse.fromJson(
+          response.data,
+        );
         nextUrl = commentResponse.nextUrl;
-        comments.addAll(commentResponse.comments);
-        _controller.finishLoad(IndicatorResult.success);
+        state = state.copyWith(
+          comments: [...state.comments, ...commentResponse.comments],
+        );
+        controller?.finishLoad(IndicatorResult.success);
       } catch (e) {
-        _controller.finishLoad(IndicatorResult.fail);
+        if (!ref.mounted) return;
+        controller?.finishLoad(IndicatorResult.fail);
       }
     } else {
-      _controller.finishLoad(IndicatorResult.noMore);
+      controller?.finishLoad(IndicatorResult.noMore);
     }
   }
 }

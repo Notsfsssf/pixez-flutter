@@ -2,13 +2,9 @@ package com.flutter_rust_bridge.rhttp
 
 import android.content.Context
 import io.flutter.embedding.engine.plugins.FlutterPlugin
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugin.common.MethodChannel.MethodCallHandler
-import io.flutter.plugin.common.MethodChannel.Result
 
 /** RhttpPlugin */
-class RhttpPlugin : FlutterPlugin, MethodCallHandler {
+class RhttpPlugin : FlutterPlugin {
     companion object {
         init {
             System.loadLibrary("rhttp")
@@ -25,9 +21,5 @@ class RhttpPlugin : FlutterPlugin, MethodCallHandler {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         deinitAndroid()
-    }
-
-    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        throw NotImplementedError()
     }
 }

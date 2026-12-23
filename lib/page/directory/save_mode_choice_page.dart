@@ -17,12 +17,13 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/document_plugin.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/network_mode.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import 'directory_page.dart';
@@ -35,7 +36,7 @@ showPathDialog(BuildContext context, {bool isFirst = false}) async {
   );
 }
 
-class SaveModeChoicePage extends StatefulWidget {
+class SaveModeChoicePage extends ConsumerStatefulWidget {
   final bool isFirst;
 
   SaveModeChoicePage({Key? key, required this.isFirst}) : super(key: key);
@@ -44,7 +45,7 @@ class SaveModeChoicePage extends StatefulWidget {
   _SaveModeChoicePageState createState() => _SaveModeChoicePageState();
 }
 
-class _SaveModeChoicePageState extends State<SaveModeChoicePage>
+class _SaveModeChoicePageState extends ConsumerState<SaveModeChoicePage>
     with SingleTickerProviderStateMixin {
   int groupValue = 0;
   late AnimationController _animationController;
@@ -106,21 +107,18 @@ class _SaveModeChoicePageState extends State<SaveModeChoicePage>
                       children: {
                         0: Text(
                           'Media',
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodyLarge!.copyWith(fontSize: 16.0),
+                          style: Theme.of(context).textTheme.bodyLarge!
+                              .copyWith(fontSize: 16.0),
                         ),
                         1: Text(
                           'SAF',
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodyLarge!.copyWith(fontSize: 16.0),
+                          style: Theme.of(context).textTheme.bodyLarge!
+                              .copyWith(fontSize: 16.0),
                         ),
                         2: Text(
                           I18n.of(context).old_way,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodyLarge!.copyWith(fontSize: 16.0),
+                          style: Theme.of(context).textTheme.bodyLarge!
+                              .copyWith(fontSize: 16.0),
                         ),
                       },
                       onValueChanged: (v) {
@@ -140,7 +138,7 @@ class _SaveModeChoicePageState extends State<SaveModeChoicePage>
                         icon: Icon(Icons.question_answer),
                         onPressed: () {
                           Constants.isGooglePlay ||
-                                  userSetting.networkMode ==
+                                  ref.read(userSettingProvider).networkMode ==
                                       NetworkMode.standard
                               ? launchUrlString(
                                   "https://developer.android.com/training/data-storage/shared/documents-files",
@@ -239,10 +237,10 @@ class _SaveModeChoicePageState extends State<SaveModeChoicePage>
 
   Future _onPress(BuildContext context) async {
     if (groupValue == 0) {
-      await userSetting.setSaveMode(0);
+      await ref.read(userSettingProvider.notifier).setSaveMode(0);
       Navigator.of(context).pop();
     } else if (groupValue == 1) {
-      await _saffun(context);
+      await _saffun(ref);
       Navigator.of(context).pop();
     } else if (groupValue == 2) {
       DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
@@ -251,7 +249,7 @@ class _SaveModeChoicePageState extends State<SaveModeChoicePage>
       if ((androidInfo.version.sdkInt) > 29) {
         BotToast.showText(text: I18n.of(context).legacy_mode_warning);
       }
-      await _helplessfun(context, isFirst: widget.isFirst);
+      await _helplessfun(context, ref, isFirst: widget.isFirst);
       Navigator.of(context).pop();
     }
     if (groupValue == 0 || groupValue == 1) {
@@ -263,13 +261,17 @@ class _SaveModeChoicePageState extends State<SaveModeChoicePage>
   }
 }
 
-Future _saffun(BuildContext context) async {
-  await userSetting.setSaveMode(1);
+Future _saffun(WidgetRef ref) async {
+  await ref.read(userSettingProvider.notifier).setSaveMode(1);
   await DocumentPlugin.choiceFolder();
 }
 
-Future _helplessfun(BuildContext context, {bool isFirst = false}) async {
-  await userSetting.setSaveMode(2);
+Future _helplessfun(
+  BuildContext context,
+  WidgetRef ref, {
+  bool isFirst = false,
+}) async {
+  await ref.read(userSettingProvider.notifier).setSaveMode(2);
   String? initPath = isFirst
       ? "/storage/emulated/0/Pictures/pixez"
       : null; //过时api只能硬编码

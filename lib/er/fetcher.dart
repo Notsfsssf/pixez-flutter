@@ -22,23 +22,28 @@ import 'package:dio_compatibility_layer/dio_compatibility_layer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:flutter_cache_manager_dio/flutter_cache_manager_dio.dart';
+import 'package:pixez/network/pixiv_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/er/toaster.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/task_persist.dart';
 import 'package:pixez/network/network_mode.dart';
 import 'package:pixez/network/pixez_network_settings.dart';
 import 'package:pixez/store/save_store.dart';
+import 'package:pixez/page/splash/splash_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:quiver/collection.dart';
 import 'package:rhttp/rhttp.dart' as r;
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'fetcher.g.dart';
 
 enum IsoTaskState { INIT, APPEND, PROGRESS, ERROR, COMPLETE, RELOAD }
 
@@ -64,6 +69,7 @@ class TaskBean {
   String? source;
   String? host;
   NetworkMode? networkMode;
+  String? proxyUrl;
 
   TaskBean({
     required this.url,
@@ -71,6 +77,7 @@ class TaskBean {
     required this.fileName,
     required this.savePath,
     this.networkMode,
+    this.proxyUrl,
     this.host,
     this.source,
   });
@@ -79,8 +86,13 @@ class TaskBean {
 class NetworkReloadMessage {
   final NetworkMode networkMode;
   final String? source;
+  final String? proxyUrl;
 
-  NetworkReloadMessage({required this.networkMode, required this.source});
+  NetworkReloadMessage({
+    required this.networkMode,
+    required this.source,
+    required this.proxyUrl,
+  });
 }
 
 class Fetcher {
@@ -108,14 +120,14 @@ class Fetcher {
             break;
           case IsoTaskState.PROGRESS:
             IsoProgressBean isoProgressBean = isoContactBean.data;
-            var job = fetcher.jobMaps[isoProgressBean.url];
+            var job = jobMaps[isoProgressBean.url];
             if (job != null) {
               job
                 ..min = isoProgressBean.min
                 ..status = 1
                 ..max = isoProgressBean.total;
             } else {
-              fetcher.jobMaps[isoProgressBean.url] = JobEntity()
+              jobMaps[isoProgressBean.url] = JobEntity()
                 ..status = 1
                 ..min = isoProgressBean.min
                 ..max = isoProgressBean.total;
@@ -128,7 +140,7 @@ class Fetcher {
               queue.removeWhere((element) => element.url == taskBean.url);
               LPrinter.d("c ${queue.length}");
             }
-            fetcher.jobMaps.removeWhere((key, value) => key == taskBean.url);
+            jobMaps.removeWhere((key, value) => key == taskBean.url);
             nextJob();
             _complete(
               taskBean.url!,
@@ -144,7 +156,7 @@ class Fetcher {
               queue.removeWhere((element) => element.url == taskBean.url);
               LPrinter.d("c ${queue.length}");
             }
-            fetcher.jobMaps.removeWhere((key, value) => key == taskBean.url);
+            jobMaps.removeWhere((key, value) => key == taskBean.url);
             nextJob();
             _errorD(taskBean.url!);
             break;
@@ -158,7 +170,8 @@ class Fetcher {
       SendMessage(
         receivePort.sendPort,
         pictureSource,
-        userSetting.networkMode,
+        appContainer.read(userSettingProvider).networkMode,
+        appContainer.read(userSettingProvider).proxyUrl,
         RootIsolateToken.instance!,
       ),
       debugName: 'childIsolate',
@@ -171,9 +184,10 @@ class Fetcher {
       url: url,
       illusts: illusts,
       fileName: fileName,
-      networkMode: userSetting.networkMode,
-      source: userSetting.pictureSource,
-      host: splashStore.host,
+      networkMode: appContainer.read(userSettingProvider).networkMode,
+      proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
+      source: appContainer.read(userSettingProvider).pictureSource,
+      host: appContainer.read(splashStoreProvider).host,
       savePath: (await getTemporaryDirectory()).path,
     );
     queue.add(taskBean);
@@ -183,7 +197,8 @@ class Fetcher {
   List<String> urlPool = [];
 
   nextJob() {
-    if (queue.isNotEmpty && urlPool.length < userSetting.maxRunningTask) {
+    if (queue.isNotEmpty &&
+        urlPool.length < appContainer.read(userSettingProvider).maxRunningTask) {
       TaskBean? first = null;
       for (var i in queue) {
         if (!urlPool.contains(i.url)) {
@@ -192,9 +207,11 @@ class Fetcher {
         }
       }
       if (first == null) return;
+      final userSetting = appContainer.read(userSettingProvider);
       first.networkMode = userSetting.networkMode;
+      first.proxyUrl = userSetting.proxyUrl;
       first.source = userSetting.pictureSource;
-      first.host = splashStore.host;
+      first.host = appContainer.read(splashStoreProvider).host;
       IsoContactBean isoContactBean = IsoContactBean(
         state: IsoTaskState.APPEND,
         data: first,
@@ -213,8 +230,9 @@ class Fetcher {
       IsoContactBean(
         state: IsoTaskState.RELOAD,
         data: NetworkReloadMessage(
-          networkMode: userSetting.networkMode,
-          source: userSetting.pictureSource,
+          networkMode: appContainer.read(userSettingProvider).networkMode,
+          source: appContainer.read(userSettingProvider).pictureSource,
+          proxyUrl: appContainer.read(userSettingProvider).proxyUrl,
         ),
       ),
     );
@@ -231,7 +249,9 @@ class Fetcher {
     await taskPersistProvider.update(taskPersist..status = 2);
     File file = File(savePath + Platform.pathSeparator + fileName);
     final uint8list = await file.readAsBytes();
-    await saveStore.saveToGallery(uint8list, illusts, fileName);
+    await appContainer
+        .read(saveStoreProvider)
+        .saveToGallery(uint8list, illusts, fileName);
     Toaster.downloadOk("${illusts.title} ${I18n.of(context!).saved}");
     var job = jobMaps[url];
     if (job != null) {
@@ -265,12 +285,14 @@ class SendMessage {
   final SendPort sendPort;
   final String pictureSource;
   final NetworkMode networkMode;
+  final String? proxyUrl;
   final RootIsolateToken rootIsolateToken;
 
   SendMessage(
     this.sendPort,
     this.pictureSource,
     this.networkMode,
+    this.proxyUrl,
     this.rootIsolateToken,
   );
 }
@@ -279,6 +301,7 @@ entryPoint(SendMessage message) async {
   String pictureSource = message.pictureSource;
   var currentPictureSource = pictureSource;
   var currentNetworkMode = message.networkMode;
+  var currentProxyUrl = message.proxyUrl;
   RootIsolateToken rootIsolateToken = message.rootIsolateToken;
   SendPort sendPort = message.sendPort;
   LPrinter.d("entryPoint ====== $pictureSource");
@@ -287,10 +310,11 @@ entryPoint(SendMessage message) async {
   await Hoster.initMap();
   Hoster.dnsQueryFetcher();
   final dio = Dio();
-  final client = await r.RhttpCompatibleClient.createSync(
+  final client = await r.RhttpCompatibleClient.create(
     settings: PixezNetworkSettings.forImages(
       currentPictureSource,
       currentNetworkMode,
+      proxyUrl: currentProxyUrl,
     ),
   );
   dio.interceptors.add(
@@ -300,7 +324,7 @@ entryPoint(SendMessage message) async {
     ),
   );
   dio.httpClientAdapter = ConversionLayerAdapter(client);
-  DioCacheManager.initialize(dio);
+  PixivCacheManager.initialize(dio);
   ReceivePort receivePort = ReceivePort();
   sendPort.send(
     IsoContactBean(state: IsoTaskState.INIT, data: receivePort.sendPort),
@@ -313,10 +337,12 @@ entryPoint(SendMessage message) async {
         final reload = isoContactBean.data as NetworkReloadMessage;
         currentNetworkMode = reload.networkMode;
         currentPictureSource = reload.source ?? PixezNetworkSettings.imageHost;
-        final newClient = await r.RhttpCompatibleClient.createSync(
+        currentProxyUrl = reload.proxyUrl;
+        final newClient = await r.RhttpCompatibleClient.create(
           settings: PixezNetworkSettings.forImages(
             currentPictureSource,
             currentNetworkMode,
+            proxyUrl: currentProxyUrl,
           ),
         );
         dio.httpClientAdapter = ConversionLayerAdapter(newClient);
@@ -330,6 +356,7 @@ entryPoint(SendMessage message) async {
           try {
             currentPictureSource = taskBean.source ?? pictureSource;
             currentNetworkMode = taskBean.networkMode ?? message.networkMode;
+            currentProxyUrl = taskBean.proxyUrl;
             print("========taskBean.savePath: ${taskBean.savePath}");
             var savePath =
                 taskBean.savePath! +
@@ -380,4 +407,11 @@ entryPoint(SendMessage message) async {
       LPrinter.d(e);
     }
   });
+}
+
+@Riverpod(keepAlive: true)
+Fetcher fetcher(Ref ref) {
+  final fetcher = Fetcher();
+  ref.onDispose(fetcher.stop);
+  return fetcher;
 }

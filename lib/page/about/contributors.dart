@@ -8,9 +8,11 @@ import 'package:flutter/widgets.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart' as fluentui;
 import 'package:pixez/component/pixiv_image.dart' as material;
 import 'package:pixez/constants.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
 import 'package:pixez/models/recommend.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 /// Safe Mode (?
 final bool _safeMode = Platform.isIOS || Constants.isGooglePlay;
@@ -27,15 +29,12 @@ get _showBottomSheet {
       BoxConstraints? constraints,
       bool? enableDrag,
       AnimationController? transitionAnimationController,
-    }) =>
-        fluentui.showDialog(
-          context: context,
-          barrierDismissible: true,
-          builder: (context) => Padding(
-            padding: EdgeInsets.all(128),
-            child: builder(context),
-          ),
-        );
+    }) => fluentui.showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) =>
+          Padding(padding: EdgeInsets.all(128), child: builder(context)),
+    );
   else
     return material.showBottomSheet;
 }
@@ -48,17 +47,19 @@ List<Contributor> contributors = [
     '🌍',
     onPressed: (context) async {
       //Tragic Life:輪播凱留TAG 10000+收藏的圖
-      if (accountStore.now == null) return;
+      if (appContainer.read(accountStoreProvider).now == null) return;
       if (Platform.isIOS) return;
 
-      final response =
-          await apiClient.getSearchIllust("キャル(プリコネ) 10000users入り");
+      final response = await apiClient.getSearchIllust(
+        "キャル(プリコネ) 10000users入り",
+      );
       Recommend recommend = Recommend.fromJson(response.data);
       if (recommend.illusts.isEmpty) return;
-      final targetIllusts = _safeMode || userSetting.hIsNotAllow
+      final targetIllusts =
+          _safeMode || appContainer.read(userSettingProvider).hIsNotAllow
           ? recommend.illusts
-              .where((element) => !element.tags.any((i) => i.name == "R-18"))
-              .toList()
+                .where((element) => !element.tags.any((i) => i.name == "R-18"))
+                .toList()
           : recommend.illusts;
       if (targetIllusts.isEmpty) return;
       final url = targetIllusts[Random().nextInt(targetIllusts.length)]
@@ -95,16 +96,15 @@ List<Contributor> contributors = [
     '🌍',
     onPressed: (context) async {
       //XIAN:随机加载一张色图
-      if (accountStore.now == null) return;
+      if (appContainer.read(accountStoreProvider).now == null) return;
       if (_safeMode) return;
-      if (userSetting.hIsNotAllow) {
+      if (appContainer.read(userSettingProvider).hIsNotAllow) {
         _showBottomSheet(
-            context: context,
-            builder: (context) {
-              return SafeArea(
-                child: Image.asset(Constants.no_h),
-              );
-            });
+          context: context,
+          builder: (context) {
+            return SafeArea(child: Image.asset(Constants.no_h));
+          },
+        );
         return;
       }
       final response = await apiClient.getIllustRanking('day_r18', null);
@@ -151,10 +151,7 @@ List<Contributor> contributors = [
           context: context,
           builder: (context) {
             return SafeArea(
-              child: Image.asset(
-                'assets/images/fish.gif',
-                fit: BoxFit.cover,
-              ),
+              child: Image.asset('assets/images/fish.gif', fit: BoxFit.cover),
             );
           },
         );
@@ -212,11 +209,5 @@ class Contributor {
   final String content;
   final Function(BuildContext context)? onPressed;
 
-  Contributor(
-    this.name,
-    this.avatar,
-    this.url,
-    this.content, {
-    this.onPressed,
-  });
+  Contributor(this.name, this.avatar, this.url, this.content, {this.onPressed});
 }

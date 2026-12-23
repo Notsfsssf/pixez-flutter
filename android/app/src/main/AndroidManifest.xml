@@ -31,6 +31,9 @@
         android:icon="@mipmap/ic_launcher"
         android:label="PixEz"
         android:requestLegacyExternalStorage="true">
+        <meta-data
+            android:name="com.perol.pixez.platform.IS_GOOGLEPLAY"
+            android:value="${pixezIsGooglePlay}" />
         <receiver
             android:name=".IllustCardAppWidget"
             android:exported="false">

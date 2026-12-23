@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/gestures.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -9,36 +10,32 @@ import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:pixez/clipboard_plugin.dart';
 import 'package:pixez/component/pixiv_image.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_store.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path/path.dart';
 
-class PhotoZoomPage extends StatefulWidget {
+class PhotoZoomPage extends ConsumerStatefulWidget {
   final int index;
   final Illusts illusts;
-  final IllustStore illustStore;
 
-  const PhotoZoomPage({
-    Key? key,
-    required this.index,
-    required this.illusts,
-    required this.illustStore,
-  }) : super(key: key);
+  const PhotoZoomPage({Key? key, required this.index, required this.illusts})
+    : super(key: key);
 
   @override
-  _PhotoZoomPageState createState() => _PhotoZoomPageState();
+  ConsumerState<PhotoZoomPage> createState() => _PhotoZoomPageState();
 }
 
-class _PhotoZoomPageState extends State<PhotoZoomPage> {
+class _PhotoZoomPageState extends ConsumerState<PhotoZoomPage> {
   late Illusts _illusts;
   int _index = 0;
 
   @override
   void initState() {
-    _loadSource = userSetting.zoomQuality == 1;
+    _loadSource = ref.read(userSettingProvider).zoomQuality == 1;
     _illusts = widget.illusts;
     _index = widget.index;
     nowUrl = _illusts.pageCount == 1
@@ -64,9 +61,7 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
   }
 
   initCache() async {
-    var fileInfo = await pixivCacheManager!.getFileFromCache(
-      nowUrl,
-    );
+    var fileInfo = await pixivCacheManager!.getFileFromCache(nowUrl);
     if (mounted)
       setState(() {
         shareShow = fileInfo != null;
@@ -136,9 +131,7 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
                     _index = index;
                     shareShow = false;
                   });
-                  var file = await pixivCacheManager!.getFileFromCache(
-                    nowUrl,
-                  );
+                  var file = await pixivCacheManager!.getFileFromCache(nowUrl);
                   if (file != null && mounted)
                     setState(() {
                       shareShow = true;
@@ -202,9 +195,8 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
                 ),
                 Text(
                   "${_index + 1}/${widget.illusts.pageCount}",
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge!.copyWith(color: Colors.white),
+                  style: Theme.of(context).textTheme.bodyLarge!
+                      .copyWith(color: Colors.white),
                 ),
               ],
             ),
@@ -239,26 +231,39 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
                   child: IconButton(
                     icon: Icon(Icons.save_alt, color: Colors.white),
                     onPressed: () {
-                      if (_illusts.metaPages.isNotEmpty)
-                        saveStore.saveImage(widget.illusts, index: _index);
-                      else
-                        saveStore.saveImage(widget.illusts);
-                      if (userSetting.starAfterSave &&
-                          (widget.illustStore.state == 0)) {
-                        widget.illustStore.star(
-                          restrict: userSetting.defaultPrivateLike
-                              ? "private"
-                              : "public",
-                        );
+                      if (_illusts.metaPages.isNotEmpty) {
+                        ref
+                            .read(saveStoreProvider)
+                            .saveImage(widget.illusts, index: _index);
+                      } else {
+                        ref.read(saveStoreProvider).saveImage(widget.illusts);
+                      }
+                      final setting = ref.read(userSettingProvider);
+                      final provider = illustStoreProvider(
+                        widget.illusts.id,
+                        widget.illusts,
+                      );
+                      if (setting.starAfterSave &&
+                          (ref.read(provider).state == 0)) {
+                        ref
+                            .read(provider.notifier)
+                            .star(
+                              restrict: setting.defaultPrivateLike
+                                  ? "private"
+                                  : "public",
+                            );
                       }
                     },
                   ),
                   onLongPress: () async {
                     HapticUtil.heavy();
-                    if (_illusts.metaPages.isNotEmpty)
-                      saveStore.saveImage(widget.illusts, index: _index);
-                    else
-                      saveStore.saveImage(widget.illusts);
+                    if (_illusts.metaPages.isNotEmpty) {
+                      ref
+                          .read(saveStoreProvider)
+                          .saveImage(widget.illusts, index: _index);
+                    } else {
+                      ref.read(saveStoreProvider).saveImage(widget.illusts);
+                    }
                   },
                 ),
                 AnimatedOpacity(

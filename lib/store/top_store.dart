@@ -1,36 +1,30 @@
 import 'dart:async';
 
-import 'package:mobx/mobx.dart';
 import 'package:pixez/er/lprinter.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'top_store.g.dart';
 
-class TopStore = _TopStoreBase with _$TopStore;
+/// Tab-switch event bus shared across the hello/ranking pages.
+class TopStore {
+  final StreamController<String> _streamController =
+      StreamController<String>.broadcast();
 
-abstract class _TopStoreBase with Store {
-  late StreamController<String> _streamController;
+  Stream<String> get topStream => _streamController.stream;
 
-  late ObservableStream<String> topStream;
-
-  _TopStoreBase() {
-    _streamController = StreamController();
-    topStream = ObservableStream(_streamController.stream.asBroadcastStream());
-  }
-
-  @observable
-  int code = 0;
-
-  @action
-  setCode(int code) {
-    this.code = code;
-  }
-
-  dispose() {
-    _streamController.close();
-  }
-
-  setTop(String name) {
+  void setTop(String name) {
     LPrinter.d(name);
     _streamController.add(name);
   }
+
+  void dispose() {
+    _streamController.close();
+  }
+}
+
+@Riverpod(keepAlive: true)
+TopStore topStore(Ref ref) {
+  final store = TopStore();
+  ref.onDispose(store.dispose);
+  return store;
 }

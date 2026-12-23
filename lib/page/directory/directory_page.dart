@@ -18,13 +18,12 @@ import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
-import 'package:mobx/mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/page/directory/directory_store.dart';
 
-class DirectoryPage extends StatefulWidget {
+class DirectoryPage extends ConsumerStatefulWidget {
   final String? initPath;
 
   const DirectoryPage({Key? key, this.initPath}) : super(key: key);
@@ -33,37 +32,30 @@ class DirectoryPage extends StatefulWidget {
   _DirectoryPageState createState() => _DirectoryPageState();
 }
 
-class _DirectoryPageState extends State<DirectoryPage> {
-  late DirectoryStore directoryStore;
-
+class _DirectoryPageState extends ConsumerState<DirectoryPage> {
   @override
   void initState() {
-    directoryStore = DirectoryStore();
     super.initState();
     _initMethod();
-    final dispose = reaction((_) => directoryStore.checkSuccess, (value) {
-      if (value) Navigator.of(context).pop(directoryStore.path);
-    });
-    dispose();
   }
 
   Future<void> _initMethod() async {
-    PermissionStatus statuses =
-        await Permission.storage.request();
+    PermissionStatus statuses = await Permission.storage.request();
     if (statuses == PermissionStatus.denied) {
       BotToast.showText(text: I18n.of(context).permission_denied);
       Navigator.of(context).pop();
     }
-    directoryStore.init(widget.initPath);
+    ref.read(directoryStoreProvider.notifier).init(widget.initPath);
   }
 
   @override
   Widget build(BuildContext context) {
+    final directoryStore = ref.watch(directoryStoreProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           if (directoryStore.path == '/storage/emulated/0') return;
-          await directoryStore.check();
+          await ref.read(directoryStoreProvider.notifier).check();
           Navigator.of(context).pop(directoryStore.path);
         },
         label: Text(I18n.of(context).ok),
@@ -73,114 +65,116 @@ class _DirectoryPageState extends State<DirectoryPage> {
         title: Text(I18n.of(context).choose_directory),
         actions: <Widget>[
           IconButton(
-              icon: Icon(Icons.undo),
-              onPressed: () {
-                directoryStore.undo();
-              }),
+            icon: Icon(Icons.undo),
+            onPressed: () {
+              ref.read(directoryStoreProvider.notifier).undo();
+            },
+          ),
           IconButton(
-              icon: Icon(Icons.create_new_folder_outlined),
-              onPressed: () async {
-                final result = await showDialog(
-                    context: context,
-                    builder: (context) {
-                      final controller = TextEditingController();
-                      return AlertDialog(
-                        title: Text(I18n.of(context).create_folder),
-                        content: TextFormField(
-                          controller: controller,
-                          decoration: InputDecoration(),
-                        ),
-                        actions: [
-                          TextButton(
-                            child: Text(I18n.of(context).cancel),
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                            },
-                          ),
-                          TextButton(
-                            child: Text(I18n.of(context).ok),
-                            onPressed: () {
-                              Navigator.of(context).pop(controller.text);
-                            },
-                          ),
-                        ],
-                      );
-                    });
-                if (result != null) {
-                  String folderName = result
-                      .replaceAll("/", "")
-                      .replaceAll("\\", "")
-                      .replaceAll(":", "")
-                      .replaceAll("*", "")
-                      .replaceAll("?", "")
-                      .replaceAll(">", "")
-                      .replaceAll("|", "")
-                      .replaceAll(".", "")
-                      .replaceAll("<", "");
-                  if (folderName.isEmpty) {
-                    return;
-                  }
-                  Directory directory =
-                      Directory('${directoryStore.path}/$result');
-                  if (!directory.existsSync()) {
-                    directory.createSync(recursive: true);
-                    directoryStore.enterFolder(directory);
-                  }
+            icon: Icon(Icons.create_new_folder_outlined),
+            onPressed: () async {
+              final result = await showDialog(
+                context: context,
+                builder: (context) {
+                  final controller = TextEditingController();
+                  return AlertDialog(
+                    title: Text(I18n.of(context).create_folder),
+                    content: TextFormField(
+                      controller: controller,
+                      decoration: InputDecoration(),
+                    ),
+                    actions: [
+                      TextButton(
+                        child: Text(I18n.of(context).cancel),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                      TextButton(
+                        child: Text(I18n.of(context).ok),
+                        onPressed: () {
+                          Navigator.of(context).pop(controller.text);
+                        },
+                      ),
+                    ],
+                  );
+                },
+              );
+              if (result != null) {
+                String folderName = result
+                    .replaceAll("/", "")
+                    .replaceAll("\\", "")
+                    .replaceAll(":", "")
+                    .replaceAll("*", "")
+                    .replaceAll("?", "")
+                    .replaceAll(">", "")
+                    .replaceAll("|", "")
+                    .replaceAll(".", "")
+                    .replaceAll("<", "");
+                if (folderName.isEmpty) {
+                  return;
                 }
-              })
+                Directory directory = Directory(
+                  '${directoryStore.path}/$result',
+                );
+                if (!directory.existsSync()) {
+                  directory.createSync(recursive: true);
+                  ref
+                      .read(directoryStoreProvider.notifier)
+                      .enterFolder(directory);
+                }
+              }
+            },
+          ),
         ],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.max,
         children: <Widget>[
-          Observer(builder: (_) {
-            return ListTile(
-              title: Text(directoryStore.path ?? ""),
-            );
-          }),
+          ListTile(title: Text(directoryStore.path ?? "")),
           ListTile(
             leading: Icon(Icons.arrow_upward),
             title: Text("..."),
             onTap: () {
-              directoryStore.backFolder();
+              ref.read(directoryStoreProvider.notifier).backFolder();
             },
           ),
-          Expanded(
-            child: Observer(builder: (_) {
-              final list = directoryStore.list;
-              list.sort((a, b) => a.path.compareTo(b.path));
-              if (list.isNotEmpty)
-                return Container(
-                    child: ListView.builder(
-                        itemCount: list.length,
-                        itemBuilder: (context, index) {
-                          FileSystemEntity fileSystemEntity = list[index];
-                          return Visibility(
-                            visible: !(fileSystemEntity.path
-                                    .split("/")
-                                    .last
-                                    .startsWith(".")),
-                            child: ListTile(
-                              leading: fileSystemEntity is Directory
-                                  ? Icon(Icons.folder)
-                                  : Icon(Icons.attach_file),
-                              title:
-                                  Text(fileSystemEntity.path.split("/").last),
-                              onTap: () {
-                                if (fileSystemEntity is Directory) {
-                                  directoryStore.enterFolder(fileSystemEntity);
-                                }
-                              },
-                            ),
-                          );
-                        }));
-              else
-                return Container();
-            }),
-          ),
+          Expanded(child: _buildList(directoryStore)),
         ],
       ),
     );
+  }
+
+  Widget _buildList(DirectoryState directoryStore) {
+    final list = directoryStore.list;
+    list.sort((a, b) => a.path.compareTo(b.path));
+    if (list.isNotEmpty)
+      return Container(
+        child: ListView.builder(
+          itemCount: list.length,
+          itemBuilder: (context, index) {
+            FileSystemEntity fileSystemEntity = list[index];
+            return Visibility(
+              visible: !(fileSystemEntity.path.split("/").last.startsWith(".")),
+              child: ListTile(
+                leading: fileSystemEntity is Directory
+                    ? Icon(Icons.folder)
+                    : Icon(Icons.attach_file),
+                title: Text(fileSystemEntity.path.split("/").last),
+                onTap: () {
+                  if (fileSystemEntity is Directory) {
+                    ref
+                        .read(directoryStoreProvider.notifier)
+                        .enterFolder(fileSystemEntity);
+                  }
+                },
+              ),
+            );
+          },
+        ),
+      );
+    else
+      return Container();
   }
 }

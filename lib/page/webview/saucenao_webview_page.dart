@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixez/utils/webview.dart';
 import 'package:image/image.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pixez/custom_tab_plugin.dart';
+import 'package:pixez_custom_tab/pixez_custom_tab.dart';
 import 'package:pixez/er/leader.dart';
 
 class SauncenaoWebview extends StatefulWidget {
@@ -83,9 +83,8 @@ class _SauncenaoWebviewState extends State<SauncenaoWebview> {
       if (compressedPath == null) {
         final tmpPath =
             "${(await getTemporaryDirectory()).path}/${DateTime.now().millisecondsSinceEpoch}.jpg";
-        await File(
-          tmpPath,
-        ).writeAsBytes(compressImage(await File(_path!).readAsBytes()));
+        await File(tmpPath)
+            .writeAsBytes(compressImage(await File(_path!).readAsBytes()));
         compressedPath = tmpPath;
       }
       var formData = FormData();

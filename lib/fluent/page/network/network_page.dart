@@ -1,213 +1,359 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
-import 'package:pixez/fluent/component/pixiv_image.dart';
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/network_mode.dart';
+import 'package:pixez/page/network/network_preferences.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class NetworkPage extends StatefulWidget {
+class NetworkPage extends ConsumerStatefulWidget {
   final bool? automaticallyImplyLeading;
 
-  const NetworkPage({Key? key, this.automaticallyImplyLeading})
-    : super(key: key);
+  const NetworkPage({super.key, this.automaticallyImplyLeading});
 
   @override
-  _NetworkPageState createState() => _NetworkPageState();
+  ConsumerState<NetworkPage> createState() => _NetworkPageState();
 }
 
-class _NetworkPageState extends State<NetworkPage> {
-  late TextEditingController _textEditingController;
-
-  @override
-  void initState() {
-    _textEditingController = TextEditingController(
-      text: userSetting.pictureSource,
-    );
-    super.initState();
-  }
-
-  @override
-  void dispose() {
-    _textEditingController.dispose();
-    super.dispose();
-  }
+class _NetworkPageState extends ConsumerState<NetworkPage>
+    with NetworkSettingsActions<NetworkPage> {
+  static const _contentWidth = 680.0;
 
   @override
   Widget build(BuildContext context) {
+    final settings = ref.watch(userSettingProvider);
+    final labels = I18n.of(context);
+    final typography = FluentTheme.of(context).typography;
     return ScaffoldPage(
-      header: PageHeader(title: Text(I18n.of(context).network)),
-      content: Observer(
-        builder: (context) => Column(
-          children: [
-            ListTile(title: Text(I18n.of(context).network_tip)),
-            _buildNetworkModeSetting(context),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNetworkModeSetting(BuildContext context) {
-    final widget = Expander(
-      initiallyExpanded: true,
-      header: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(I18n.of(context).network_mode),
-          Text(
-            I18n.of(context).network_mode_restart_may_required,
-            style: FluentTheme.of(context).typography.caption,
-          ),
-          const SizedBox(height: 8),
-          _buildModeGroup(
-            context,
-            title: I18n.of(context).network_mode_oauth,
-            groupValue: userSetting.oauthNetworkMode,
-            onChanged: userSetting.setOAuthNetworkMode,
-          ),
-          const SizedBox(height: 12),
-          _buildModeGroup(
-            context,
-            title: I18n.of(context).network_mode_api_service,
-            groupValue: userSetting.networkMode,
-            onChanged: userSetting.setNetworkMode,
-          ),
-        ],
-      ),
-      content: userSetting.networkMode.allowsImageSource
-          ? Column(
+      header: Center(
+        child: SizedBox(
+          width: _contentWidth,
+          child: PageHeader(
+            title: Row(
               children: [
-                ListTile(
-                  title: Text(
-                    I18n.of(context).image_site,
-                    style: TextStyle(
-                      color: FluentTheme.of(context).accentColor,
+                Flexible(child: Text(labels.network)),
+                if (applying) ...[
+                  const SizedBox(width: 12),
+                  SizedBox.square(
+                    dimension: 16,
+                    child: ProgressRing(
+                      strokeWidth: 2,
+                      semanticLabel: labels.save,
                     ),
                   ),
-                  trailing: IconButton(
-                    icon: Icon(FluentIcons.refresh),
-                    onPressed: () async {
-                      userSetting.setPictureSource(ImageHost);
-                      splashStore.setHost(ImageHost);
-                      splashStore.helloWord = "= w =";
-                      splashStore.maybeFetch();
-                    },
-                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      content: Center(
+        child: SizedBox(
+          width: _contentWidth,
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 12),
+            children: [
+              Text(labels.network_tip, style: typography.body),
+              const SizedBox(height: 16),
+              Semantics(
+                header: true,
+                child: Text(labels.network_mode, style: typography.bodyStrong),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (final service in NetworkService.values) ...[
+                      if (service != NetworkService.api) const Divider(),
+                      _preference(
+                        icon: service == NetworkService.api
+                            ? FluentIcons.globe
+                            : FluentIcons.lock,
+                        title: service.title(labels),
+                        value: service.mode(settings).title(labels),
+                        onPressed: () => selectMode(service),
+                      ),
+                    ],
+                  ],
                 ),
-                ListTile.selectable(
-                  title: Text(I18n.of(context).default_title),
-                  selected: userSetting.pictureSource == ImageHost,
-                  onSelectionChange: (value) async {
-                    userSetting.setPictureSource(ImageHost);
-                    splashStore.setHost(ImageHost);
-                    splashStore.helloWord = "= w =";
-                    splashStore.maybeFetch();
-                  },
-                ),
-                ListTile.selectable(
-                  title: Text(ImageCatHost),
-                  selected: userSetting.pictureSource == ImageCatHost,
-                  onSelectionChange: (value) async {
-                    await userSetting.setPictureSource(ImageCatHost);
-                    splashStore.setHost(ImageCatHost);
-                    splashStore.helloWord = "= w =";
-                    splashStore.maybeFetch();
-                  },
-                ),
-                ListTile.selectable(
-                  leading: Text(I18n.of(context).custom_host),
-                  selected:
-                      userSetting.pictureSource != ImageHost &&
-                      userSetting.pictureSource != ImageCatHost,
-                  title: TextBox(
-                    maxLines: 1,
-                    placeholder: 'Host',
-                    controller: _textEditingController,
-                  ),
-                  trailing: IconButton(
-                    onPressed: () async {
-                      if (_textEditingController.text.isEmpty) return;
-                      if (_textEditingController.text.trim().contains(" ")) {
-                        displayInfoBar(
-                          context,
-                          builder: (context, VoidCallback) =>
-                              InfoBar(title: Text('illegal')),
-                        );
-                        return;
-                      }
-                      final host = _textEditingController.text.trim();
-                      await userSetting.setPictureSource(host);
-                      FocusScope.of(context).requestFocus(FocusNode());
-                    },
-                    icon: Icon(FluentIcons.check_mark),
+              ),
+              if (settings.networkMode.allowsImageSource) ...[
+                const SizedBox(height: 16),
+                Card(
+                  padding: EdgeInsets.zero,
+                  child: _preference(
+                    icon: FluentIcons.picture,
+                    title: labels.image_site,
+                    value: networkAddressSummary(settings.pictureSource),
+                    onPressed: editImageSource,
                   ),
                 ),
               ],
-            )
-          : const SizedBox.shrink(),
-    );
-    return widget;
-  }
-
-  Widget _buildModeGroup(
-    BuildContext context, {
-    required String title,
-    required NetworkMode groupValue,
-    required Future Function(NetworkMode value) onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title),
-        const SizedBox(height: 6),
-        RadioGroup<NetworkMode>(
-          groupValue: groupValue,
-          onChanged: (value) async {
-            if (value == null || value == groupValue) return;
-            await onChanged(value);
-          },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: NetworkMode.selectableValues.map((mode) {
-              return RadioButton<NetworkMode>(
-                value: mode,
+              const SizedBox(height: 16),
+              Expander(
+                key: const PageStorageKey('network-advanced'),
+                initiallyExpanded: true,
+                leading: const Icon(FluentIcons.settings, size: 18),
+                header: Text(labels.network_advanced),
+                contentPadding: EdgeInsets.zero,
                 content: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_networkModeTitle(context, mode)),
-                    Text(
-                      _networkModeMessage(context, mode),
-                      style: FluentTheme.of(context).typography.caption,
-                    ),
+                    for (final address in NetworkAddress.forSettings(
+                      settings,
+                    )) ...[
+                      if (address != NetworkAddress.proxy) const Divider(),
+                      _preference(
+                        icon: address == NetworkAddress.proxy
+                            ? FluentIcons.plug_connected
+                            : FluentIcons.server,
+                        title: address.title(labels),
+                        value: address.summary(labels, settings),
+                        onPressed: () => editAddress(address),
+                      ),
+                    ],
                   ],
                 ),
-              );
-            }).toList(),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 
-  String _networkModeTitle(BuildContext context, NetworkMode mode) {
-    switch (mode) {
-      case NetworkMode.compat:
-        return I18n.of(context).network_mode_compat;
-      case NetworkMode.ech:
-        return I18n.of(context).network_mode_ech;
-      case NetworkMode.standard:
-        return I18n.of(context).network_mode_standard;
-    }
+  Widget _preference({
+    required IconData icon,
+    required String title,
+    required String value,
+    required VoidCallback onPressed,
+  }) {
+    final trailingIcon = Directionality.of(context) == TextDirection.rtl
+        ? FluentIcons.chevron_left
+        : FluentIcons.chevron_right;
+    return ListTile(
+      margin: EdgeInsets.zero,
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(4, 12, 16, 12),
+      leading: Icon(icon, size: 18),
+      title: Text(title),
+      subtitle: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis),
+      trailing: Icon(trailingIcon, size: 12),
+      onPressed: applying ? null : onPressed,
+    );
   }
 
-  String _networkModeMessage(BuildContext context, NetworkMode mode) {
-    switch (mode) {
-      case NetworkMode.compat:
-        return 'bypass sni,doh';
-      case NetworkMode.ech:
-        return 'ech';
-      case NetworkMode.standard:
-        return 'standard';
-    }
+  @override
+  Future<NetworkMode?> pickMode(NetworkService service, NetworkMode current) {
+    return showDialog<NetworkMode>(
+      context: context,
+      builder: (context) {
+        final labels = I18n.of(context);
+        return _PreferenceDialog(
+          title: service.title(labels),
+          child: RadioGroup<NetworkMode>(
+            groupValue: current,
+            onChanged: (mode) => Navigator.of(context).pop(mode ?? current),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final mode in NetworkMode.selectableValues)
+                  RadioButton<NetworkMode>(
+                    value: mode,
+                    autofocus: mode == current,
+                    toggleable: true,
+                    content: _OptionText(
+                      title: mode.title(labels),
+                      description: mode.description(labels),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Future<String?> pickAddress(NetworkAddress address, String? current) {
+    final fieldKey = GlobalKey<FormFieldState<String>>();
+    return showDialog<String>(
+      context: context,
+      builder: (context) {
+        final labels = I18n.of(context);
+        void save() {
+          final field = fieldKey.currentState!;
+          if (field.validate()) Navigator.of(context).pop(field.value!.trim());
+        }
+
+        return _PreferenceDialog(
+          title: address.title(labels),
+          onSave: save,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(address.description(labels)),
+              const SizedBox(height: 12),
+              TextFormBox(
+                key: fieldKey,
+                initialValue: current,
+                placeholder: address.hint,
+                autofocus: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => save(),
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                validator: (value) => address.validate(labels, value),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Future<String?> pickImageSource(String current) {
+    var selected = ImageSourceChoice.fromSource(current);
+    var custom = selected == ImageSourceChoice.custom ? current : '';
+    final fieldKey = GlobalKey<FormFieldState<String>>();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final labels = I18n.of(context);
+          void save() {
+            if (selected == ImageSourceChoice.custom &&
+                !fieldKey.currentState!.validate()) {
+              return;
+            }
+            Navigator.of(context).pop(selected.host ?? custom.trim());
+          }
+
+          return _PreferenceDialog(
+            title: labels.image_site,
+            onSave: save,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RadioGroup<ImageSourceChoice>(
+                  groupValue: selected,
+                  onChanged: (choice) {
+                    if (choice != null) setDialogState(() => selected = choice);
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final choice in ImageSourceChoice.values)
+                        RadioButton<ImageSourceChoice>(
+                          value: choice,
+                          content: _OptionText(
+                            title: choice.title(labels),
+                            description: choice.host,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (selected == ImageSourceChoice.custom)
+                  TextFormBox(
+                    key: fieldKey,
+                    initialValue: custom,
+                    placeholder: 'https://example.org/images',
+                    autofocus: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (value) => custom = value,
+                    onFieldSubmitted: (_) => save(),
+                    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+                    validator: (value) =>
+                        PixivImageSource.isValidSource((value ?? '').trim())
+                        ? null
+                        : labels.image_source_invalid,
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  void showSaveError(String title) {
+    final labels = I18n.of(context);
+    displayInfoBar(
+      context,
+      builder: (context, close) => InfoBar(
+        title: Text('$title · ${labels.failed}'),
+        severity: InfoBarSeverity.error,
+      ),
+    );
+  }
+}
+
+class _PreferenceDialog extends StatelessWidget {
+  const _PreferenceDialog({
+    required this.title,
+    required this.child,
+    this.onSave,
+  });
+
+  final String title;
+  final Widget child;
+  final VoidCallback? onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = I18n.of(context);
+    return Padding(
+      padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(12),
+      child: ContentDialog(
+        constraints: const BoxConstraints(maxWidth: 460),
+        title: Text(title),
+        content: SingleChildScrollView(child: child),
+        actions: [
+          Button(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(labels.cancel),
+          ),
+          if (onSave != null)
+            FilledButton(onPressed: onSave, child: Text(labels.save)),
+        ],
+      ),
+    );
+  }
+}
+
+class _OptionText extends StatelessWidget {
+  const _OptionText({required this.title, this.description});
+
+  final String title;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 9, 0, 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          if (description != null) ...[
+            const SizedBox(height: 3),
+            Text(
+              description!,
+              style: FluentTheme.of(context).typography.caption,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

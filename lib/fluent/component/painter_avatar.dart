@@ -28,9 +28,13 @@ class PainterAvatar extends StatefulWidget {
   final GestureTapCallback? onTap;
   final Size? size;
 
-  const PainterAvatar(
-      {Key? key, required this.url, required this.id, this.onTap, this.size})
-      : super(key: key);
+  const PainterAvatar({
+    Key? key,
+    required this.url,
+    required this.id,
+    this.onTap,
+    this.size,
+  }) : super(key: key);
 
   @override
   _PainterAvatarState createState() => _PainterAvatarState();
@@ -78,10 +82,7 @@ class _PainterAvatarState extends State<PainterAvatar> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   image: DecorationImage(
-                    image: PixivProvider.url(
-                      widget.url,
-                      preUrl: widget.url,
-                    ),
+                    image: PixivProvider.url(widget.url, preUrl: widget.url),
                     fit: BoxFit.cover,
                   ),
                 ),

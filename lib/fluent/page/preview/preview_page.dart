@@ -18,7 +18,7 @@ import 'dart:math';
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/component/illust_card.dart';
 import 'package:pixez/fluent/component/painter_avatar.dart';
@@ -26,9 +26,9 @@ import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/fluent/page/login/login_page.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
@@ -68,9 +68,9 @@ class GoToLoginPage extends StatelessWidget {
                       ),
                       Text(illust.createDate),
                     ],
-                  )
+                  ),
                 ],
-              )
+              ),
             ],
           ),
         ),
@@ -87,17 +87,13 @@ class LoginInFirst extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
+          Center(child: Text('>_<', style: TextStyle(fontSize: 26))),
           Center(
-            child: Text(
-              '>_<',
-              style: TextStyle(fontSize: 26),
+            child: Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Text(I18n.of(context).login_message),
             ),
           ),
-          Center(
-              child: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Text(I18n.of(context).login_message),
-          )),
           FilledButton(
             child: Text(I18n.of(context).go_to_login),
             onPressed: () {
@@ -108,30 +104,40 @@ class LoginInFirst extends StatelessWidget {
                 title: Text(I18n.of(context).login),
               );
             },
-          )
+          ),
         ],
       ),
     );
   }
 }
 
-class PreviewPage extends StatefulWidget {
+class PreviewPage extends ConsumerStatefulWidget {
   @override
   _PreviewPageState createState() => _PreviewPageState();
 }
 
-class _PreviewPageState extends State<PreviewPage>
+class _PreviewPageState extends ConsumerState<PreviewPage>
     with AutomaticKeepAliveClientMixin {
-  final LightingStore _lightingStore = LightingStore(
-    ApiSource(futureGet: () => apiClient.walkthroughIllusts()),
-  );
+  late final String _tag = '${identityHashCode(this)}';
   final ScrollController _scrollController = ScrollController();
+
+  LightingStore get _lightingStore =>
+      ref.read(lightingStoreProvider(_tag).notifier);
+
+  LightingState get _lightingState => ref.watch(lightingStoreProvider(_tag));
 
   @override
   void initState() {
-    _lightingStore.easyRefreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    _lightingStore.fetch(url: "walkthrough");
+    final notifier = ref.read(lightingStoreProvider(_tag).notifier);
+    notifier.easyRefreshController = EasyRefreshController(
+      controlFinishLoad: true,
+      controlFinishRefresh: true,
+    );
+    Future.microtask(
+      () => notifier.bind(
+        ApiSource(futureGet: () => apiClient.walkthroughIllusts()),
+      ),
+    );
     initializeScrollController(_scrollController, _lightingStore.fetchNext);
 
     super.initState();
@@ -139,7 +145,6 @@ class _PreviewPageState extends State<PreviewPage>
 
   @override
   void dispose() {
-    _lightingStore.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -147,54 +152,60 @@ class _PreviewPageState extends State<PreviewPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final userSetting = ref.watch(userSettingProvider);
     final orientation = MediaQuery.of(context).orientation;
     var count = 0;
     if (orientation == Orientation.portrait
         ? userSetting.crossAdapt
         : userSetting.hCrossAdapt) {
-      count = _buildSliderValue(context, orientation);
+      count = _buildSliderValue(context, orientation, userSetting);
     } else {
       count = (orientation == Orientation.portrait)
           ? userSetting.crossCount
           : userSetting.hCrossCount;
     }
 
-    return Observer(builder: (_) {
-      return SafeArea(
-        child: EasyRefresh(
-          refreshOnStart: true,
-          controller: _lightingStore.easyRefreshController,
-          onRefresh: () => _lightingStore.fetch(url: "walkthrough"),
-          onLoad: () => _lightingStore.fetchNext(),
-          child: WaterfallFlow.builder(
-            controller: _scrollController,
-            shrinkWrap: true,
-            gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-              crossAxisCount: count,
-            ),
-            itemBuilder: (BuildContext context, int index) {
-              return IllustCard(
-                lightingStore: _lightingStore,
-                store: _lightingStore.iStores[index],
-                iStores: _lightingStore.iStores,
-              );
-            },
-            itemCount: _lightingStore.iStores.length,
+    return SafeArea(
+      child: EasyRefresh(
+        refreshOnStart: true,
+        controller: _lightingStore.easyRefreshController,
+        onRefresh: () => _lightingStore.fetch(url: "walkthrough"),
+        onLoad: () => _lightingStore.fetchNext(),
+        child: WaterfallFlow.builder(
+          controller: _scrollController,
+          shrinkWrap: true,
+          gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
+            crossAxisCount: count,
           ),
+          itemBuilder: (BuildContext context, int index) {
+            return IllustCard(
+              illusts: _lightingState.iStores[index],
+              lightingStoreTag: _tag,
+              illustsList: _lightingState.iStores,
+            );
+          },
+          itemCount: _lightingState.iStores.length,
         ),
-      );
-    });
+      ),
+    );
   }
 
-  int _buildSliderValue(BuildContext context, Orientation orientation) {
-    final currentValue = (orientation == Orientation.portrait
-            ? userSetting.crossAdapterWidth
-            : userSetting.hCrossAdapterWidth)
-        .toDouble();
+  int _buildSliderValue(
+    BuildContext context,
+    Orientation orientation,
+    UserSettingState userSetting,
+  ) {
+    final currentValue =
+        (orientation == Orientation.portrait
+                ? userSetting.crossAdapterWidth
+                : userSetting.hCrossAdapterWidth)
+            .toDouble();
     var nowAdaptWidth = max(currentValue, 250.0);
     nowAdaptWidth = min(nowAdaptWidth, 2160);
-    return max((MediaQuery.of(context).size.width / nowAdaptWidth), 1.0)
-        .toInt();
+    return max(
+      (MediaQuery.of(context).size.width / nowAdaptWidth),
+      1.0,
+    ).toInt();
   }
 
   @override

@@ -15,24 +15,29 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:pixez/main.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/fluent/page/picture/illust_items_page.dart';
 import 'package:pixez/fluent/page/picture/illust_row_page.dart';
 import 'package:pixez/fluent/page/picture/illust_vertical_page.dart';
+import 'package:pixez/store/user_setting.dart';
 
 class IllustLightingPage extends IllustItemsPage {
-  const IllustLightingPage(
-      {Key? key, required super.id, super.heroString, super.store})
-      : super(key: key);
+  const IllustLightingPage({
+    Key? key,
+    required super.id,
+    super.heroString,
+    super.illusts,
+  }) : super(key: key);
 
   @override
-  State<IllustLightingPage> createState() => _IllustLightingPageState();
+  ConsumerState<IllustLightingPage> createState() => _IllustLightingPageState();
 }
 
-class _IllustLightingPageState extends State<IllustLightingPage> {
+class _IllustLightingPageState extends ConsumerState<IllustLightingPage> {
   @override
   Widget build(BuildContext context) {
-    switch (userSetting.padMode) {
+    final padMode = ref.watch(userSettingProvider.select((s) => s.padMode));
+    switch (padMode) {
       case 0:
         MediaQueryData mediaQuery = MediaQuery.of(context);
         final ori = mediaQuery.size.width > mediaQuery.size.height;
@@ -49,18 +54,18 @@ class _IllustLightingPageState extends State<IllustLightingPage> {
     }
   }
 
-  _buildVertical() {
+  Widget _buildVertical() {
     return IllustVerticalPage(
       id: widget.id,
-      store: widget.store,
+      illusts: widget.illusts,
       heroString: widget.heroString,
     );
   }
 
-  _buildRow() {
+  Widget _buildRow() {
     return IllustRowPage(
       id: widget.id,
-      store: widget.store,
+      illusts: widget.illusts,
       heroString: widget.heroString,
     );
   }

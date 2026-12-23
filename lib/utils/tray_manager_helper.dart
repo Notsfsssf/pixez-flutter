@@ -1,11 +1,12 @@
 import 'dart:io';
-import 'dart:ui';
+
 
 import 'package:flutter/foundation.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/src/generated/i18n/app_localizations.dart';
 import 'package:tray_manager/tray_manager.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart';
 
 class TrayManagerHelper with WindowListener {
   TrayManagerHelper._();
@@ -24,9 +25,7 @@ class TrayManagerHelper with WindowListener {
     String fallback,
   ) {
     try {
-      final locale = userSetting.locale is Locale
-          ? (userSetting.locale as Locale)
-          : PlatformDispatcher.instance.locale;
+      final locale = appContainer.read(userSettingProvider).locale;
       return getter(lookupAppLocalizations(locale));
     } catch (_) {
       return fallback;
@@ -179,7 +178,7 @@ class TrayManagerHelper with WindowListener {
 
   @override
   void onWindowClose() async {
-    if (userSetting.minimizeOnExit) {
+    if (appContainer.read(userSettingProvider).minimizeOnExit) {
       await hideWindow();
     } else {
       await exitApp();

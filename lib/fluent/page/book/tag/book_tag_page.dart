@@ -16,64 +16,61 @@
 import 'dart:collection';
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/fluent/page/search/result_illust_list.dart';
+import 'package:pixez/store/book_tag_store.dart';
 
-class BookTagPage extends StatefulWidget {
+class BookTagPage extends ConsumerStatefulWidget {
   @override
-  _BookTagPageState createState() => _BookTagPageState();
+  ConsumerState<BookTagPage> createState() => _BookTagPageState();
 }
 
-class _BookTagPageState extends State<BookTagPage>
-    with TickerProviderStateMixin {
+class _BookTagPageState extends ConsumerState<BookTagPage> {
   int _index = 0;
   late Map<String, bool> _tags;
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (_) {
-      final tags = bookTagStore.bookTagList;
-      if (tags.isEmpty) {
-        return ScaffoldPage(
-          content: Center(
-            child: Text(I18n.of(context).no_result),
-          ),
-        );
-      }
-
-      final selected = _index.clamp(0, tags.length - 1);
-
-      return NavigationView(
-        pane: NavigationPane(
-          selected: selected,
-          onChanged: (value) => setState(() {
-            _index = value;
-          }),
-          items: [
-            for (var i in tags)
-              PaneItem(
-                icon: Icon(FluentIcons.tag),
-                body: ResultIllustList(word: i),
-                title: Text(i),
-              )
-          ],
-          footerItems: [
-            PaneItemAction(
-              icon: Icon(FluentIcons.edit),
-              onTap: () => _showEditDialog(context),
-            ),
-          ],
-          displayMode: PaneDisplayMode.top,
-        ),
+    final tags = ref.watch(
+      bookTagStoreProvider.select((state) => state.bookTagList),
+    );
+    if (tags.isEmpty) {
+      return ScaffoldPage(
+        content: Center(child: Text(I18n.of(context).no_result)),
       );
-    });
+    }
+
+    final selected = _index.clamp(0, tags.length - 1);
+
+    return NavigationView(
+      pane: NavigationPane(
+        selected: selected,
+        onChanged: (value) => setState(() {
+          _index = value;
+        }),
+        items: [
+          for (var i in tags)
+            PaneItem(
+              icon: Icon(FluentIcons.tag),
+              body: ResultIllustList(word: i),
+              title: Text(i),
+            ),
+        ],
+        footerItems: [
+          PaneItemAction(
+            icon: Icon(FluentIcons.edit),
+            onTap: () => _showEditDialog(context),
+          ),
+        ],
+        displayMode: PaneDisplayMode.top,
+      ),
+    );
   }
 
   void _showEditDialog(BuildContext context) {
     _tags = HashMap.fromEntries(
-      bookTagStore.bookTagList.map((i) => MapEntry(i, true)),
+      ref.read(bookTagStoreProvider).bookTagList.map((i) => MapEntry(i, true)),
     );
 
     showDialog(
@@ -93,7 +90,10 @@ class _BookTagPageState extends State<BookTagPage>
               _tags.entries
                   .where((i) => !i.value)
                   .map((i) => i.key)
-                  .forEach(bookTagStore.unBookTag);
+                  .forEach(
+                    (tag) =>
+                        ref.read(bookTagStoreProvider.notifier).unBookTag(tag),
+                  );
               Navigator.of(context).pop();
             },
           ),

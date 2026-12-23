@@ -1,0 +1,22 @@
+name: pixez_win32
+description: Windows version and app data migration for Pixez.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  pixez_paths:
+    path: ../pixez_paths
+
+dev_dependencies:
+  pigeon: 30.0.4
+
+flutter:
+  plugin:
+    platforms:
+      windows:
+        pluginClass: PixezWin32PluginCApi

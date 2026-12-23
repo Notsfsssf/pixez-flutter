@@ -15,30 +15,35 @@
  */
 
 import 'package:material_ui/material_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/tags.dart';
 import 'package:pixez/page/search/result/painter/search_result_painter_page.dart';
 import 'package:pixez/page/search/result_illust_list.dart';
+import 'package:pixez/store/tag_history_store.dart';
+import 'package:pixez/store/top_store.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
-class ResultPage extends StatefulWidget {
+class ResultPage extends ConsumerStatefulWidget {
   final String word;
   final String translatedName;
 
   const ResultPage({Key? key, required this.word, this.translatedName = ''})
-      : super(key: key);
+    : super(key: key);
 
   @override
   _ResultPageState createState() => _ResultPageState();
 }
 
-class _ResultPageState extends State<ResultPage> {
+class _ResultPageState extends ConsumerState<ResultPage> {
   @override
   void initState() {
     super.initState();
-    tagHistoryStore.insert(
-        TagsPersist(name: widget.word, translatedName: widget.translatedName));
+    ref
+        .read(tagHistoryStoreProvider.notifier)
+        .insert(
+          TagsPersist(name: widget.word, translatedName: widget.translatedName),
+        );
   }
 
   int index = 0;
@@ -51,29 +56,26 @@ class _ResultPageState extends State<ResultPage> {
         appBar: AppBar(
           elevation: 0.0,
           title: TabBar(
-              indicatorSize: TabBarIndicatorSize.label,
-              onTap: (i) {
-                HapticUtil.selectionClick();
-                if (i == index) {
-                  topStore.setTop("401");
-                }
-                index = i;
-              },
-              tabs: [
-                Tab(
-                  text: I18n.of(context).illust,
-                ),
-                Tab(
-                  text: I18n.of(context).painter,
-                ),
-              ]),
-        ),
-        body: TabBarView(children: [
-          ResultIllustList(word: widget.word),
-          SearchResultPainterPage(
-            word: widget.word,
+            indicatorSize: TabBarIndicatorSize.label,
+            onTap: (i) {
+              HapticUtil.selectionClick();
+              if (i == index) {
+                ref.read(topStoreProvider).setTop("401");
+              }
+              index = i;
+            },
+            tabs: [
+              Tab(text: I18n.of(context).illust),
+              Tab(text: I18n.of(context).painter),
+            ],
           ),
-        ]),
+        ),
+        body: TabBarView(
+          children: [
+            ResultIllustList(word: widget.word),
+            SearchResultPainterPage(word: widget.word),
+          ],
+        ),
       ),
     );
   }

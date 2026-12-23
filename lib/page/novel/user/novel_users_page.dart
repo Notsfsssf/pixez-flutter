@@ -3,10 +3,9 @@ import 'dart:io';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
-import 'package:easy_refresh/easy_refresh.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/component/null_hero.dart';
 import 'package:pixez/component/painter_avatar.dart';
@@ -15,65 +14,49 @@ import 'package:pixez/document_plugin.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/follow/follow_list.dart';
-import 'package:pixez/page/novel/component/novel_lighting_store.dart';
 import 'package:pixez/page/novel/user/novel_user_bookmark_page.dart';
 import 'package:pixez/page/novel/user/novel_user_work_page.dart';
 import 'package:pixez/page/report/report_items_page.dart';
 import 'package:pixez/page/user/detail/user_detail.dart';
 import 'package:pixez/page/user/user_store.dart';
 import 'package:pixez/page/user/users_page.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';
 
-class NovelUsersPage extends StatefulWidget {
+class NovelUsersPage extends ConsumerStatefulWidget {
   final int id;
-  final UserStore? userStore;
   final String? heroTag;
 
-  const NovelUsersPage({
-    Key? key,
-    required this.id,
-    this.userStore,
-    this.heroTag,
-  }) : super(key: key);
+  const NovelUsersPage({Key? key, required this.id, this.heroTag})
+    : super(key: key);
 
   @override
-  State<NovelUsersPage> createState() => _NovelUsersPageState();
+  ConsumerState<NovelUsersPage> createState() => _NovelUsersPageState();
 }
 
-class _NovelUsersPageState extends State<NovelUsersPage>
+class _NovelUsersPageState extends ConsumerState<NovelUsersPage>
     with TickerProviderStateMixin {
   late TabController _tabController;
-  late UserStore userStore;
+  late final String _workTag = '${identityHashCode(this)}work';
+  late final String _bookMarkTag = '${identityHashCode(this)}bookmark';
   late ScrollController _scrollController;
-  late NovelLightingStore _bookMarkStore;
-  late NovelLightingStore _workStore;
+  UserState _userState = const UserState();
 
   @override
   void initState() {
-    _workStore = NovelLightingStore(
-      () => apiClient.getUserNovels(widget.id),
-      EasyRefreshController(
-        controlFinishLoad: true,
-        controlFinishRefresh: true,
-      ),
-    );
-    _bookMarkStore = NovelLightingStore(
-      () => apiClient.getUserBookmarkNovel(widget.id, "public"),
-      EasyRefreshController(
-        controlFinishLoad: true,
-        controlFinishRefresh: true,
-      ),
-    );
-    userStore = widget.userStore ?? UserStore(widget.id, null, null);
-    userStore.firstFetch();
     _tabController = TabController(length: 3, vsync: this);
     _scrollController = ScrollController();
     super.initState();
+    Future.microtask(() {
+      ref.read(userStoreProvider(widget.id, null).notifier).firstFetch();
+    });
   }
 
   @override
@@ -85,29 +68,25 @@ class _NovelUsersPageState extends State<NovelUsersPage>
 
   @override
   Widget build(BuildContext context) {
+    _userState = ref.watch(userStoreProvider(widget.id, null));
     return Scaffold(
-      body: Observer(
-        builder: (_) {
-          return NestedScrollView(
-            headerSliverBuilder:
-                (BuildContext context, bool? innerBoxIsScrolled) {
-                  return _HeaderSlivers(innerBoxIsScrolled, context);
-                },
-            body: TabBarView(
-              controller: _tabController,
-              children: [
-                NovelUserWorkPage(id: widget.id, store: _workStore),
-                NovelUserBookmarkPage(id: widget.id, store: _bookMarkStore),
-                UserDetailPage(
-                  key: PageStorageKey('NovelTab2'),
-                  userDetail: userStore.userDetail,
-                  isNewNested: true,
-                  isNovel: true,
-                ),
-              ],
-            ),
-          );
+      body: NestedScrollView(
+        headerSliverBuilder: (BuildContext context, bool? innerBoxIsScrolled) {
+          return _HeaderSlivers(innerBoxIsScrolled, context);
         },
+        body: TabBarView(
+          controller: _tabController,
+          children: [
+            NovelUserWorkPage(id: widget.id, tag: _workTag),
+            NovelUserBookmarkPage(id: widget.id, tag: _bookMarkTag),
+            UserDetailPage(
+              key: PageStorageKey('NovelTab2'),
+              userDetail: _userState.userDetail,
+              isNewNested: true,
+              isNovel: true,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -205,8 +184,8 @@ class _NovelUsersPageState extends State<NovelUsersPage>
     return Container(
       width: MediaQuery.of(context).size.width,
       height: MediaQuery.of(context).padding.top + 160,
-      child: userStore.userDetail != null
-          ? userStore.userDetail!.profile.background_image_url != null
+      child: _userState.userDetail != null
+          ? _userState.userDetail!.profile.background_image_url != null
                 ? InkWell(
                     onLongPress: () {
                       showDialog(
@@ -225,7 +204,7 @@ class _NovelUsersPageState extends State<NovelUsersPage>
                                 onPressed: () async {
                                   Navigator.of(context).pop();
                                   await _saveUserBg(
-                                    userStore
+                                    _userState
                                         .userDetail!
                                         .profile
                                         .background_image_url!,
@@ -240,11 +219,12 @@ class _NovelUsersPageState extends State<NovelUsersPage>
                     },
                     child: CachedNetworkImage(
                       imageUrl:
-                          userStore.userDetail!.profile.background_image_url!,
+                          _userState.userDetail!.profile.background_image_url!,
                       fit: BoxFit.fitWidth,
                       cacheManager: pixivCacheManager,
                       httpHeaders: Hoster.header(
-                        url: userStore.userDetail!.profile.background_image_url,
+                        url:
+                            _userState.userDetail!.profile.background_image_url,
                       ),
                     ),
                   )
@@ -255,6 +235,7 @@ class _NovelUsersPageState extends State<NovelUsersPage>
 
   _saveUserBg(String url) async {
     try {
+      final userSetting = ref.read(userSettingProvider);
       final sourceUrl = PixivImageSource.resolve(
         url,
         networkMode: userSetting.networkMode,
@@ -273,10 +254,10 @@ class _NovelUsersPageState extends State<NovelUsersPage>
   }
 
   Future _saveUserC() async {
-    var url = userStore.userDetail!.user.profileImageUrls.medium;
+    var url = _userState.userDetail!.user.profileImageUrls.medium;
     String meme = url.split(".").last;
     if (meme.isEmpty) meme = "jpg";
-    var replaceAll = userStore.userDetail!.user.name
+    var replaceAll = _userState.userDetail!.user.name
         .replaceAll("/", "")
         .replaceAll("\\", "")
         .replaceAll(":", "")
@@ -285,59 +266,62 @@ class _NovelUsersPageState extends State<NovelUsersPage>
         .replaceAll(">", "")
         .replaceAll("|", "")
         .replaceAll("<", "");
-    String fileName = "${replaceAll}_${userStore.userDetail!.user.id}.${meme}";
+    String fileName = "${replaceAll}_${_userState.userDetail!.user.id}.${meme}";
     try {
       String tempFile = (await getTemporaryDirectory()).path + "/$fileName";
       final dio = Dio(BaseOptions(headers: Hoster.header(url: url)));
-      if (userSetting.networkMode.usesCompatibleConnection) {
+      if (ref.read(userSettingProvider).networkMode.usesAppTransport) {
         dio.httpClientAdapter = await ApiClient.createCompatibleClient();
       }
       final sourceUrl = PixivImageSource.resolve(
         url,
-        networkMode: userSetting.networkMode,
-        pictureSource: userSetting.pictureSource,
+        networkMode: ref.read(userSettingProvider).networkMode,
+        pictureSource: ref.read(userSettingProvider).pictureSource,
       );
       await dio.download(sourceUrl, tempFile, deleteOnError: true);
       File file = File(tempFile);
       if (file.existsSync()) {
-        await saveStore.saveToGallery(
-          file.readAsBytesSync(),
-          Illusts(
-            user: User(
-              id: userStore.userDetail!.user.id,
-              name: replaceAll,
-              profileImageUrls: userStore.userDetail!.user.profileImageUrls,
-              isFollowed: userStore.userDetail!.user.isFollowed,
-              account: userStore.userDetail!.user.account,
-              comment: userStore.userDetail!.user.comment,
-            ),
-            metaPages: [],
-            type: '',
-            width: 0,
-            totalComments: 0,
-            series: null,
-            totalBookmarks: 0,
-            visible: false,
-            isMuted: false,
-            sanityLevel: 0,
-            tags: [],
-            caption: '',
-            pageCount: 0,
-            metaSinglePage: MetaSinglePage(originalImageUrl: ''),
-            tools: [],
-            height: 0,
-            restrict: 0,
-            createDate: '',
-            id: 0,
-            xRestrict: 0,
-            imageUrls: ImageUrls(squareMedium: '', medium: '', large: ''),
-            title: '',
-            isBookmarked: false,
-            totalView: 0,
-            illustAIType: 1,
-          ),
-          fileName,
-        );
+        await ref
+            .read(saveStoreProvider)
+            .saveToGallery(
+              file.readAsBytesSync(),
+              Illusts(
+                user: User(
+                  id: _userState.userDetail!.user.id,
+                  name: replaceAll,
+                  profileImageUrls:
+                      _userState.userDetail!.user.profileImageUrls,
+                  isFollowed: _userState.userDetail!.user.isFollowed,
+                  account: _userState.userDetail!.user.account,
+                  comment: _userState.userDetail!.user.comment,
+                ),
+                metaPages: [],
+                type: '',
+                width: 0,
+                totalComments: 0,
+                series: null,
+                totalBookmarks: 0,
+                visible: false,
+                isMuted: false,
+                sanityLevel: 0,
+                tags: [],
+                caption: '',
+                pageCount: 0,
+                metaSinglePage: MetaSinglePage(originalImageUrl: ''),
+                tools: [],
+                height: 0,
+                restrict: 0,
+                createDate: '',
+                id: 0,
+                xRestrict: 0,
+                imageUrls: ImageUrls(squareMedium: '', medium: '', large: ''),
+                title: '',
+                isBookmarked: false,
+                totalView: 0,
+                illustAIType: 1,
+              ),
+              fileName,
+            );
         BotToast.showText(text: I18n.of(context).complete);
       } else
         BotToast.showText(text: I18n.of(context).failed);
@@ -351,7 +335,9 @@ class _NovelUsersPageState extends State<NovelUsersPage>
       onSelected: (index) async {
         switch (index) {
           case 0:
-            userStore.follow(needPrivate: true);
+            ref
+                .read(userStoreProvider(widget.id, null).notifier)
+                .follow(needPrivate: true);
             break;
           case 1:
             {
@@ -378,10 +364,12 @@ class _NovelUsersPageState extends State<NovelUsersPage>
                 },
               );
               if (result == "OK") {
-                await muteStore.insertBanUserId(
-                  widget.id.toString(),
-                  userStore.userDetail!.user.name,
-                );
+                await ref
+                    .read(muteStoreProvider.notifier)
+                    .insertBanUserId(
+                      widget.id.toString(),
+                      _userState.userDetail!.user.name,
+                    );
                 Navigator.of(context).pop();
               }
             }
@@ -391,7 +379,7 @@ class _NovelUsersPageState extends State<NovelUsersPage>
               Clipboard.setData(
                 ClipboardData(
                   text:
-                      'painter:${userStore.userDetail?.user.name ?? ''}\npid:${widget.id}',
+                      'painter:${_userState.userDetail?.user.name ?? ''}\npid:${widget.id}',
                 ),
               );
               BotToast.showText(text: I18n.of(context).copied_to_clipboard);
@@ -401,10 +389,12 @@ class _NovelUsersPageState extends State<NovelUsersPage>
             {
               Reporter.show(
                 context,
-                () async => await muteStore.insertBanUserId(
-                  widget.id.toString(),
-                  userStore.userDetail!.user.name,
-                ),
+                () async => await ref
+                    .read(muteStoreProvider.notifier)
+                    .insertBanUserId(
+                      widget.id.toString(),
+                      _userState.userDetail!.user.name,
+                    ),
               );
               break;
             }
@@ -448,13 +438,13 @@ class _NovelUsersPageState extends State<NovelUsersPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              userStore.user?.name ?? "",
+              _userState.user?.name ?? "",
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text(
-              userStore.userDetail == null
+              _userState.userDetail == null
                   ? ""
-                  : '${userStore.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
+                  : '${_userState.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -473,10 +463,10 @@ class _NovelUsersPageState extends State<NovelUsersPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             NullHero(
-              tag: userStore.user?.name ?? "" + widget.heroTag.toString(),
+              tag: _userState.user?.name ?? "" + widget.heroTag.toString(),
               child: SelectionArea(
                 child: Text(
-                  userStore.user?.name ?? "",
+                  _userState.user?.name ?? "",
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -495,9 +485,9 @@ class _NovelUsersPageState extends State<NovelUsersPage>
                 );
               },
               child: Text(
-                userStore.userDetail == null
+                _userState.userDetail == null
                     ? ""
-                    : '${userStore.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
+                    : '${_userState.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -517,9 +507,9 @@ class _NovelUsersPageState extends State<NovelUsersPage>
         child: SelectionContainer.disabled(
           child: SingleChildScrollView(
             child: Text(
-              userStore.userDetail == null
+              _userState.userDetail == null
                   ? ""
-                  : '${userStore.userDetail!.user.comment}',
+                  : '${_userState.userDetail!.user.comment}',
               style: Theme.of(context).textTheme.bodySmall,
               overflow: TextOverflow.ellipsis,
             ),
@@ -575,115 +565,127 @@ class _NovelUsersPageState extends State<NovelUsersPage>
   }
 
   Widget _buildAvatarFollow(BuildContext context) {
+    final account = ref.watch(accountStoreProvider).now;
     return Container(
-      child: Observer(
-        builder: (_) => Row(
-          mainAxisSize: MainAxisSize.max,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
-                vertical: 0.0,
-              ),
-              child: userStore.user != null
-                  ? NullHero(
-                      tag:
-                          userStore.user!.profileImageUrls.medium +
-                          widget.heroTag.toString(),
-                      child: PainterAvatar(
-                        url: userStore.user!.profileImageUrls.medium,
-                        size: Size(80, 80),
-                        onTap: () {
-                          _showSaveAvatarDialog();
-                        },
-                        id: userStore.user!.id,
-                      ),
-                    )
-                  : Container(width: 80, height: 80),
+      child: Row(
+        mainAxisSize: MainAxisSize.max,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 0.0,
             ),
-            Container(
-              child: userStore.userDetail == null
-                  ? Container(
-                      padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
-                      child: CircularProgressIndicator(
-                        color: Theme.of(context).colorScheme.secondary,
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
-                      child: userStore.isFollow
-                          ? MaterialButton(
-                              textColor: Colors.white,
+            child: _userState.user != null
+                ? NullHero(
+                    tag:
+                        _userState.user!.profileImageUrls.medium +
+                        widget.heroTag.toString(),
+                    child: PainterAvatar(
+                      url: _userState.user!.profileImageUrls.medium,
+                      size: Size(80, 80),
+                      onTap: () {
+                        _showSaveAvatarDialog();
+                      },
+                      id: _userState.user!.id,
+                    ),
+                  )
+                : Container(width: 80, height: 80),
+          ),
+          Container(
+            child: _userState.userDetail == null
+                ? Container(
+                    padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
+                    child: CircularProgressIndicator(
+                      color: Theme.of(context).colorScheme.secondary,
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(right: 16.0, bottom: 4.0),
+                    child: _userState.isFollow
+                        ? MaterialButton(
+                            textColor: Colors.white,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 20.0,
+                              vertical: 0,
+                            ),
+                            color: Theme.of(context).colorScheme.secondary,
+                            onPressed: () {
+                              if (account != null) {
+                                if (int.parse(account.userId) != widget.id) {
+                                  ref
+                                      .read(
+                                        userStoreProvider(
+                                          widget.id,
+                                          null,
+                                        ).notifier,
+                                      )
+                                      .follow(needPrivate: false);
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Who is the most beautiful person in the world?',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            child: Text(I18n.of(context).followed),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(20),
+                              ),
+                            ),
+                          )
+                        : OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18.0),
+                              ),
+                              side: BorderSide(),
                               padding: EdgeInsets.symmetric(
                                 horizontal: 20.0,
                                 vertical: 0,
                               ),
-                              color: Theme.of(context).colorScheme.secondary,
-                              onPressed: () {
-                                if (accountStore.now != null) {
-                                  if (int.parse(accountStore.now!.userId) !=
-                                      widget.id) {
-                                    userStore.follow(needPrivate: false);
-                                  } else {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Who is the most beautiful person in the world?',
-                                        ),
+                            ),
+                            onPressed: () {
+                              if (account != null) {
+                                if (int.parse(account.userId) != widget.id) {
+                                  ref
+                                      .read(
+                                        userStoreProvider(
+                                          widget.id,
+                                          null,
+                                        ).notifier,
+                                      )
+                                      .follow(needPrivate: false);
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Who is the most beautiful person in the world?',
                                       ),
-                                    );
-                                  }
+                                    ),
+                                  );
                                 }
-                              },
-                              child: Text(I18n.of(context).followed),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.all(
-                                  Radius.circular(20),
-                                ),
-                              ),
-                            )
-                          : OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18.0),
-                                ),
-                                side: BorderSide(),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 20.0,
-                                  vertical: 0,
-                                ),
-                              ),
-                              onPressed: () {
-                                if (accountStore.now != null) {
-                                  if (int.parse(accountStore.now!.userId) !=
-                                      widget.id) {
-                                    userStore.follow(needPrivate: false);
-                                  } else {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Who is the most beautiful person in the world?',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                              child: Text(
-                                I18n.of(context).follow,
-                                style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).textTheme.bodyLarge!.color,
-                                ),
+                              }
+                            },
+                            child: Text(
+                              I18n.of(context).follow,
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge!
+                                    .color,
                               ),
                             ),
-                    ),
-            ),
-          ],
-        ),
+                          ),
+                  ),
+          ),
+        ],
       ),
     );
   }

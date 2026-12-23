@@ -16,18 +16,17 @@
 
 import 'package:dio/dio.dart';
 import 'package:easy_refresh/easy_refresh.dart';
-import 'package:mobx/mobx.dart';
-import 'package:pixez/exts.dart';
-import 'package:pixez/main.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/models/glance_illust_persist.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/recommend.dart';
+import 'package:pixez/exts.dart';
 import 'package:pixez/network/api_client.dart';
-import 'package:pixez/page/picture/illust_store.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'lighting_store.freezed.dart';
 part 'lighting_store.g.dart';
-
-class LightingStore = _LightingStoreBase with _$LightingStore;
 
 typedef Future<Response> FutureGet();
 typedef Future<Response> FutureRefreshGet(bool force);
@@ -61,80 +60,79 @@ class ApiForceSource extends LightSource {
   }
 }
 
-abstract class _LightingStoreBase with Store {
-  late LightSource source;
-  String? nextUrl;
-  EasyRefreshController? easyRefreshController;
-  Function? onChange;
-  String? portal;
-  @observable
-  ObservableList<IllustStore> iStores = ObservableList();
-  @observable
-  bool refreshing = false;
+@freezed
+abstract class LightingState with _$LightingState {
+  const factory LightingState({
+    @Default([]) List<Illusts> iStores,
+    @Default(false) bool refreshing,
+    String? errorMessage,
+  }) = _LightingState;
+}
 
-  GlanceIllustPersistProvider glanceIllustPersistProvider =
+/// Feed controller for a paged illust grid. Pages own a stable [tag] key and
+/// hand the actual request closures over via [bind]/[update].
+@riverpod
+class LightingStore extends _$LightingStore {
+  LightSource? _source;
+  String? nextUrl;
+  String? portal;
+  bool _lock = false;
+  EasyRefreshController? easyRefreshController;
+  final GlanceIllustPersistProvider glanceIllustPersistProvider =
       GlanceIllustPersistProvider();
 
-  dispose() {
-    // iStores.forEach((element) {
-    //   final provider = ExtendedNetworkImageProvider(
-    //     element.illusts.imageUrls.medium,
-    //   );
-    //   provider.evict();
-    // });
-    // iStores.clear();
+  @override
+  LightingState build(String tag) {
+    return const LightingState();
   }
 
-  @observable
-  String? errorMessage;
-
-  _LightingStoreBase(this.source);
-
   bool okForUser(Illusts illust) {
-    // if (userSetting.hIsNotAllow)
-    //   for (int i = 0; i < illust.tags.length; i++)
-    //     if (illust.tags[i].name.startsWith('R-18')) return false;
-    for (var t in muteStore.banTags) {
+    final mute = ref.read(muteStoreProvider);
+    for (var t in mute.banTags) {
       for (var f in illust.tags) {
         if (f.name == t.name) return false;
       }
     }
-    for (var j in muteStore.banUserIds) {
+    for (var j in mute.banUserIds) {
       if (j.userId == illust.user.id.toString()) {
         return false;
       }
     }
-    for (var i in muteStore.banillusts)
+    for (var i in mute.banillusts)
       if (illust.id == i.id) {
         return false;
       }
     return true;
   }
 
-  bool _lock = false;
+  Future<bool> bind(LightSource source, {String? portal}) {
+    _source = source;
+    this.portal = portal;
+    return fetch();
+  }
 
-  @action
   Future<bool> fetch({String? url, bool force = false}) async {
-    if (_lock) return false;
+    final source = _source;
+    if (_lock || source == null) return false;
     _lock = true;
     nextUrl = null;
-    errorMessage = null;
-    refreshing = true;
+    state = state.copyWith(errorMessage: null, refreshing: true);
     try {
       Response? result = null;
       if (source is ApiSource) {
-        result = await (source as ApiSource).fetch();
+        result = await source.fetch();
       } else if (source is ApiForceSource) {
-        result = await (source as ApiForceSource).fetch(force);
+        result = await source.fetch(force);
       }
+      if (!ref.mounted) return false;
 
       Recommend recommend = Recommend.fromJson(result!.data);
-      //https://app-api.pixiv.net/v1/user/illusts?filter=for_android&user_id=${user_id}&type=illust&offset=30
       nextUrl = recommend.nextUrl;
-      iStores.clear();
-      iStores.addAll(recommend.illusts.map((e) => IllustStore(e.id, e)));
+      state = state.copyWith(
+        iStores: [...recommend.illusts],
+        refreshing: false,
+      );
       String? glanceKey = source.glanceKey;
-      refreshing = false;
       if (glanceKey != null && glanceKey.isNotEmpty) {
         await glanceIllustPersistProvider.open();
         await glanceIllustPersistProvider.insertAll(
@@ -145,12 +143,13 @@ abstract class _LightingStoreBase with Store {
                 DateTime.now().microsecondsSinceEpoch,
               ),
         );
+        if (!ref.mounted) return false;
       }
       easyRefreshController?.finishRefresh(IndicatorResult.success);
       return true;
     } catch (e) {
-      refreshing = false;
-      errorMessage = e.toString();
+      if (!ref.mounted) return false;
+      state = state.copyWith(refreshing: false, errorMessage: e.toString());
       easyRefreshController?.finishRefresh(IndicatorResult.fail);
       return false;
     } finally {
@@ -158,34 +157,34 @@ abstract class _LightingStoreBase with Store {
     }
   }
 
-  @action
-  update(LightSource futureGet) async {
-    source = futureGet;
-    await fetch();
+  Future<bool> update(LightSource futureGet) async {
+    _source = futureGet;
+    return fetch();
   }
 
-  @action
   Future<bool> fetchNext() async {
     if (_lock) return false;
     _lock = true;
-    errorMessage = null;
+    state = state.copyWith(errorMessage: null);
     try {
       if (nextUrl != null && nextUrl!.isNotEmpty) {
         Response result = await apiClient.getNext(nextUrl!);
+        if (!ref.mounted) return false;
         Recommend recommend = Recommend.fromJson(result.data);
         nextUrl = recommend.nextUrl;
-        var map = recommend.illusts.map((e) => IllustStore(e.id, e));
+        var map = recommend.illusts;
         if (portal == "new") {
-          var iterable = iStores.map((element) => element.id);
-          map = map.where((element) => !iterable.contains(element.id));
+          final iterable = state.iStores.map((element) => element.id);
+          map = map.where((element) => !iterable.contains(element.id)).toList();
         }
-        iStores.addAll(map);
+        state = state.copyWith(iStores: [...state.iStores, ...map]);
         easyRefreshController?.finishLoad(IndicatorResult.success);
       } else {
         easyRefreshController?.finishLoad(IndicatorResult.noMore);
       }
       return true;
     } catch (e) {
+      if (!ref.mounted) return false;
       easyRefreshController?.finishLoad(IndicatorResult.fail);
       return false;
     } finally {

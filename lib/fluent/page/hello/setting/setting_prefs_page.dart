@@ -1,96 +1,107 @@
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class SettingPrefsPage extends StatefulWidget {
+class SettingPrefsPage extends ConsumerStatefulWidget {
   const SettingPrefsPage({Key? key}) : super(key: key);
 
   @override
-  State<SettingPrefsPage> createState() => _SettingPrefsPageState();
+  ConsumerState<SettingPrefsPage> createState() => _SettingPrefsPageState();
 }
 
-class _SettingPrefsPageState extends State<SettingPrefsPage> {
+class _SettingPrefsPageState extends ConsumerState<SettingPrefsPage> {
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (_) {
-      return ScaffoldPage(
-        header: PageHeader(title: Text(I18n.of(context).setting)),
-        content: CustomScrollView(slivers: [
+    final userSetting = ref.watch(userSettingProvider);
+    final languageList = ref.read(userSettingProvider.notifier).languageList;
+    return ScaffoldPage(
+      header: PageHeader(title: Text(I18n.of(context).setting)),
+      content: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: Container(height: 30)),
           SliverToBoxAdapter(
-            child: Container(
-              height: 30,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Card(
+                child: Column(
+                  children: [
+                    _buildRow(
+                      I18n.of(context).select_language,
+                      subtitle: languageList[userSetting.languageNum],
+                      onTap: () {
+                        Leader.push(
+                          context,
+                          SettingLanguagePage(),
+                          icon: Icon(FluentIcons.locale_language),
+                          title: Text(I18n.of(context).select_language),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
+          SliverToBoxAdapter(child: Container(height: 10)),
           SliverToBoxAdapter(
-              child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Card(
-              child: Column(children: [
-                _buildRow(I18n.of(context).select_language,
-                    subtitle: userSetting.languageList[userSetting.languageNum],
-                    onTap: () {
-                  Leader.push(
-                    context,
-                    SettingLanguagePage(),
-                    icon: Icon(FluentIcons.locale_language),
-                    title: Text(I18n.of(context).select_language),
-                  );
-                }),
-              ]),
-            ),
-          )),
-          SliverToBoxAdapter(
-            child: Container(
-              height: 10,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Card(
+                child: Column(
+                  children: [
+                    _buildRow(
+                      I18n.of(context).illustration_detail_page_quality,
+                      subtitle: languageList[userSetting.languageNum],
+                      onTap: () {
+                        Leader.push(
+                          context,
+                          SettingLanguagePage(),
+                          icon: Icon(FluentIcons.locale_language),
+                          title: Text(I18n.of(context).select_language),
+                        );
+                      },
+                    ),
+                    _buildRow(
+                      I18n.of(context).manga_detail_page_quality,
+                      subtitle: languageList[userSetting.languageNum],
+                      onTap: () {
+                        Leader.push(
+                          context,
+                          SettingLanguagePage(),
+                          icon: Icon(FluentIcons.locale_language),
+                          title: Text(I18n.of(context).select_language),
+                        );
+                      },
+                    ),
+                    _buildRow(
+                      I18n.of(context).large_preview_zoom_quality,
+                      subtitle: languageList[userSetting.languageNum],
+                      onTap: () {
+                        Leader.push(
+                          context,
+                          SettingLanguagePage(),
+                          icon: Icon(FluentIcons.locale_language),
+                          title: Text(I18n.of(context).select_language),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          SliverToBoxAdapter(
-              child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Card(
-              child: Column(children: [
-                _buildRow(I18n.of(context).illustration_detail_page_quality,
-                    subtitle: userSetting.languageList[userSetting.languageNum],
-                    onTap: () {
-                  Leader.push(
-                    context,
-                    SettingLanguagePage(),
-                    icon: Icon(FluentIcons.locale_language),
-                    title: Text(I18n.of(context).select_language),
-                  );
-                }),
-                _buildRow(I18n.of(context).manga_detail_page_quality,
-                    subtitle: userSetting.languageList[userSetting.languageNum],
-                    onTap: () {
-                  Leader.push(
-                    context,
-                    SettingLanguagePage(),
-                    icon: Icon(FluentIcons.locale_language),
-                    title: Text(I18n.of(context).select_language),
-                  );
-                }),
-                _buildRow(I18n.of(context).large_preview_zoom_quality,
-                    subtitle: userSetting.languageList[userSetting.languageNum],
-                    onTap: () {
-                  Leader.push(
-                    context,
-                    SettingLanguagePage(),
-                    icon: Icon(FluentIcons.locale_language),
-                    title: Text(I18n.of(context).select_language),
-                  );
-                }),
-              ]),
-            ),
-          ))
-        ]),
-      );
-    });
+        ],
+      ),
+    );
   }
 
-  Widget _buildRow(String title,
-      {String? subtitle, GestureTapCallback? onTap}) {
+  Widget _buildRow(
+    String title, {
+    String? subtitle,
+    GestureTapCallback? onTap,
+  }) {
     return IconButton(
       onPressed: () {
         onTap?.call();
@@ -102,17 +113,21 @@ class _SettingPrefsPageState extends State<SettingPrefsPage> {
           children: [
             Text(title),
             Container(
-                child: Row(children: [
-              Text(
-                subtitle ?? "",
-                style: TextStyle(
-                    color: FluentTheme.of(context).typography.caption!.color),
+              child: Row(
+                children: [
+                  Text(
+                    subtitle ?? "",
+                    style: TextStyle(
+                      color: FluentTheme.of(context).typography.caption!.color,
+                    ),
+                  ),
+                  Icon(
+                    FluentIcons.go,
+                    color: FluentTheme.of(context).typography.caption!.color,
+                  ),
+                ],
               ),
-              Icon(
-                FluentIcons.go,
-                color: FluentTheme.of(context).typography.caption!.color,
-              )
-            ]))
+            ),
           ],
         ),
       ),
@@ -120,44 +135,51 @@ class _SettingPrefsPageState extends State<SettingPrefsPage> {
   }
 }
 
-class SettingLanguagePage extends StatefulWidget {
+class SettingLanguagePage extends ConsumerStatefulWidget {
   const SettingLanguagePage({Key? key}) : super(key: key);
 
   @override
-  State<SettingLanguagePage> createState() => _SettingLanguagePageState();
+  ConsumerState<SettingLanguagePage> createState() =>
+      _SettingLanguagePageState();
 }
 
-class _SettingLanguagePageState extends State<SettingLanguagePage> {
+class _SettingLanguagePageState extends ConsumerState<SettingLanguagePage> {
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
+    final languageList = ref.read(userSettingProvider.notifier).languageList;
     return ScaffoldPage(
       header: PageHeader(title: Text(I18n.of(context).select_language)),
-      content: CustomScrollView(slivers: [
-        SliverToBoxAdapter(
-          child: Container(
-            height: 30,
-          ),
-        ),
-        SliverToBoxAdapter(
+      content: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: Container(height: 30)),
+          SliverToBoxAdapter(
             child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Card(
-            child: Column(children: [
-              for (var i in userSetting.languageList)
-                SettingSelectRow(
-                    title: i,
-                    select: userSetting.languageNum ==
-                        userSetting.languageList.indexOf(i),
-                    onTap: () {
-                      int index = userSetting.languageList.indexOf(i);
-                      if (index == -1) return;
-                      userSetting.setLanguageNum(index);
-                      Navigator.of(context).pop();
-                    }),
-            ]),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Card(
+                child: Column(
+                  children: [
+                    for (var i in languageList)
+                      SettingSelectRow(
+                        title: i,
+                        select:
+                            userSetting.languageNum == languageList.indexOf(i),
+                        onTap: () {
+                          int index = languageList.indexOf(i);
+                          if (index == -1) return;
+                          ref
+                              .read(userSettingProvider.notifier)
+                              .setLanguageNum(index);
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ))
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -173,11 +195,7 @@ class SettingSelectPage extends StatefulWidget {
 class _SettingSelectPageState extends State<SettingSelectPage> {
   @override
   Widget build(BuildContext context) {
-    return ScaffoldPage(
-      header: PageHeader(
-        title: Text(widget.title),
-      ),
-    );
+    return ScaffoldPage(header: PageHeader(title: Text(widget.title)));
   }
 }
 
@@ -185,9 +203,12 @@ class SettingSelectRow extends StatefulWidget {
   final String title;
   final bool select;
   final GestureTapCallback? onTap;
-  const SettingSelectRow(
-      {Key? key, required this.title, required this.select, this.onTap})
-      : super(key: key);
+  const SettingSelectRow({
+    Key? key,
+    required this.title,
+    required this.select,
+    this.onTap,
+  }) : super(key: key);
 
   @override
   State<SettingSelectRow> createState() => _SettingSelectRowState();
@@ -207,13 +228,16 @@ class _SettingSelectRowState extends State<SettingSelectRow> {
           children: [
             Text(widget.title),
             Container(
-                child: Row(children: [
-              if (widget.select)
-                Icon(
-                  FluentIcons.check_mark,
-                  color: FluentTheme.of(context).typography.caption!.color,
-                )
-            ]))
+              child: Row(
+                children: [
+                  if (widget.select)
+                    Icon(
+                      FluentIcons.check_mark,
+                      color: FluentTheme.of(context).typography.caption!.color,
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -226,7 +250,7 @@ class SettingRow extends StatefulWidget {
   final String? subTitle;
   final GestureTapCallback? onTap;
   const SettingRow({Key? key, required this.title, this.subTitle, this.onTap})
-      : super(key: key);
+    : super(key: key);
 
   @override
   State<SettingRow> createState() => _SettingRowState();
@@ -246,17 +270,21 @@ class _SettingRowState extends State<SettingRow> {
           children: [
             Text(widget.title),
             Container(
-                child: Row(children: [
-              Text(
-                widget.subTitle ?? "",
-                style: TextStyle(
-                    color: FluentTheme.of(context).typography.caption!.color),
+              child: Row(
+                children: [
+                  Text(
+                    widget.subTitle ?? "",
+                    style: TextStyle(
+                      color: FluentTheme.of(context).typography.caption!.color,
+                    ),
+                  ),
+                  Icon(
+                    FluentIcons.go,
+                    color: FluentTheme.of(context).typography.caption!.color,
+                  ),
+                ],
               ),
-              Icon(
-                FluentIcons.go,
-                color: FluentTheme.of(context).typography.caption!.color,
-              )
-            ]))
+            ),
           ],
         ),
       ),

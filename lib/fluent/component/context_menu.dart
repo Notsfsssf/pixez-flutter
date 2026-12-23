@@ -15,23 +15,20 @@ class _ContextMenuState extends State<ContextMenu> {
   final _controller = FlyoutController();
   @override
   Widget build(BuildContext context) => FlyoutTarget(
-        key: _key,
-        controller: _controller,
-        child: GestureDetector(
-          child: widget.child,
-          onSecondaryTapUp: (details) {
-            _controller.showFlyout(
-              position: _getPosition(context, details.localPosition),
-              builder: (context) => MenuFlyout(items: widget.items),
-            );
-          },
-        ),
-      );
+    key: _key,
+    controller: _controller,
+    child: GestureDetector(
+      child: widget.child,
+      onSecondaryTapUp: (details) {
+        _controller.showFlyout(
+          position: _getPosition(context, details.localPosition),
+          builder: (context) => MenuFlyout(items: widget.items),
+        );
+      },
+    ),
+  );
 
-  Offset? _getPosition(
-    BuildContext context,
-    Offset localPosition,
-  ) {
+  Offset? _getPosition(BuildContext context, Offset localPosition) {
     // This calculates the position of the flyout according to the parent navigator
     final box = context.findRenderObject() as RenderBox;
     return box.localToGlobal(

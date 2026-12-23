@@ -1,72 +1,61 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/material.dart' show ColorScheme;
 import 'package:material_ui/material_ui.dart'
     as material_ui
-    show GlobalMaterialLocalizations, ThemeMode;
+    show ColorScheme, GlobalMaterialLocalizations, ThemeMode;
 import 'package:flutter/services.dart';
-import 'package:flutter_acrylic/flutter_acrylic.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/fluent/page/splash/splash_page.dart';
 import 'package:pixez/main.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/src/generated/i18n/app_localizations.dart';
-import 'package:pixez/win32_plugin.dart';
+import 'package:nativeapi/nativeapi.dart'
+    as nativeapi
+    show Application, Brightness;
 import 'package:window_manager/window_manager.dart';
 
-WindowEffect? _effect = null;
+final _effectController = _WindowEffectController();
 
 initFluent(List<String> args) async {
   if (!Constants.isFluent) return;
 
-  // Must add this line.
-  await windowManager.ensureInitialized();
-  await windowManager.waitUntilReadyToShow(
-    WindowOptions(
-      titleBarStyle: TitleBarStyle.hidden,
-      center: true,
-      skipTaskbar: false,
-      minimumSize: const Size(350, 600),
-    ),
-    () async {
-      // flutter_acrylic resets the hidden title bar on macOS, where no
-      // window effect is used anyway.
-      if (!Platform.isMacOS) await Window.initialize();
-      if (Platform.isWindows) {
-        Window.hideWindowControls();
-      }
+  final window = WindowManager.instance.getCurrent();
+  if (window == null) return;
 
-      _effect = await getEffect();
-      await windowManager.show();
-      await windowManager.focus();
-    },
-  );
-}
+  window.titleBarStyle = TitleBarStyle.hidden;
+  window.center();
+  window.minimumSize = const Size(350, 600).toNative();
 
-Future<WindowEffect> getEffect() async {
-  switch (Platform.operatingSystem) {
-    case "windows":
-      if (await Win32.isBuildOrGreater(22523)) {
-        return WindowEffect.tabbed;
-      } else if (await Win32.isBuildOrGreater(22000)) {
-        return WindowEffect.mica;
-        // 亚克力效果由于存在一些问题所以先不启用
-        // } else if (windows.isBuildOrGreater(17134)) {
-        //   effect = WindowEffect.acrylic;
-      }
-      return WindowEffect.disabled;
-    case "linux":
-    case "macos":
-    default:
-      debugPrint('Not Impliment');
-      return WindowEffect.disabled;
+  // Linux/macOS 的 runner 会在 Flutter 首帧时显示窗口，这里提前
+  // show/focus 会先露出一个空窗口。
+  if (!Platform.isWindows) {
+    _effectController.effect.value = VisualEffect.none;
+    return;
   }
+
+  _effectController.effect.value = await getEffect();
+  window.show();
+  window.focus();
 }
 
-Widget buildFluentUI(BuildContext context) {
+Future<VisualEffect> getEffect() async {
+  if (Window.isVisualEffectSupported(VisualEffect.micaAlt))
+    return VisualEffect.micaAlt;
+  if (Window.isVisualEffectSupported(VisualEffect.mica))
+    return VisualEffect.mica;
+  if (Window.isVisualEffectSupported(VisualEffect.acrylic))
+    return VisualEffect.acrylic;
+  if (Window.isVisualEffectSupported(VisualEffect.blur))
+    return VisualEffect.blur;
+
+  return VisualEffect.none;
+}
+
+Widget buildFluentUI(BuildContext context, UserSettingState userSetting) {
   if (!Constants.isFluent) return Container();
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -80,12 +69,13 @@ Widget buildFluentUI(BuildContext context) {
   );
   final botToastBuilder = BotToastInit();
 
-  return DynamicColorBuilder(
-    builder: (lightDynamic, darkDynamic) {
-      return Observer(
-        builder: (context) {
-          ColorScheme lightColorScheme;
-          ColorScheme darkColorScheme;
+  return ValueListenableBuilder<VisualEffect>(
+    valueListenable: _effectController.effect,
+    builder: (context, effect, child) => DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        {
+          material_ui.ColorScheme lightColorScheme;
+          material_ui.ColorScheme darkColorScheme;
           if (userSetting.useDynamicColor &&
               lightDynamic != null &&
               darkDynamic != null) {
@@ -93,8 +83,10 @@ Widget buildFluentUI(BuildContext context) {
             darkColorScheme = darkDynamic.harmonized();
           } else {
             Color primary = userSetting.seedColor;
-            lightColorScheme = ColorScheme.fromSeed(seedColor: primary);
-            darkColorScheme = ColorScheme.fromSeed(
+            lightColorScheme = material_ui.ColorScheme.fromSeed(
+              seedColor: primary,
+            );
+            darkColorScheme = material_ui.ColorScheme.fromSeed(
               seedColor: primary,
               brightness: Brightness.dark,
             );
@@ -107,9 +99,10 @@ Widget buildFluentUI(BuildContext context) {
             material_ui.ThemeMode.light => false,
           };
 
-          if (_effect != null && Platform.isWindows) {
-            debugPrint("背景特效: $_effect; 暗色主题: $isDark;");
-            Window.setEffect(effect: _effect!, dark: isDark);
+          if (Platform.isWindows) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _effectController.scheduleUpdate(effect, dark: isDark);
+            });
           }
           final focusTheme = FocusThemeData(
             glowFactor: is10footScreen(context) ? 2.0 : 0.0,
@@ -156,7 +149,7 @@ Widget buildFluentUI(BuildContext context) {
               micaBackgroundColor: Colors.transparent,
               cardColor: lightColorScheme.surfaceContainer,
               focusTheme: focusTheme,
-              navigationPaneTheme: _effect != WindowEffect.disabled
+              navigationPaneTheme: effect != VisualEffect.none
                   ? NavigationPaneThemeData(
                       highlightColor: lightColorScheme.primary,
                       backgroundColor: Colors.transparent,
@@ -172,7 +165,7 @@ Widget buildFluentUI(BuildContext context) {
               micaBackgroundColor: Colors.transparent,
               cardColor: darkColorScheme.surfaceContainer,
               focusTheme: focusTheme,
-              navigationPaneTheme: _effect != WindowEffect.disabled
+              navigationPaneTheme: effect != VisualEffect.none
                   ? NavigationPaneThemeData(
                       highlightColor: darkColorScheme.primary,
                       backgroundColor: Colors.transparent,
@@ -186,9 +179,9 @@ Widget buildFluentUI(BuildContext context) {
             ],
             supportedLocales: AppLocalizations.supportedLocales,
           );
-        },
-      );
-    },
+        }
+      },
+    ),
   );
 }
 
@@ -209,5 +202,64 @@ class _FluentLocalizationsDelegate
   @override
   bool shouldReload(covariant LocalizationsDelegate<FluentLocalizations> old) {
     return false;
+  }
+}
+
+class _WindowEffectController {
+  /// 当前的窗口背景特效。系统不支持或应用失败时会回退到
+  /// [VisualEffect.none]，让主题重新按不透明背景绘制。
+  final ValueNotifier<VisualEffect> effect = ValueNotifier(VisualEffect.none);
+
+  ({VisualEffect effect, bool dark})? _lastRequested;
+  ({VisualEffect effect, bool dark})? _pending;
+  Future<void>? _updateFuture;
+
+  void scheduleUpdate(VisualEffect nextEffect, {required bool dark}) {
+    if (!Platform.isWindows) return;
+
+    final next = (effect: nextEffect, dark: dark);
+    if (_pending == next || (_pending == null && _lastRequested == next)) {
+      return;
+    }
+
+    _pending = next;
+    _updateFuture ??= _drainUpdates();
+  }
+
+  Future<void> _drainUpdates() async {
+    try {
+      while (_pending != null) {
+        final target = _pending!;
+        _pending = null;
+        _lastRequested = target;
+        debugPrint("背景特效: ${target.effect}; 暗色主题: ${target.dark};");
+        await _apply(target.effect, dark: target.dark);
+      }
+    } finally {
+      _updateFuture = null;
+      if (_pending != null) {
+        _updateFuture = _drainUpdates();
+      }
+    }
+  }
+
+  /// 应用窗口背景特效。失败时回退到不透明主题，避免透明面板画在
+  /// 没有背景特效的窗口上。
+  Future<void> _apply(VisualEffect targetEffect, {required bool dark}) async {
+    try {
+      nativeapi.Application.instance.setBrightness(
+        dark ? nativeapi.Brightness.dark : nativeapi.Brightness.light,
+      );
+      final applied =
+          WindowManager.instance.getCurrent()?.setVisualEffect(targetEffect) ??
+          false;
+      if (!applied && targetEffect != VisualEffect.none) {
+        debugPrint("应用背景特效失败，回退到不透明主题");
+        effect.value = VisualEffect.none;
+      }
+    } catch (error) {
+      debugPrint("应用背景特效失败，回退到不透明主题: $error");
+      effect.value = VisualEffect.none;
+    }
   }
 }

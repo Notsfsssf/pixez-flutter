@@ -15,73 +15,62 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/painer_card.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/page/hello/recom/recom_user_store.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class RecomUserPage extends StatefulWidget {
-  final RecomUserStore? recomUserStore;
-
-  const RecomUserPage({Key? key, this.recomUserStore}) : super(key: key);
+class RecomUserPage extends ConsumerStatefulWidget {
+  const RecomUserPage({Key? key}) : super(key: key);
 
   @override
   _RecomUserPageState createState() => _RecomUserPageState();
 }
 
-class _RecomUserPageState extends State<RecomUserPage> {
+class _RecomUserPageState extends ConsumerState<RecomUserPage> {
   late EasyRefreshController _refreshController;
-  late RecomUserStore _recomUserStore;
 
   @override
   void initState() {
     _refreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    _recomUserStore =
-        widget.recomUserStore ?? RecomUserStore(_refreshController);
-    if (widget.recomUserStore != null) {
-      _recomUserStore.controller = _refreshController;
-    }
+      controlFinishLoad: true,
+      controlFinishRefresh: true,
+    );
+    ref.read(recomUserStoreProvider.notifier).controller = _refreshController;
     super.initState();
   }
 
   @override
   void dispose() {
-    _recomUserStore.controller = null;
+    ref.read(recomUserStoreProvider.notifier).controller = null;
     _refreshController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (context) {
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(I18n.of(context).recommend_for_you),
-        ),
-        body: EasyRefresh(
-          controller: _refreshController,
-          onRefresh: () => _recomUserStore.fetch(),
-          onLoad: () => _recomUserStore.next(),
-          refreshOnStart: widget.recomUserStore == null,
-          child: _buildList(),
-        ),
-      );
-    });
+    final recomUserState = ref.watch(recomUserStoreProvider);
+    return Scaffold(
+      appBar: AppBar(title: Text(I18n.of(context).recommend_for_you)),
+      body: EasyRefresh(
+        controller: _refreshController,
+        onRefresh: () => ref.read(recomUserStoreProvider.notifier).fetch(),
+        onLoad: () => ref.read(recomUserStoreProvider.notifier).next(),
+        child: _buildList(recomUserState),
+      ),
+    );
   }
 
-  Widget _buildList() {
+  Widget _buildList(RecomUserState recomUserState) {
     return WaterfallFlow.builder(
       gridDelegate: SliverWaterfallFlowDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 600,
       ),
-      itemCount: _recomUserStore.users.length,
+      itemCount: recomUserState.users.length,
       itemBuilder: (context, index) {
-        final data = _recomUserStore.users[index];
-        return PainterCard(
-          user: data,
-        );
+        final data = recomUserState.users[index];
+        return PainterCard(user: data);
       },
     );
   }

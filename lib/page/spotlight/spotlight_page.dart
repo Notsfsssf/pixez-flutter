@@ -18,55 +18,81 @@ import 'dart:math';
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/component/spotlight_card.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/hello/recom/spotlight_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class SpotLightPage extends StatelessWidget {
+class SpotLightPage extends ConsumerStatefulWidget {
+  @override
+  _SpotLightPageState createState() => _SpotLightPageState();
+}
+
+class _SpotLightPageState extends ConsumerState<SpotLightPage> {
+  final ScrollController _controller = ScrollController();
+  final EasyRefreshController _refreshController = EasyRefreshController(
+    controlFinishLoad: true,
+    controlFinishRefresh: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(spotlightStoreProvider.notifier).controller = _refreshController;
+  }
+
+  @override
+  void dispose() {
+    ref.read(spotlightStoreProvider.notifier).controller = null;
+    _controller.dispose();
+    _refreshController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ScrollController _controller = ScrollController();
-    final EasyRefreshController _refreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    final SpotlightStore _spotlightStore = SpotlightStore(_refreshController);
-    return Observer(builder: (_) {
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(I18n.of(context).spotlight),
-          actions: <Widget>[
-            IconButton(
-              icon: Icon(Icons.arrow_upward),
-              onPressed: () {
-                _controller.animateTo(0,
-                    duration: Duration(seconds: 1), curve: Curves.ease);
-              },
-            )
-          ],
+    final articles = ref.watch(
+      spotlightStoreProvider.select((s) => s.articles),
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(I18n.of(context).spotlight),
+        actions: <Widget>[
+          IconButton(
+            icon: Icon(Icons.arrow_upward),
+            onPressed: () {
+              _controller.animateTo(
+                0,
+                duration: Duration(seconds: 1),
+                curve: Curves.ease,
+              );
+            },
+          ),
+        ],
+      ),
+      body: EasyRefresh(
+        onLoad: () => ref.read(spotlightStoreProvider.notifier).next(),
+        onRefresh: () => ref.read(spotlightStoreProvider.notifier).fetch(),
+        header: PixezDefault.header(context),
+        refreshOnStart: true,
+        controller: _refreshController,
+        child: WaterfallFlow.builder(
+          gridDelegate: _buildGridDelegate(context),
+          controller: _controller,
+          itemBuilder: (BuildContext context, int index) {
+            return SpotlightCard(spotlight: articles[index]);
+          },
+          itemCount: articles.length,
         ),
-        body: EasyRefresh(
-            onLoad: () => _spotlightStore.next(),
-            onRefresh: () => _spotlightStore.fetch(),
-            header: PixezDefault.header(context),
-            refreshOnStart: true,
-            controller: _refreshController,
-            child: WaterfallFlow.builder(
-              gridDelegate: _buildGridDelegate(context),
-              controller: _controller,
-              itemBuilder: (BuildContext context, int index) {
-                return SpotlightCard(
-                    spotlight: _spotlightStore.articles[index]);
-              },
-              itemCount: _spotlightStore.articles.length,
-            )),
-      );
-    });
+      ),
+    );
   }
 
   SliverWaterfallFlowDelegate _buildGridDelegate(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     var count = 2;
     if (MediaQuery.of(context).orientation == Orientation.portrait
         ? userSetting.crossAdapt
@@ -83,6 +109,7 @@ class SpotLightPage extends StatelessWidget {
   }
 
   int _buildSliderValue(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     final currentValue =
         (MediaQuery.of(context).orientation == Orientation.portrait
                 ? userSetting.crossAdapterWidth

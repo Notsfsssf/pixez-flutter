@@ -16,6 +16,8 @@ const _keepTlsSettings = TlsSettings();
 const _keepDnsSettings = DnsSettings.static();
 const _keepTimeoutSettings = TimeoutSettings();
 const _keepUserAgent = '__rhttp_keep__';
+const _keepEchLookupUrl = '__rhttp_keep__';
+const _keepEchLookupDomain = '__rhttp_keep__';
 
 class ClientSettings {
   /// Base URL to be prefixed to all requests.
@@ -40,6 +42,11 @@ class ClientSettings {
   /// Requires Encrypted Client Hello (ECH) and disables fallback.
   /// Defaults to `false`.
   final bool requireEch;
+
+  final String? echLookupUrl;
+
+  /// Domain whose HTTPS record supplies the ECH config. Defaults to cloudflare-ech.com.
+  final String? echLookupDomain;
 
   /// Proxy settings.
   final ProxySettings? proxySettings;
@@ -67,6 +74,8 @@ class ClientSettings {
     this.throwOnStatusCode = true,
     this.enableEch = false,
     this.requireEch = false,
+    this.echLookupUrl,
+    this.echLookupDomain,
     this.proxySettings,
     this.redirectSettings,
     this.tlsSettings,
@@ -82,6 +91,8 @@ class ClientSettings {
     bool? throwOnStatusCode,
     bool? enableEch,
     bool? requireEch,
+    String? echLookupUrl = _keepEchLookupUrl,
+    String? echLookupDomain = _keepEchLookupDomain,
     ProxySettings? proxySettings = _keepProxySettings,
     RedirectSettings? redirectSettings = _keepRedirectSettings,
     TlsSettings? tlsSettings = _keepTlsSettings,
@@ -100,6 +111,12 @@ class ClientSettings {
       throwOnStatusCode: throwOnStatusCode ?? this.throwOnStatusCode,
       enableEch: enableEch ?? this.enableEch,
       requireEch: requireEch ?? this.requireEch,
+      echLookupUrl: identical(echLookupUrl, _keepEchLookupUrl)
+          ? this.echLookupUrl
+          : echLookupUrl,
+      echLookupDomain: identical(echLookupDomain, _keepEchLookupDomain)
+          ? this.echLookupDomain
+          : echLookupDomain,
       proxySettings: identical(proxySettings, _keepProxySettings)
           ? this.proxySettings
           : proxySettings,
@@ -393,6 +410,8 @@ extension ClientSettingsExt on ClientSettings {
       throwOnStatusCode: throwOnStatusCode,
       enableEch: enableEch,
       requireEch: requireEch,
+      echLookupUrl: echLookupUrl,
+      echLookupDomain: echLookupDomain,
       proxySettings: proxySettings?._toRustType(),
       redirectSettings: redirectSettings?._toRustType(),
       tlsSettings: tlsSettings?._toRustType(),

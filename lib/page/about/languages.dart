@@ -162,4 +162,15 @@ const Languages = const [
       ),
     ],
   ),
+  Language(
+    language: 'ar',
+    locale: Locale('ar'),
+    sponsors: [
+      Sponsor(
+        name: 'moamen-ui',
+        avatar: 'https://avatars.githubusercontent.com/u/23304602?v=4',
+        uri: 'https://github.com/moamen-ui',
+      ),
+    ],
+  ),
 ];

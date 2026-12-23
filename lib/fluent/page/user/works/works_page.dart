@@ -36,7 +36,8 @@ class _WorksPageState extends State<WorksPage> {
   @override
   void initState() {
     futureGet = ApiForceSource(
-        futureGet: (bool e) => apiClient.getUserIllusts(widget.id, 'illust'));
+      futureGet: (bool e) => apiClient.getUserIllusts(widget.id, 'illust'),
+    );
     super.initState();
   }
 
@@ -49,14 +50,9 @@ class _WorksPageState extends State<WorksPage> {
         LightingList(
           isNested: false,
           source: futureGet,
-          header: Container(
-            height: 50,
-          ),
+          header: Container(height: 50),
         ),
-        Align(
-          child: _buildSortChip(),
-          alignment: Alignment.topCenter,
-        ),
+        Align(child: _buildSortChip(), alignment: Alignment.topCenter),
       ],
     );
   }
@@ -67,13 +63,11 @@ class _WorksPageState extends State<WorksPage> {
         setState(() {
           now = index == 0 ? 'illust' : 'manga';
           futureGet = ApiForceSource(
-              futureGet: (bool e) => apiClient.getUserIllusts(widget.id, now));
+            futureGet: (bool e) => apiClient.getUserIllusts(widget.id, now),
+          );
         });
       },
-      children: [
-        I18n.of(context).illust,
-        I18n.of(context).manga,
-      ],
+      children: [I18n.of(context).illust, I18n.of(context).manga],
     );
   }
 }

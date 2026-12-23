@@ -16,22 +16,24 @@
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class SaveFormatPage extends StatefulWidget {
+class SaveFormatPage extends ConsumerStatefulWidget {
   @override
   _SaveFormatPageState createState() => _SaveFormatPageState();
 }
 
-class _SaveFormatPageState extends State<SaveFormatPage> {
+class _SaveFormatPageState extends ConsumerState<SaveFormatPage> {
   late TextEditingController _textEditingController;
   final badText = ['/', '\\', ':', ' '];
 
   @override
   void initState() {
-    _textEditingController = TextEditingController(text: userSetting.format);
+    _textEditingController = TextEditingController(
+      text: ref.read(userSettingProvider).format,
+    );
     super.initState();
     _textEditingController.addListener(() {
       bool needBack = false;
@@ -56,23 +58,28 @@ class _SaveFormatPageState extends State<SaveFormatPage> {
   }
 
   _buildActionText(String text) => Button(
-        child: Text("$text"),
-        onPressed: () {
-          if (_textEditingController.selection.end == -1) return;
-          var insertText = "{$text}";
-          if (text == "_") insertText = "_";
-          final textSelection = _textEditingController.selection;
-          _textEditingController.text = _textEditingController.text
-              .replaceRange(textSelection.start, textSelection.end, insertText);
-          _textEditingController.selection = textSelection.copyWith(
-              baseOffset: textSelection.start + insertText.length,
-              extentOffset: textSelection.start + insertText.length);
-        },
+    child: Text("$text"),
+    onPressed: () {
+      if (_textEditingController.selection.end == -1) return;
+      var insertText = "{$text}";
+      if (text == "_") insertText = "_";
+      final textSelection = _textEditingController.selection;
+      _textEditingController.text = _textEditingController.text.replaceRange(
+        textSelection.start,
+        textSelection.end,
+        insertText,
       );
+      _textEditingController.selection = textSelection.copyWith(
+        baseOffset: textSelection.start + insertText.length,
+        extentOffset: textSelection.start + insertText.length,
+      );
+    },
+  );
   String intialFormat = "{illust_id}_p{part}";
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     return ContentDialog(
       title: PageHeader(
         title: Text(I18n.of(context).save_format),
@@ -83,7 +90,9 @@ class _SaveFormatPageState extends State<SaveFormatPage> {
               icon: Icon(FluentIcons.refresh),
               onPressed: () async {
                 _textEditingController.text = intialFormat;
-                await userSetting.setFormat(intialFormat);
+                await ref
+                    .read(userSettingProvider.notifier)
+                    .setFormat(intialFormat);
               },
             ),
             CommandBarButton(
@@ -97,8 +106,9 @@ class _SaveFormatPageState extends State<SaveFormatPage> {
                 });
                 if (!_textEditingController.text.contains('{part}')) {
                   BotToast.showText(
-                      text: I18n.of(context)
-                          .save_format_lose_part_warning('{part}'));
+                    text: I18n.of(context)
+                        .save_format_lose_part_warning('{part}'),
+                  );
                   return;
                 }
                 if (_textEditingController.text.isNotEmpty && !needBack)
@@ -137,45 +147,48 @@ class _SaveFormatPageState extends State<SaveFormatPage> {
                   ],
                 ),
               ),
-              Observer(builder: (_) {
-                return ToggleSwitch(
-                  content: Text(I18n.of(context).clear_old_format_file +
+              ToggleSwitch(
+                content: Text(
+                  I18n.of(context).clear_old_format_file +
                       '\n' +
-                      I18n.of(context).clear_old_format_file_message),
-                  onChanged: (bool value) {
-                    userSetting.setIsClearnOldFormatFile(value);
-                  },
-                  checked: userSetting.isClearOldFormatFile,
-                );
-              }),
+                      I18n.of(context).clear_old_format_file_message,
+                ),
+                onChanged: (bool value) {
+                  ref
+                      .read(userSettingProvider.notifier)
+                      .setIsClearnOldFormatFile(value);
+                },
+                checked: userSetting.isClearOldFormatFile,
+              ),
               Table(
                 children: [
-                  TableRow(children: [
-                    Text("Name"),
-                    Text("Result"),
-                  ]),
-                  TableRow(children: [
-                    Text('{illust_id}'),
-                    Text(I18n.of(context).illust_id),
-                  ]),
-                  TableRow(children: [
-                    Text('{title}'),
-                    Text(I18n.of(context).title),
-                  ]),
-                  TableRow(children: [
-                    Text('{user_id}'),
-                    Text(I18n.of(context).painter_id),
-                  ]),
-                  TableRow(children: [
-                    Text('{user_name}'),
-                    Text(I18n.of(context).painter_name),
-                  ]),
-                  TableRow(children: [
-                    Text('part'),
-                    Text(I18n.of(context).which_part),
-                  ]),
+                  TableRow(children: [Text("Name"), Text("Result")]),
+                  TableRow(
+                    children: [
+                      Text('{illust_id}'),
+                      Text(I18n.of(context).illust_id),
+                    ],
+                  ),
+                  TableRow(
+                    children: [Text('{title}'), Text(I18n.of(context).title)],
+                  ),
+                  TableRow(
+                    children: [
+                      Text('{user_id}'),
+                      Text(I18n.of(context).painter_id),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Text('{user_name}'),
+                      Text(I18n.of(context).painter_name),
+                    ],
+                  ),
+                  TableRow(
+                    children: [Text('part'), Text(I18n.of(context).which_part)],
+                  ),
                 ],
-              )
+              ),
             ],
           ),
         ),
