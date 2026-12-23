@@ -253,14 +253,11 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
               label: Text(i18n.pre),
               onPressed: prevNovel.viewable
                   ? () {
-                      Navigator.of(
+                      Leader.push(
                         context,
-                        rootNavigator: true,
-                      ).pushReplacement(
-                        FluentPageRoute(
-                          builder: (BuildContext context) =>
-                              NovelViewerPage(id: prevNovel.id),
-                        ),
+                        NovelViewerPage(id: prevNovel.id),
+                        icon: const Icon(FluentIcons.reading_mode),
+                        title: Text(prevNovel.title ?? i18n.pre),
                       );
                     }
                   : null,
@@ -274,14 +271,11 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
               label: Text(i18n.next),
               onPressed: nextNovel.viewable
                   ? () {
-                      Navigator.of(
+                      Leader.push(
                         context,
-                        rootNavigator: true,
-                      ).pushReplacement(
-                        FluentPageRoute(
-                          builder: (BuildContext context) =>
-                              NovelViewerPage(id: nextNovel.id),
-                        ),
+                        NovelViewerPage(id: nextNovel.id),
+                        icon: const Icon(FluentIcons.reading_mode),
+                        title: Text(nextNovel.title ?? i18n.next),
                       );
                     }
                   : null,
@@ -623,11 +617,11 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
       onPressed: series.viewable
           ? () {
               Navigator.of(dialogContext).pop();
-              Navigator.of(context, rootNavigator: true).pushReplacement(
-                FluentPageRoute(
-                  builder: (BuildContext context) =>
-                      NovelViewerPage(id: series.id),
-                ),
+              Leader.push(
+                context,
+                NovelViewerPage(id: series.id),
+                icon: const Icon(FluentIcons.reading_mode),
+                title: Text(series.title ?? series.contentOrder),
               );
             }
           : null,
