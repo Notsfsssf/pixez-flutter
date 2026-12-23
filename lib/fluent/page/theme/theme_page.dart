@@ -31,6 +31,16 @@ class ColorPickPage extends StatefulWidget {
 class _ColorPickPageState extends State<ColorPickPage> {
   late Color pickerColor;
 
+  static const skinList = [
+    Color(0xFF00BCD4), // cyan[500]
+    Color(0xFFE91E63), // pink[500]
+    Color(0xFF4CAF50), // green[500]
+    Color(0xFF795548), // brown[500]
+    Color(0xFF9C27B0), // purple[500]
+    Color(0xFF2196F3), // blue[500]
+    Color(0xFFFB7299),
+  ];
+
   @override
   void initState() {
     pickerColor = widget.initialColor;
@@ -41,18 +51,54 @@ class _ColorPickPageState extends State<ColorPickPage> {
   Widget build(BuildContext context) {
     return ContentDialog(
       title: Text(I18n.of(context).pick_a_color),
-      content: ColorPicker(
-        isAlphaEnabled: false,
-        isMoreButtonVisible: false,
-        isAlphaSliderVisible: false,
-        isAlphaTextInputVisible: false,
-        isHexInputVisible: true,
-        color: pickerColor,
-        onChanged: (color) {
-          setState(() {
-            pickerColor = color;
-          });
-        },
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ColorPicker(
+              isAlphaEnabled: false,
+              isMoreButtonVisible: false,
+              isAlphaSliderVisible: false,
+              isAlphaTextInputVisible: false,
+              isHexInputVisible: true,
+              color: pickerColor,
+              onChanged: (color) {
+                setState(() {
+                  pickerColor = color;
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                for (final color in skinList)
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        pickerColor = color;
+                      });
+                    },
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: color,
+                        border: pickerColor == color
+                            ? Border.all(
+                                color: FluentTheme.of(context).accentColor,
+                                width: 2,
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
       actions: [
         Button(
@@ -134,8 +180,7 @@ class _ThemePageState extends ConsumerState<ThemePage> {
             ),
           ),
           ListTile(
-            // title: Text(I18n.of(context).dynamic_color),
-            title: Text(I18n.of(context).system),
+            title: Text(I18n.of(context).dynamic_color),
             trailing: ToggleSwitch(
               checked: userSetting.useDynamicColor,
               onChanged: (v) =>
