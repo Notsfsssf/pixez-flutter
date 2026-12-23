@@ -115,35 +115,7 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
             ),
           ],
         ),
-        if (showNovelInNav) ...[
-          PaneItemSeparator(),
-          PaneItemHeader(header: Text(I18n.of(context).novel)),
-          PaneItem(
-            icon: const Icon(FluentIcons.home),
-            title: Text(I18n.of(context).recommend),
-            body: account != null ? NovelRecomPage() : PreviewPage(),
-          ),
-          PaneItem(
-            icon: const Icon(FluentIcons.trophy),
-            title: Text(I18n.of(context).rank),
-            body: NovelRankPage(),
-          ),
-          PaneItem(
-            icon: const Icon(FluentIcons.news),
-            title: Text(I18n.of(context).news),
-            body: account != null ? NovelNewPage() : PreviewPage(),
-          ),
-          PaneItem(
-            icon: const Icon(FluentIcons.bookmarks),
-            title: Text(I18n.of(context).bookmark),
-            body: account != null ? NovelBookmarkPage() : PreviewPage(),
-          ),
-          PaneItem(
-            icon: const Icon(FluentIcons.history),
-            title: Text(I18n.of(context).history),
-            body: NovelHistory(),
-          ),
-        ],
+        if (showNovelInNav) ..._buildNovelNavItems(context, account),
       ],
       footerItems: [
         PaneItem(
@@ -172,6 +144,54 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
                 : LoginPage(),
           ),
       ],
+    );
+  }
+
+  List<NavigationPaneItem> _buildNovelNavItems(
+    BuildContext context,
+    AccountPersist? account,
+  ) {
+    final i18n = I18n.of(context);
+    return [
+      PaneItemSeparator(),
+      PaneItemHeader(header: Text(i18n.novel)),
+      _buildNovelPaneItem(
+        icon: FluentIcons.home,
+        title: i18n.recommend,
+        body: account != null ? NovelRecomPage() : PreviewPage(),
+      ),
+      _buildNovelPaneItem(
+        icon: FluentIcons.trophy,
+        title: i18n.rank,
+        body: NovelRankPage(),
+      ),
+      _buildNovelPaneItem(
+        icon: FluentIcons.news,
+        title: i18n.news,
+        body: account != null ? NovelNewPage() : PreviewPage(),
+      ),
+      _buildNovelPaneItem(
+        icon: FluentIcons.bookmarks,
+        title: i18n.bookmark,
+        body: account != null ? NovelBookmarkPage() : PreviewPage(),
+      ),
+      _buildNovelPaneItem(
+        icon: FluentIcons.history,
+        title: i18n.history,
+        body: NovelHistory(),
+      ),
+    ];
+  }
+
+  PaneItem _buildNovelPaneItem({
+    required IconData icon,
+    required String title,
+    required Widget body,
+  }) {
+    return PaneItem(
+      icon: Icon(icon),
+      title: Text(title),
+      body: body,
     );
   }
 
