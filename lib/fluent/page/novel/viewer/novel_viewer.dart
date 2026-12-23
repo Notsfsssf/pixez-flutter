@@ -132,9 +132,22 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
           if (_controller!.hasClients) _localOffset = _controller!.offset;
         });
       }
-      return ScaffoldPage(
+      final pageCount = _novelState.spans.length;
+      final safePage = pageCount == 0
+          ? 0
+          : _currentPage.clamp(0, pageCount - 1);
+      return ScaffoldPage.scrollable(
+        scrollController: _controller,
         header: _buildHeaderBar(context),
-        content: _buildBody(context),
+        children: [
+          _buildHeader(context),
+          if (pageCount > 0)
+            _buildSpanText(context, safePage, _novelState.spans),
+          Container(height: 16 + MediaQuery.of(context).padding.bottom),
+        ],
+        footer: pageCount > 1
+            ? _buildPaginationBar(context, safePage, pageCount)
+            : null,
       );
     }
     return ScaffoldPage(
@@ -174,30 +187,6 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildBody(BuildContext context) {
-    final pageCount = _novelState.spans.length;
-    final safePage = pageCount == 0
-        ? 0
-        : _currentPage.clamp(0, pageCount - 1);
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: EdgeInsets.zero,
-            controller: _controller,
-            children: [
-              _buildHeader(context),
-              if (pageCount > 0)
-                _buildSpanText(context, safePage, _novelState.spans),
-              Container(height: 16 + MediaQuery.of(context).padding.bottom),
-            ],
-          ),
-        ),
-        if (pageCount > 1) _buildPaginationBar(context, safePage, pageCount),
-      ],
     );
   }
 
