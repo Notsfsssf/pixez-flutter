@@ -566,58 +566,6 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
         .setNovelFontsize(_textStyle!.fontSize!);
   }
 
-  Future _longPressTag(BuildContext context, Tag f) async {
-    switch (await showDialog<int>(
-      context: context,
-      builder: (BuildContext context) {
-        return ContentDialog(
-          title: Text(f.name),
-          actions: <Widget>[
-            Button(
-              onPressed: () {
-                Navigator.pop(context, 0);
-              },
-              child: Text(I18n.of(context).ban),
-            ),
-            Button(
-              onPressed: () {
-                Navigator.pop(context, 2);
-              },
-              child: Text(I18n.of(context).copy),
-            ),
-            Button(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: Text(I18n.of(context).cancel),
-            ),
-          ],
-        );
-      },
-    )) {
-      case 0:
-        {
-          await ref
-              .read(muteStoreProvider.notifier)
-              .insertBanTag(
-                BanTagPersist(
-                  name: f.name,
-                  translateName: f.translatedName ?? "",
-                ),
-              );
-          if (context.mounted) {
-            Navigator.of(context).pop();
-          }
-        }
-        break;
-      case 2:
-        {
-          await Clipboard.setData(ClipboardData(text: f.name));
-          BotToast.showText(text: I18n.of(context).copied_to_clipboard);
-        }
-    }
-  }
-
   Widget buildRow(BuildContext context, Tag f) {
     final theme = FluentTheme.of(context);
     return ContextMenu(
@@ -631,10 +579,20 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
           },
         ),
         MenuFlyoutItem(
-          leading: const Icon(FluentIcons.more),
-          text: Text(I18n.of(context).more),
+          leading: const Icon(FluentIcons.blocked),
+          text: Text(I18n.of(context).ban),
           onPressed: () async {
-            await _longPressTag(context, f);
+            await ref
+                .read(muteStoreProvider.notifier)
+                .insertBanTag(
+                  BanTagPersist(
+                    name: f.name,
+                    translateName: f.translatedName ?? "",
+                  ),
+                );
+            if (context.mounted) {
+              BotToast.showText(text: I18n.of(context).ban);
+            }
           },
         ),
       ],
