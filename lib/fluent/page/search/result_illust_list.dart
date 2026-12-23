@@ -20,12 +20,15 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show DateTimeRange;
+import 'package:pixez/er/prefer.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/fluent/lighting/fluent_lighting_page.dart';
 import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/store/account_store.dart';
 import 'package:pixez/store/top_store.dart';
+
+enum SearchDatePreset { none, day1, week1, month1, month6, year1, custom }
 
 class ResultIllustList extends ConsumerStatefulWidget {
   final String word;
@@ -44,15 +47,49 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
   @override
   void initState() {
     _scrollController = ScrollController();
-    futureGet = ApiForceSource(
-      futureGet: (e) => apiClient.getSearchIllust(widget.word),
-    );
+    checkInit();
     super.initState();
     listen = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "401") {
         _scrollController.position.jumpTo(0);
       }
     });
+  }
+
+  Future<void> checkInit() async {
+    const prefix = 'illust_search_result_';
+    const searchAIKey = '${prefix}_search_ai_type';
+    const searchTargetKey = '${prefix}_search_target';
+    const searchSortKey = '${prefix}_search_sort';
+    const recordRememberCurrentSelectionKey =
+        'illust_search_result_record_remember_current_selection';
+    recordRememberCurrentSelection =
+        Prefer.getBool(recordRememberCurrentSelectionKey) ?? false;
+    if (recordRememberCurrentSelection) {
+      if (mounted) {
+        setState(() {
+          searchTarget = Prefer.getString(searchTargetKey) ?? search_target[0];
+          selectSort = Prefer.getString(searchSortKey) ?? "date_desc";
+          searchAIType = Prefer.getInt(searchAIKey) ?? 0;
+        });
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _changeQueryParams();
+        inited = true;
+      });
+    }
+  }
+
+  Future<void> record() async {
+    const prefix = 'illust_search_result_';
+    const searchAIKey = '${prefix}_search_ai_type';
+    const searchTargetKey = '${prefix}_search_target';
+    const searchSortKey = '${prefix}_search_sort';
+    await Prefer.setString(searchTargetKey, searchTarget);
+    await Prefer.setString(searchSortKey, selectSort);
+    await Prefer.setInt(searchAIKey, searchAIType);
   }
 
   @override
@@ -90,7 +127,11 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
   ];
   String searchTarget = search_target[0];
   String selectSort = "date_desc";
+  int searchAIType = 0;
   int selectStarNum = 0;
+  List<int> _bookmarkNumList = [];
+  bool recordRememberCurrentSelection = false;
+  bool inited = false;
   // double starValue = 0.0;
 
   @override
@@ -100,12 +141,7 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
         alignment: Alignment.centerRight,
         child: Row(
           children: [
-            IconButton(
-              icon: Icon(FluentIcons.date_time),
-              onPressed: () {
-                _buildShowDateRange(context);
-              },
-            ),
+            _buildDateRangeButton(),
             _buildStar(),
             IconButton(
               icon: Icon(FluentIcons.filter),
@@ -117,30 +153,154 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
           ],
         ),
       ),
-      content: LightingList(
-        source: futureGet,
-        scrollController: _scrollController,
-      ),
+      content: !inited
+          ? const SizedBox.shrink()
+          : LightingList(
+              source: futureGet,
+              scrollController: _scrollController,
+            ),
     );
   }
 
   DateTimeRange? _dateTimeRange;
 
-  Future _buildShowDateRange(BuildContext context) async {
-    throw Exception('Not Impliment');
-    // DateTimeRange? dateTimeRange = await showDateRangePicker(
-    //     context: context,
-    //     initialDateRange: _dateTimeRange,
-    //     firstDate: DateTime.fromMillisecondsSinceEpoch(
-    //         DateTime.now().millisecondsSinceEpoch -
-    //             (24 * 60 * 60 * 365 * 1000 * 8)),
-    //     lastDate: DateTime.now());
-    // if (dateTimeRange != null) {
-    //   _dateTimeRange = dateTimeRange;
-    //   setState(() {
-    //     _changeQueryParams();
-    //   });
-    // }
+  String _getDatePresetLabel(BuildContext context, SearchDatePreset preset) {
+    return switch (preset) {
+      SearchDatePreset.none => I18n.of(context).date_preset_none,
+      SearchDatePreset.day1 => I18n.of(context).date_preset_1day,
+      SearchDatePreset.week1 => I18n.of(context).date_preset_1week,
+      SearchDatePreset.month1 => I18n.of(context).date_preset_1month,
+      SearchDatePreset.month6 => I18n.of(context).date_preset_6months,
+      SearchDatePreset.year1 => I18n.of(context).date_preset_1year,
+      SearchDatePreset.custom => I18n.of(context).date_preset_custom,
+    };
+  }
+
+  Widget _buildDateRangeButton() {
+    return DropDownButton(
+      leading: Icon(
+        FluentIcons.date_time,
+        color: _dateTimeRange != null
+            ? FluentTheme.of(context).accentColor
+            : null,
+      ),
+      items: SearchDatePreset.values.map((preset) {
+        return MenuFlyoutItem(
+          text: Text(_getDatePresetLabel(context, preset)),
+          onPressed: () {
+            if (preset == SearchDatePreset.custom) {
+              _buildShowDateRange(context);
+              return;
+            }
+            final now = DateTime.now();
+            setState(() {
+              _dateTimeRange = switch (preset) {
+                SearchDatePreset.none => null,
+                SearchDatePreset.day1 => DateTimeRange(
+                  start: now.subtract(const Duration(days: 1)),
+                  end: now,
+                ),
+                SearchDatePreset.week1 => DateTimeRange(
+                  start: now.subtract(const Duration(days: 7)),
+                  end: now,
+                ),
+                SearchDatePreset.month1 => DateTimeRange(
+                  start: now.subtract(const Duration(days: 30)),
+                  end: now,
+                ),
+                SearchDatePreset.month6 => DateTimeRange(
+                  start: now.subtract(const Duration(days: 180)),
+                  end: now,
+                ),
+                SearchDatePreset.year1 => DateTimeRange(
+                  start: now.subtract(const Duration(days: 365)),
+                  end: now,
+                ),
+                SearchDatePreset.custom => _dateTimeRange,
+              };
+              _changeQueryParams();
+            });
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  Future<void> _buildShowDateRange(BuildContext context) async {
+    final now = DateTime.now();
+    final firstDate = DateTime(2007, 8);
+    DateTime startDate =
+        _dateTimeRange?.start ?? now.subtract(const Duration(days: 30));
+    DateTime endDate = _dateTimeRange?.end ?? now;
+    if (startDate.isBefore(firstDate)) startDate = firstDate;
+    if (endDate.isAfter(now)) endDate = now;
+    if (startDate.isAfter(endDate)) startDate = endDate;
+
+    final result = await showDialog<DateTimeRange>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setD) {
+          return ContentDialog(
+            title: Text(I18n.of(context).date_preset_custom),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DatePicker(
+                  selected: startDate,
+                  startDate: firstDate,
+                  endDate: now,
+                  onChanged: (value) {
+                    setD(() {
+                      startDate = value;
+                      if (startDate.isAfter(endDate)) {
+                        endDate = startDate;
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
+                DatePicker(
+                  selected: endDate,
+                  startDate: firstDate,
+                  endDate: now,
+                  onChanged: (value) {
+                    setD(() {
+                      endDate = value;
+                      if (endDate.isBefore(startDate)) {
+                        startDate = endDate;
+                      }
+                    });
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop(
+                    DateTimeRange(start: startDate, end: endDate),
+                  );
+                },
+                child: Text(I18n.of(context).apply),
+              ),
+              Button(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                },
+                child: Text(I18n.of(context).cancel),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result != null) {
+      setState(() {
+        _dateTimeRange = result;
+        _changeQueryParams();
+      });
+    }
   }
 
   _changeQueryParams() {
@@ -152,7 +312,8 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
           sort: selectSort,
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
-          bookmark_num: null,
+          bookmark_num: _bookmarkNumList,
+          search_ai_type: searchAIType,
         ),
       );
     else
@@ -163,7 +324,8 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
           sort: selectSort,
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
-          bookmark_num: null,
+          bookmark_num: _bookmarkNumList,
+          search_ai_type: searchAIType,
         ),
       );
   }
@@ -269,6 +431,48 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
                           ),
                         ),
                       ),
+                      Padding(
+                        padding: const EdgeInsets.all(8.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(I18n.of(context).ai_generated),
+                            ToggleSwitch(
+                              checked: searchAIType != 1,
+                              onChanged: (v) {
+                                setS(() {
+                                  searchAIType = !v ? 1 : 0;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(8.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                I18n.of(context).remember_current_selections,
+                              ),
+                            ),
+                            ToggleSwitch(
+                              checked: recordRememberCurrentSelection,
+                              onChanged: (v) async {
+                                await Prefer.setBool(
+                                  'illust_search_result_record_remember_current_selection',
+                                  v,
+                                );
+                                setS(() {
+                                  recordRememberCurrentSelection = v;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
                       Container(height: 16),
                     ],
                   ),
@@ -280,6 +484,9 @@ class _ResultIllustListState extends ConsumerState<ResultIllustList> {
         actions: [
           FilledButton(
             onPressed: () {
+              if (recordRememberCurrentSelection) {
+                record();
+              }
               setState(() {
                 _changeQueryParams();
               });
