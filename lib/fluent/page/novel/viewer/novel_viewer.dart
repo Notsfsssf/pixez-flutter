@@ -66,7 +66,6 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   NovelState _novelState = const NovelState();
   double _localOffset = 0.0;
   bool supportTranslate = false;
-  int _currentPage = 0;
   NovelSpansGenerator novelSpansGenerator = NovelSpansGenerator();
 
   Future<void> initMethod() async {
@@ -132,22 +131,15 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
           if (_controller!.hasClients) _localOffset = _controller!.offset;
         });
       }
-      final pageCount = _novelState.spans.length;
-      final safePage = pageCount == 0
-          ? 0
-          : _currentPage.clamp(0, pageCount - 1);
       return ScaffoldPage.scrollable(
         scrollController: _controller,
         header: _buildHeaderBar(context),
         children: [
           _buildHeader(context),
-          if (pageCount > 0)
-            _buildSpanText(context, safePage, _novelState.spans),
+          for (var i = 0; i < _novelState.spans.length; i++)
+            _buildSpanText(context, i, _novelState.spans),
           Container(height: 16 + MediaQuery.of(context).padding.bottom),
         ],
-        footer: pageCount > 1
-            ? _buildPaginationBar(context, safePage, pageCount)
-            : null,
       );
     }
     return ScaffoldPage(
@@ -333,80 +325,6 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
         ],
       ),
     );
-  }
-
-  Widget _buildPaginationBar(
-    BuildContext context,
-    int currentPage,
-    int pageCount,
-  ) {
-    final i18n = I18n.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      decoration: BoxDecoration(
-        color: FluentTheme.of(context).micaBackgroundColor,
-        border: Border(
-          top: BorderSide(
-            color: FluentTheme.of(context).resources.dividerStrokeColorDefault,
-          ),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Tooltip(
-            message: i18n.pre,
-            child: IconButton(
-              icon: const Icon(FluentIcons.chevron_left),
-              onPressed: currentPage > 0
-                  ? () => _goToPage(currentPage - 1)
-                  : null,
-            ),
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < pageCount; i++) ...[
-                    const SizedBox(width: 4),
-                    if (i == currentPage)
-                      FilledButton(
-                        onPressed: () {},
-                        child: Text('${i + 1}'),
-                      )
-                    else
-                      Button(
-                        onPressed: () => _goToPage(i),
-                        child: Text('${i + 1}'),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Tooltip(
-            message: i18n.next,
-            child: IconButton(
-              icon: const Icon(FluentIcons.chevron_right),
-              onPressed: currentPage < pageCount - 1
-                  ? () => _goToPage(currentPage + 1)
-                  : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _goToPage(int page) {
-    setState(() {
-      _currentPage = page;
-    });
-    _controller?.jumpTo(0);
   }
 
   Widget _buildSpanText(
