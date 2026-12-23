@@ -2,14 +2,40 @@ import 'dart:io';
 
 import 'package:msix/msix.dart';
 
+String _resolveArchitecture(List<String> arguments) {
+  for (var i = 0; i < arguments.length; i++) {
+    final arg = arguments[i];
+    if (arg.startsWith('--architecture=')) {
+      return arg.substring('--architecture='.length).toLowerCase();
+    }
+    if ((arg == '--architecture' || arg == '-h') && i + 1 < arguments.length) {
+      return arguments[i + 1].toLowerCase();
+    }
+  }
+  final hostArch =
+      Platform.environment['PROCESSOR_ARCHITECTURE']?.toUpperCase();
+  return hostArch == 'ARM64' ? 'arm64' : 'x64';
+}
+
+bool _hasArchitectureArg(List<String> arguments) {
+  return arguments.any(
+    (arg) =>
+        arg == '--architecture' ||
+        arg == '-h' ||
+        arg.startsWith('--architecture='),
+  );
+}
+
 Future<void> main(List<String> arguments) async {
   final release = arguments.contains('--release');
-  final manifest = release
-      ? 'build\\windows\\x64\\runner\\Release\\AppxManifest.xml'
-      : 'build\\windows\\x64\\runner\\Debug\\AppxManifest.xml';
+  final architecture = _resolveArchitecture(arguments);
+  final buildMode = release ? 'Release' : 'Debug';
+  final manifest =
+      'build\\windows\\$architecture\\runner\\$buildMode\\AppxManifest.xml';
 
   await Msix([
     if (!release) '--debug',
+    if (!_hasArchitectureArg(arguments)) '--architecture=$architecture',
     '--sign-msix=false',
     ...arguments,
   ]).build();
