@@ -36,6 +36,7 @@ class _RecomMangaPageState extends ConsumerState<RecomMangaPage> {
 
   @override
   void dispose() {
+    controller.dispose();
     super.dispose();
   }
 
@@ -45,6 +46,7 @@ class _RecomMangaPageState extends ConsumerState<RecomMangaPage> {
       header: PageHeader(title: Text("Manga")),
       content: EasyRefresh(
         controller: controller,
+        refreshOnStart: true,
         onLoad: () {
           _store.fetchNext();
         },
