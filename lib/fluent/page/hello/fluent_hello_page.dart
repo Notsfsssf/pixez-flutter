@@ -18,6 +18,7 @@ import 'package:pixez/fluent/page/hello/ranking/rank_page.dart';
 import 'package:pixez/fluent/page/hello/recom/recom_spotlight_page.dart';
 import 'package:pixez/fluent/page/hello/setting/setting_page.dart';
 import 'package:pixez/fluent/page/login/login_page.dart';
+import 'package:pixez/fluent/page/novel/novel_page.dart';
 import 'package:pixez/fluent/page/preview/preview_page.dart';
 import 'package:pixez/fluent/page/user/bookmark/bookmark_page.dart';
 import 'package:pixez/fluent/page/user/users_page.dart';
@@ -61,6 +62,8 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
     );
     final account = ref.watch(accountStoreProvider).now;
     final isTop = ref.watch(userSettingProvider.select((s) => s.isTopMode));
+    final showNovelInNav =
+        ref.watch(userSettingProvider.select((s) => s.novelInNav));
     // Pixiv UWP 样式
     return NavigationFramework(
       initIndex: initIndex,
@@ -108,6 +111,12 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
             ),
           ],
         ),
+        if (showNovelInNav)
+          PaneItem(
+            icon: const Icon(FluentIcons.plain_text),
+            title: Text(I18n.of(context).novel),
+            body: const NovelPage(),
+          ),
       ],
       footerItems: [
         PaneItem(
