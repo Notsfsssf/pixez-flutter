@@ -23,6 +23,7 @@ import 'package:pixez/fluent/page/hello/new/illust/new_illust_page.dart';
 import 'package:pixez/fluent/page/preview/preview_page.dart';
 import 'package:pixez/fluent/page/user/bookmark/bookmark_page.dart';
 import 'package:pixez/fluent/page/user/users_page.dart';
+import 'package:pixez/fluent/page/watchlist/watchlist.dart';
 import 'package:pixez/store/account_store.dart';
 
 class NewPage extends ConsumerStatefulWidget {
@@ -71,6 +72,11 @@ class _NewPageState extends ConsumerState<NewPage>
                 id: int.parse(account.userId),
                 relay: widget.relay,
               ),
+            ),
+            PaneItem(
+              icon: Icon(FluentIcons.library),
+              title: Text(I18n.of(context).watchlist),
+              body: WatchlistPage(),
             ),
             PaneItem(
               icon: Icon(FluentIcons.follow_user),

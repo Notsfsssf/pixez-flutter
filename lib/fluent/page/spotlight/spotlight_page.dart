@@ -14,6 +14,8 @@
  *
  */
 
+import 'dart:math';
+
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -22,6 +24,7 @@ import 'package:pixez/fluent/component/spotlight_card.dart';
 import 'package:pixez/utils.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/page/hello/recom/spotlight_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
 class SpotLightPage extends ConsumerStatefulWidget {
@@ -86,9 +89,7 @@ class _SpotLightPageState extends ConsumerState<SpotLightPage> {
         refreshOnStart: true,
         controller: _refreshController,
         child: WaterfallFlow.builder(
-          gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
-          ),
+          gridDelegate: _buildGridDelegate(context),
           controller: _controller,
           itemBuilder: (BuildContext context, int index) {
             return SpotlightCard(spotlight: articles[index]);
@@ -97,5 +98,36 @@ class _SpotLightPageState extends ConsumerState<SpotLightPage> {
         ),
       ),
     );
+  }
+
+  SliverWaterfallFlowDelegate _buildGridDelegate(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
+    var count = 2;
+    if (MediaQuery.of(context).orientation == Orientation.portrait
+        ? userSetting.crossAdapt
+        : userSetting.hCrossAdapt) {
+      count = _buildSliderValue(context);
+    } else {
+      count = (MediaQuery.of(context).orientation == Orientation.portrait)
+          ? userSetting.crossCount
+          : userSetting.hCrossCount;
+    }
+    return SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
+      crossAxisCount: count,
+    );
+  }
+
+  int _buildSliderValue(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
+    final currentValue =
+        (MediaQuery.of(context).orientation == Orientation.portrait
+                ? userSetting.crossAdapterWidth
+                : userSetting.hCrossAdapterWidth)
+            .toDouble();
+    var nowAdaptWidth = max(currentValue, 50.0);
+    nowAdaptWidth = min(nowAdaptWidth, 2160.0);
+    final screenWidth = MediaQuery.of(context).size.width;
+    final result = max(screenWidth / nowAdaptWidth, 1.0).toInt();
+    return result;
   }
 }

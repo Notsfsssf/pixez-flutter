@@ -352,6 +352,15 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage> {
             },
           ),
         ),
+        ListTile(
+          title: Text(I18n.of(context).recent_screen_mask),
+          trailing: ToggleSwitch(
+            checked: userSetting.nsfwMask,
+            onChanged: (value) async {
+              ref.read(userSettingProvider.notifier).changeNsfwMask(value);
+            },
+          ),
+        ),
         if (!Platform.isIOS)
           ListTile(
             title: Text(I18n.of(context).open_saucenao_using_webview),
