@@ -1,0 +1,10 @@
+name: pixez_tool
+description: Standalone development and build scripts for PixEz.
+publish_to: none
+
+environment:
+  sdk: ">=3.13.0"
+
+dependencies:
+  html: ^0.15.7
+  msix: ^3.16.9
