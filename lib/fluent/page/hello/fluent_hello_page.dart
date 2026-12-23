@@ -18,6 +18,12 @@ import 'package:pixez/fluent/page/hello/ranking/rank_page.dart';
 import 'package:pixez/fluent/page/hello/recom/recom_spotlight_page.dart';
 import 'package:pixez/fluent/page/hello/setting/setting_page.dart';
 import 'package:pixez/fluent/page/login/login_page.dart';
+import 'package:pixez/fluent/page/novel/bookmark/novel_bookmark_page.dart';
+import 'package:pixez/fluent/page/novel/history/novel_history_page.dart';
+import 'package:pixez/fluent/page/novel/new/novel_new_list.dart';
+import 'package:pixez/fluent/page/novel/new/novel_watch_list.dart';
+import 'package:pixez/fluent/page/novel/rank/novel_rank_page.dart';
+import 'package:pixez/fluent/page/novel/recom/novel_recom_page.dart';
 import 'package:pixez/fluent/page/preview/preview_page.dart';
 import 'package:pixez/fluent/page/user/bookmark/bookmark_page.dart';
 import 'package:pixez/fluent/page/user/users_page.dart';
@@ -61,6 +67,9 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
     );
     final account = ref.watch(accountStoreProvider).now;
     final isTop = ref.watch(userSettingProvider.select((s) => s.isTopMode));
+    final showNovelInNav = ref.watch(
+      userSettingProvider.select((s) => s.novelInNav),
+    );
     // Pixiv UWP 样式
     return NavigationFramework(
       initIndex: initIndex,
@@ -108,6 +117,8 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
             ),
           ],
         ),
+        if (showNovelInNav && account != null)
+          ..._buildNovelNavItems(context, account),
       ],
       footerItems: [
         PaneItem(
@@ -137,6 +148,65 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
           ),
       ],
     );
+  }
+
+  List<NavigationPaneItem> _buildNovelNavItems(
+    BuildContext context,
+    AccountPersist account,
+  ) {
+    final i18n = I18n.of(context);
+    return [
+      PaneItemSeparator(),
+      _buildNovelPaneItem(
+        icon: FluentIcons.library,
+        title: i18n.novel,
+        body: NovelRecomPage(),
+      ),
+      _buildNovelPaneItem(
+        icon: FluentIcons.trophy,
+        title: i18n.rank,
+        body: NovelRankPage(),
+      ),
+      PaneItemExpander(
+        icon: const Icon(FluentIcons.bookmarks),
+        title: Text(I18n.of(context).quick_view),
+        items: [
+          _buildNovelPaneItem(
+            icon: FluentIcons.news,
+            title: i18n.news,
+            body: const NovelNewList(),
+          ),
+          _buildNovelPaneItem(
+            icon: FluentIcons.bookmarks,
+            title: i18n.bookmark,
+            body: NovelBookmarkPage(),
+          ),
+          _buildNovelPaneItem(
+            icon: FluentIcons.reading_mode,
+            title: i18n.watchlist,
+            body: const NovelWatchList(),
+          ),
+          _buildNovelPaneItem(
+            icon: FluentIcons.follow_user,
+            title: i18n.follow,
+            body: FollowList(id: int.parse(account.userId), isNovel: true),
+          ),
+          _buildNovelPaneItem(
+            icon: FluentIcons.history,
+            title: i18n.history,
+            body: NovelHistory(),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  PaneItem _buildNovelPaneItem({
+    required IconData icon,
+    required String title,
+    required Widget body,
+  }) {
+    return PaneItem(icon: Icon(icon), title: Text(title), body: body);
   }
 
   Widget _buildHeader(bool isLogin) {

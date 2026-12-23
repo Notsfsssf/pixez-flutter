@@ -39,8 +39,8 @@ import 'package:pixez/fluent/page/theme/theme_page.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/models/board_info.dart';
-import 'package:pixez/page/novel/history/novel_history_page.dart';
-import 'package:pixez/page/novel/novel_rail.dart';
+import 'package:pixez/fluent/page/novel/history/novel_history_page.dart';
+import 'package:pixez/fluent/page/novel/novel_page.dart';
 import 'package:pixez/store/account_store.dart';
 import 'package:pixez/store/user_setting.dart';
 
@@ -257,7 +257,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
               trailing: Icon(FluentIcons.chevron_right),
               onPressed: () => Leader.push(
                 context,
-                NovelRail(),
+                const NovelPage(),
                 title: Text(I18n.of(context).novel),
                 icon: Icon(FluentIcons.plain_text),
               ),

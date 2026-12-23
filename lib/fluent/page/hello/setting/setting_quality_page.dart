@@ -384,6 +384,15 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage> {
             },
           ),
         ),
+        ListTile(
+          title: const Text('在导航面板中显示小说'),
+          trailing: ToggleSwitch(
+            checked: userSetting.novelInNav,
+            onChanged: (value) async {
+              ref.read(userSettingProvider.notifier).setNovelInNav(value);
+            },
+          ),
+        ),
         if (!Constants.isGooglePlay && !Platform.isIOS)
           ListTile(
             title: Text(I18n.of(context).ignore_current_version_update),

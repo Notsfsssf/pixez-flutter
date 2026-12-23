@@ -88,6 +88,7 @@ abstract class UserSettingState with _$UserSettingState {
     @Default(false) bool followAfterStar,
     @Default(ImageHost) String pictureSource,
     @Default(16.0) double novelFontsize,
+    @Default(false) bool novelInNav,
     @Default(Locale('en', 'US')) Locale locale,
     @Default(TextStyle()) TextStyle novelTextStyle,
     @Default(2) int maxRunningTask,
@@ -113,6 +114,7 @@ abstract class UserSettingState with _$UserSettingState {
     @Default(Color(0xFF42A5F5)) Color seedColor,
     @Default(true) bool useDynamicColor,
     @Default(ThemeMode.system) ThemeMode themeMode,
+    
   }) = _UserSettingState;
 
   const UserSettingState._();
@@ -206,6 +208,7 @@ class UserSetting extends _$UserSetting {
   static const String HAPTIC_FEEDBACK_KEY = "haptic_feedback";
   static const String MINIMIZE_ON_EXIT_KEY = "minimize_on_exit";
   static const String intialFormat = "{illust_id}_p{part}";
+  static const String NOVEL_IN_NAV_KEY = "novel_in_nav";
 
   final languageList = Languages.map((e) => e.language).toList();
   List<Locale> iSupportedLocales = Languages.map((e) => e.locale).toList();
@@ -266,6 +269,11 @@ class UserSetting extends _$UserSetting {
   Future<void> setIsClearnOldFormatFile(bool v) async {
     await prefs.setBool(IS_CLEAR_OLD_FORMAT_FILE_KEY, v);
     state = state.copyWith(isClearOldFormatFile: v);
+  }
+
+  Future<void> setNovelInNav(bool v) async {
+    await prefs.setBool(NOVEL_IN_NAV_KEY, v);
+    state = state.copyWith(novelInNav: v);
   }
 
   Future<void> setOverSanityLevelFolder(bool v) async {
@@ -604,6 +612,7 @@ class UserSetting extends _$UserSetting {
       saveAfterStar: prefs.getBool(SAVE_AFTER_STAR) ?? false,
       starAfterSave: prefs.getBool(STAR_AFTER_SAVE) ?? false,
       novelFontsize: prefs.getDouble(NOVEL_FONT_SIZE_KEY) ?? 16.0,
+      novelInNav: prefs.getBool(NOVEL_IN_NAV_KEY) ?? false,
       saveMode: saveMode,
       saveEffect: prefs.getInt(SAVE_EFFECT_KEY) ?? 0,
       saveEffectEnable: prefs.getBool(SAVE_EFFECT_ENABLE_KEY) ?? false,
