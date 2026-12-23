@@ -26,6 +26,7 @@ import 'package:pixez/i18n.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/fluent/page/comment/comment_page.dart';
 import 'package:pixez/fluent/page/picture/row_card.dart';
+import 'package:pixez/fluent/page/series/illust_series_page.dart';
 import 'package:pixez/page/picture/illust_detail_store.dart';
 
 class GestureMe extends GestureRecognizer {
@@ -102,6 +103,27 @@ class IllustDetailBody extends ConsumerWidget {
                       color: FluentTheme.of(context).accentColor,
                     ),
                   ),
+                  if (illust.series != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2.0),
+                      child: HyperlinkButton(
+                        style: const ButtonStyle(
+                          padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                        ),
+                        onPressed: () {
+                          Leader.push(
+                            context,
+                            IllustSeriesPage(id: illust.series!.id),
+                            icon: const Icon(FluentIcons.library),
+                            title: Text(illust.series?.title ?? ''),
+                          );
+                        },
+                        child: Text(
+                          illust.series?.title ?? '',
+                          style: FluentTheme.of(context).typography.caption,
+                        ),
+                      ),
+                    ),
                   Container(height: 4.0),
                   Text(
                     illust.user.name,
