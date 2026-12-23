@@ -23,8 +23,10 @@ import 'package:pixez/network/api_client.dart';
 
 class WorksPage extends StatefulWidget {
   final int id;
+  final ValueChanged<String>? onWorkTypeChange;
 
-  const WorksPage({Key? key, required this.id}) : super(key: key);
+  const WorksPage({Key? key, required this.id, this.onWorkTypeChange})
+    : super(key: key);
 
   @override
   _WorksPageState createState() => _WorksPageState();
@@ -62,6 +64,7 @@ class _WorksPageState extends State<WorksPage> {
       onChange: (index) {
         setState(() {
           now = index == 0 ? 'illust' : 'manga';
+          widget.onWorkTypeChange?.call(now);
           futureGet = ApiForceSource(
             futureGet: (bool e) => apiClient.getUserIllusts(widget.id, now),
           );
