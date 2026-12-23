@@ -23,6 +23,7 @@ import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:path/path.dart' as Path;
 import 'package:path_provider/path_provider.dart';
+import 'package:pixez/document_plugin.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/exts.dart';
@@ -199,6 +200,9 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
 
   Widget _buildHeaderBar(BuildContext context) {
     final i18n = I18n.of(context);
+    final nav = _novelState.novelTextResponse?.seriesNavigation;
+    final prevNovel = nav?.prevNovel;
+    final nextNovel = nav?.nextNovel;
     return PageHeader(
       title: Text(
         _novelState.novel?.title ??
@@ -244,12 +248,93 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
           ),
           CommandBarButton(
             icon: Tooltip(
-              message: i18n.more,
-              child: const Icon(FluentIcons.more),
+              message: i18n.view_comment,
+              child: const Icon(FluentIcons.comment),
             ),
-            label: Text(i18n.more),
+            label: Text(
+              '${i18n.view_comment}(${_novelState.novel?.totalComments ?? 0})',
+            ),
             onPressed: () {
-              _showMessage(context);
+              Leader.push(
+                context,
+                CommentPage(id: widget.id, type: CommentArtWorkType.NOVEL),
+                icon: const Icon(FluentIcons.comment),
+                title: Text(i18n.view_comment),
+              );
+            },
+          ),
+          if (prevNovel != null)
+            CommandBarButton(
+              icon: Tooltip(
+                message: prevNovel.title ?? i18n.pre,
+                child: const Icon(FluentIcons.previous),
+              ),
+              label: Text(i18n.pre),
+              onPressed: prevNovel.viewable
+                  ? () {
+                      Navigator.of(context, rootNavigator: true)
+                          .pushReplacement(
+                            FluentPageRoute(
+                              builder: (BuildContext context) =>
+                                  NovelViewerPage(id: prevNovel.id),
+                            ),
+                          );
+                    }
+                  : null,
+            ),
+          if (nextNovel != null)
+            CommandBarButton(
+              icon: Tooltip(
+                message: nextNovel.title ?? i18n.next,
+                child: const Icon(FluentIcons.next),
+              ),
+              label: Text(i18n.next),
+              onPressed: nextNovel.viewable
+                  ? () {
+                      Navigator.of(context, rootNavigator: true)
+                          .pushReplacement(
+                            FluentPageRoute(
+                              builder: (BuildContext context) =>
+                                  NovelViewerPage(id: nextNovel.id),
+                            ),
+                          );
+                    }
+                  : null,
+            ),
+          CommandBarButton(
+            icon: Tooltip(
+              message: i18n.export,
+              child: const Icon(FluentIcons.save),
+            ),
+            label: Text(i18n.export),
+            onPressed: _export,
+          ),
+          CommandBarButton(
+            icon: Tooltip(
+              message: i18n.setting,
+              child: const Icon(FluentIcons.settings),
+            ),
+            label: Text(i18n.setting),
+            onPressed: () {
+              _showSettings(context);
+            },
+          ),
+          CommandBarButton(
+            icon: Tooltip(
+              message: i18n.share,
+              child: const Icon(FluentIcons.share),
+            ),
+            label: Text(i18n.share),
+            onPressed: () {
+              final box = context.findRenderObject() as RenderBox?;
+              final pos = box != null
+                  ? box.localToGlobal(Offset.zero) & box.size
+                  : null;
+              final link =
+                  "https://www.pixiv.net/novel/show.php?id=${widget.id}";
+              SharePlus.instance.share(
+                ShareParams(text: link, sharePositionOrigin: pos),
+              );
             },
           ),
         ],
@@ -303,100 +388,131 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   Widget _buildHeader(BuildContext context) {
     final theme = FluentTheme.of(context);
     return Padding(
-      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+      padding: EdgeInsets.only(
+        top: MediaQuery.of(context).padding.top + 12,
+        left: 16.0,
+        right: 16.0,
+        bottom: 8.0,
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 16),
-          Center(
-            child: SizedBox(
-              height: 160,
-              child: PixivImage(_novelState.novel!.imageUrls.medium),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 16.0,
-              right: 16.0,
-              top: 12.0,
-              bottom: 8.0,
-            ),
-            child: Text(
-              "${_novelState.novel!.title}",
-              style: theme.typography.subtitle,
-            ),
-          ),
-          if (_novelState.novel?.series.id != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: HyperlinkButton(
-                onPressed: () {
-                  Leader.push(
-                    context,
-                    NovelSeriesPage(_novelState.novel!.series.id!),
-                    icon: const Icon(FluentIcons.reading_mode),
-                    title: Text(_novelState.novel!.series.title ?? ''),
-                  );
-                },
-                child: Text(
-                  "Series:${_novelState.novel!.series.title}",
-                  style: theme.typography.bodyStrong,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 140,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6.0),
+                  child: PixivImage(_novelState.novel!.imageUrls.medium),
                 ),
               ),
-            ),
-          _buildNumItem(_novelState.novel!),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Text(
-              "${_novelState.novel!.createDate}",
-              style: theme.typography.caption,
-            ),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "${_novelState.novel!.title}",
+                      style: theme.typography.subtitle,
+                    ),
+                    const SizedBox(height: 6),
+                    GestureDetector(
+                      onTap: () {
+                        Leader.push(
+                          context,
+                          NovelUsersPage(id: _novelState.novel!.user.id),
+                          icon: const Icon(FluentIcons.contact),
+                          title: Text(_novelState.novel!.user.name),
+                        );
+                      },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PainterAvatar(
+                            url: _novelState.novel!.user.profileImageUrls.medium,
+                            id: _novelState.novel!.user.id,
+                            size: const Size(24, 24),
+                            onTap: () {
+                              Leader.push(
+                                context,
+                                NovelUsersPage(id: _novelState.novel!.user.id),
+                                icon: const Icon(FluentIcons.contact),
+                                title: Text(_novelState.novel!.user.name),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _novelState.novel!.user.name,
+                            style: theme.typography.bodyStrong,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_novelState.novel?.series.id != null) ...[
+                      const SizedBox(height: 4),
+                      HyperlinkButton(
+                        onPressed: () {
+                          Leader.push(
+                            context,
+                            NovelSeriesPage(_novelState.novel!.series.id!),
+                            icon: const Icon(FluentIcons.reading_mode),
+                            title: Text(_novelState.novel!.series.title ?? ''),
+                          );
+                        },
+                        child: Text(
+                          "Series:${_novelState.novel!.series.title}",
+                          style: theme.typography.bodyStrong,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    _buildNumItem(_novelState.novel!),
+                    const SizedBox(height: 4),
+                    Text(
+                      "${_novelState.novel!.createDate}",
+                      style: theme.typography.caption,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (_novelState.novel!.NovelAIType == 2)
+                          Text(
+                            "${I18n.of(context).ai_generated}",
+                            style: theme.typography.caption!.copyWith(
+                              color: theme.accentColor,
+                            ),
+                          ),
+                        for (var f in _novelState.novel!.tags)
+                          buildRow(context, f),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: 8.0,
-              horizontal: 16.0,
-            ),
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 2,
-              children: [
-                if (_novelState.novel!.NovelAIType == 2)
-                  Text(
-                    "${I18n.of(context).ai_generated}",
-                    style: theme.typography.caption!.copyWith(
-                      color: theme.accentColor,
+          if ((_novelState.novel?.caption ?? '').isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: Card(
+                borderRadius: BorderRadius.circular(8.0),
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: SelectionArea(
+                    child: SelectableHtml(
+                      data: _novelState.novel?.caption ?? "",
                     ),
                   ),
-                for (var f in _novelState.novel!.tags) buildRow(context, f),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Card(
-              borderRadius: BorderRadius.circular(8.0),
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: SelectionArea(
-                  child: SelectableHtml(data: _novelState.novel?.caption ?? ""),
                 ),
               ),
             ),
-          ),
-          Button(
-            onPressed: () {
-              Leader.push(
-                context,
-                CommentPage(id: widget.id, type: CommentArtWorkType.NOVEL),
-                icon: const Icon(FluentIcons.comment),
-                title: Text(I18n.of(context).view_comment),
-              );
-            },
-            child: Text(
-              '${I18n.of(context).view_comment}(${_novelState.novel?.totalComments ?? 0})',
-            ),
-          ),
+          ],
         ],
       ),
     );
@@ -573,95 +689,6 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
     );
   }
 
-  Future _showMessage(BuildContext context) {
-    return showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return ContentDialog(
-          title: ListTile(
-            subtitle: Text(_novelState.novel!.user.name, maxLines: 2),
-            title: Text(_novelState.novel!.title, maxLines: 2),
-            leading: PainterAvatar(
-              url: _novelState.novel!.user.profileImageUrls.medium,
-              id: _novelState.novel!.user.id,
-              size: const Size(40, 40),
-              onTap: () {
-                Navigator.of(dialogContext).pop();
-                Leader.push(
-                  context,
-                  NovelUsersPage(id: _novelState.novel!.user.id),
-                  icon: const Icon(FluentIcons.contact),
-                  title: Text(_novelState.novel!.user.name),
-                );
-              },
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: Text(I18n.of(dialogContext).pre),
-              ),
-              buildListTile(
-                dialogContext,
-                _novelState.novelTextResponse!.seriesNavigation?.prevNovel,
-              ),
-              const Divider(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                child: Text(I18n.of(dialogContext).next),
-              ),
-              buildListTile(
-                dialogContext,
-                _novelState.novelTextResponse!.seriesNavigation?.nextNovel,
-              ),
-              if (Platform.isAndroid)
-                ListTile(
-                  title: Text(I18n.of(dialogContext).export),
-                  leading: const Icon(FluentIcons.folder_open),
-                  onPressed: () {
-                    _export();
-                  },
-                ),
-              ListTile(
-                title: Text(I18n.of(dialogContext).setting),
-                leading: const Icon(FluentIcons.settings),
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  _showSettings(context);
-                },
-              ),
-              ListTile(
-                title: Text(I18n.of(dialogContext).share),
-                leading: const Icon(FluentIcons.share),
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  final box = context.findRenderObject() as RenderBox?;
-                  final pos = box != null
-                      ? box.localToGlobal(Offset.zero) & box.size
-                      : null;
-                  final link =
-                      "https://www.pixiv.net/novel/show.php?id=${widget.id}";
-                  SharePlus.instance.share(
-                    ShareParams(text: link, sharePositionOrigin: pos),
-                  );
-                },
-              ),
-            ],
-          ),
-          actions: [
-            Button(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(I18n.of(dialogContext).cancel),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   Widget buildListTile(BuildContext dialogContext, PrevNovel? series) {
     if (series == null) return const ListTile(title: Text("no more"));
     return ListTile(
@@ -725,6 +752,16 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
       File(fileInAllPath).writeAsStringSync(data);
       LPrinter.d("path: $filePath");
       BotToast.showText(text: "export ${filePath}");
+    } else {
+      final data = _novelState.novelTextResponse!.text;
+      final fileName = "${_novelState.novel!.title.trim().toLegal()}.txt";
+      final saved = await DocumentPlugin.openSave(
+        Uint8List.fromList(utf8.encode(data)),
+        fileName,
+      );
+      if (saved == true) {
+        BotToast.showText(text: "export success");
+      }
     }
   }
 }
