@@ -371,7 +371,12 @@ class NovelSpansGenerator {
         children: [PixivImageSpan(trueId, targetIndex, key, illust)],
         recognizer: TapGestureRecognizer()
           ..onTap = () {
-            Leader.push(context, IllustLightingPage(id: trueId));
+            Leader.push(
+              context,
+              IllustLightingPage(id: trueId),
+              icon: const Icon(FluentIcons.picture),
+              title: Text(trueId.toString()),
+            );
           },
       );
     } else if (data.type == NovelSpansType.uploadedImage) {

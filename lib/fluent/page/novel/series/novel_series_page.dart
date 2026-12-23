@@ -137,6 +137,8 @@ class NovelSeriesPage extends HookConsumerWidget {
                   Leader.push(
                     context,
                     NovelUsersPage(id: data.novelSeriesDetail.user.id),
+                    icon: const Icon(FluentIcons.contact),
+                    title: Text(data.novelSeriesDetail.user.name),
                   );
                 },
               ),
@@ -249,6 +251,8 @@ class NovelSeriesPage extends HookConsumerWidget {
                                 Leader.push(
                                   context,
                                   NovelViewerPage(id: data.novels.last.id),
+                                  icon: const Icon(FluentIcons.reading_mode),
+                                  title: Text(data.novels.last.title),
                                 );
                               },
                               child: Text(I18n.of(context).view_the_latest),

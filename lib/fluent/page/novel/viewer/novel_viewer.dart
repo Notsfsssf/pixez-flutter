@@ -270,6 +270,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
             Leader.push(
               context,
               CommentPage(id: widget.id, type: CommentArtWorkType.NOVEL),
+              icon: const Icon(FluentIcons.comment),
+              title: Text(I18n.of(context).view_comment),
             );
           },
           child: Text(
@@ -313,6 +315,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
                   Leader.push(
                     context,
                     NovelSeriesPage(_novelState.novel!.series.id!),
+                    icon: const Icon(FluentIcons.reading_mode),
+                    title: Text(_novelState.novel!.series.title ?? ''),
                   );
                 },
                 child: Text(
@@ -367,6 +371,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
               Leader.push(
                 context,
                 CommentPage(id: widget.id, type: CommentArtWorkType.NOVEL),
+                icon: const Icon(FluentIcons.comment),
+                title: Text(I18n.of(context).view_comment),
               );
             },
             child: Text(
@@ -506,6 +512,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
             word: f.name,
             translatedName: f.translatedName ?? "",
           ),
+          icon: const Icon(FluentIcons.search),
+          title: Text(f.name),
         );
       },
       child: RichText(
@@ -564,6 +572,8 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
                 Leader.push(
                   context,
                   NovelUsersPage(id: _novelState.novel!.user.id),
+                  icon: const Icon(FluentIcons.contact),
+                  title: Text(_novelState.novel!.user.name),
                 );
               },
             ),
