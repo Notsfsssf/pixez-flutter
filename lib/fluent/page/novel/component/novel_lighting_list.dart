@@ -130,10 +130,11 @@ class _NovelLightingListState extends ConsumerState<NovelLightingList> {
               );
             },
             child: Card(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
                   Expanded(
                     flex: 5,
                     child: Row(
@@ -237,20 +238,18 @@ class _NovelLightingListState extends ConsumerState<NovelLightingList> {
                       ],
                     ),
                   ),
-                  Expanded(
-                    flex: 1,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.max,
-                      children: [
-                        NovelBookmarkButton(novel: novel),
-                        Text(
-                          '${novel.totalBookmarks}',
-                          style: typography.caption,
-                        ),
-                      ],
-                    ),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      NovelBookmarkButton(novel: novel),
+                      Text(
+                        '${novel.totalBookmarks}',
+                        style: typography.caption,
+                      ),
+                    ],
                   ),
                 ],
+              ),
               ),
             ),
           ),

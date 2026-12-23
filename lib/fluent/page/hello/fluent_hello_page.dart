@@ -20,7 +20,8 @@ import 'package:pixez/fluent/page/hello/setting/setting_page.dart';
 import 'package:pixez/fluent/page/login/login_page.dart';
 import 'package:pixez/fluent/page/novel/bookmark/novel_bookmark_page.dart';
 import 'package:pixez/fluent/page/novel/history/novel_history_page.dart';
-import 'package:pixez/fluent/page/novel/new/novel_new_page.dart';
+import 'package:pixez/fluent/page/novel/new/novel_new_list.dart';
+import 'package:pixez/fluent/page/novel/new/novel_watch_list.dart';
 import 'package:pixez/fluent/page/novel/rank/novel_rank_page.dart';
 import 'package:pixez/fluent/page/novel/recom/novel_recom_page.dart';
 import 'package:pixez/fluent/page/preview/preview_page.dart';
@@ -115,7 +116,8 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
             ),
           ],
         ),
-        if (showNovelInNav && account != null) ..._buildNovelNavItems(context),
+        if (showNovelInNav && account != null)
+          ..._buildNovelNavItems(context, account),
       ],
       footerItems: [
         PaneItem(
@@ -147,7 +149,10 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
     );
   }
 
-  List<NavigationPaneItem> _buildNovelNavItems(BuildContext context) {
+  List<NavigationPaneItem> _buildNovelNavItems(
+    BuildContext context,
+    AccountPersist account,
+  ) {
     final i18n = I18n.of(context);
     return [
       PaneItemSeparator(),
@@ -168,12 +173,22 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
           _buildNovelPaneItem(
             icon: FluentIcons.news,
             title: i18n.news,
-            body: NovelNewPage(),
+            body: const NovelNewList(),
           ),
           _buildNovelPaneItem(
             icon: FluentIcons.bookmarks,
             title: i18n.bookmark,
             body: NovelBookmarkPage(),
+          ),
+          _buildNovelPaneItem(
+            icon: FluentIcons.reading_mode,
+            title: i18n.watchlist,
+            body: const NovelWatchList(),
+          ),
+          _buildNovelPaneItem(
+            icon: FluentIcons.follow_user,
+            title: i18n.follow,
+            body: FollowList(id: int.parse(account.userId), isNovel: true),
           ),
           _buildNovelPaneItem(
             icon: FluentIcons.history,
