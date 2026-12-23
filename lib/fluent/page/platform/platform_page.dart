@@ -131,38 +131,37 @@ class _PlatformPageStateWindow extends ConsumerState<PlatformPage> {
               //   ),
               // ),
             ),
-            // TODO: Windows.Storage.StorageFolder.CreateFileAsync 不支持文件名包含目录分隔符，先禁用这个选项
-            // ListTile(
-            //   leading: Icon(FluentIcons.folder),
-            //   title: Text(I18n.of(context).separate_folder),
-            //   subtitle: Text(I18n.of(context).separate_folder_message),
-            //   trailing: ToggleSwitch(
-            //     checked: userSetting.singleFolder,
-            //     onChanged: (bool value) async {
-            //       if (value) {
-            //         displayInfoBar(context,
-            //             builder: (context, VoidCallback) => InfoBar(
-            //                   title: Text('可能会造成保存等待时间过长'),
-            //                 ));
-            //       }
-            //       await ref
-            //           .read(userSettingProvider.notifier)
-            //           .setSingleFolder(value);
-            //     },
-            //   ),
-            // ),
-            // ListTile(
-            //   leading: Icon(FluentIcons.folder_open),
-            //   title: Text("Sanity Single Folder"),
-            //   trailing: ToggleSwitch(
-            //     checked: userSetting.overSanityLevelFolder,
-            //     onChanged: (bool value) async {
-            //       await ref
-            //           .read(userSettingProvider.notifier)
-            //           .setOverSanityLevelFolder(value);
-            //     },
-            //   ),
-            // ),
+            ListTile(
+              leading: Icon(FluentIcons.folder),
+              title: Text(I18n.of(context).separate_folder),
+              subtitle: Text(I18n.of(context).separate_folder_message),
+              trailing: ToggleSwitch(
+                checked: userSetting.singleFolder,
+                onChanged: (bool value) async {
+                  if (value) {
+                    displayInfoBar(context,
+                        builder: (context, VoidCallback) => InfoBar(
+                              title: Text('可能会造成保存等待时间过长'),
+                            ));
+                  }
+                  await ref
+                      .read(userSettingProvider.notifier)
+                      .setSingleFolder(value);
+                },
+              ),
+            ),
+            ListTile(
+              leading: Icon(FluentIcons.folder_open),
+              title: Text("Sanity Single Folder"),
+              trailing: ToggleSwitch(
+                checked: userSetting.overSanityLevelFolder,
+                onChanged: (bool value) async {
+                  await ref
+                      .read(userSettingProvider.notifier)
+                      .setOverSanityLevelFolder(value);
+                },
+              ),
+            ),
           ],
         ),
       ),
