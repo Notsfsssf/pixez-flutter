@@ -54,6 +54,7 @@ class _BookmarkPageState extends ConsumerState<BookmarkPage>
     with AutomaticKeepAliveClientMixin {
   late LightSource futureGet;
   String restrict = 'public';
+  String? currentTag;
   late ScrollController _scrollController;
   late StreamSubscription<String> subscription;
 
@@ -124,7 +125,7 @@ class _BookmarkPageState extends ConsumerState<BookmarkPage>
                     futureGet: (bool e) => apiClient.getBookmarksIllust(
                       widget.id,
                       restrict = 'public',
-                      null,
+                      currentTag,
                     ),
                   );
                 });
@@ -134,7 +135,7 @@ class _BookmarkPageState extends ConsumerState<BookmarkPage>
                     futureGet: (bool e) => apiClient.getBookmarksIllust(
                       widget.id,
                       restrict = 'private',
-                      null,
+                      currentTag,
                     ),
                   );
                 });
@@ -156,13 +157,27 @@ class _BookmarkPageState extends ConsumerState<BookmarkPage>
                 String? tag = result['tag'];
                 String restrict = result['restrict'];
                 setState(() {
+                  currentTag = tag;
                   futureGet = ApiForceSource(
                     futureGet: (bool e) =>
                         apiClient.getBookmarksIllust(widget.id, restrict, tag),
                   );
                 });
               },
-              icon: Icon(FluentIcons.sort),
+              icon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(FluentIcons.sort),
+                  if (currentTag != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8.0),
+                      child: Text(
+                        currentTag!,
+                        style: FluentTheme.of(context).typography.caption,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
@@ -181,6 +196,7 @@ class _BookmarkPageState extends ConsumerState<BookmarkPage>
       String? tag = result['tag'];
       String restrict = result['restrict'];
       setState(() {
+        currentTag = tag;
         futureGet = ApiForceSource(
           futureGet: (bool e) =>
               apiClient.getBookmarksIllust(widget.id, restrict, tag),
