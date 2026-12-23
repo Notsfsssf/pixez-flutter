@@ -198,17 +198,26 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   }
 
   Widget _buildHeaderBar(BuildContext context) {
+    final i18n = I18n.of(context);
     return PageHeader(
       title: Text(
-        _novelState.novelTextResponse!.text.length.toString(),
-        style: FluentTheme.of(context).typography.body,
+        _novelState.novel?.title ??
+            _novelState.novelTextResponse!.text.length.toString(),
+        style: FluentTheme.of(context).typography.subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       commandBar: CommandBar(
         mainAxisAlignment: MainAxisAlignment.end,
         primaryItems: [
-          CommandBarButton(
-            icon: NovelBookmarkButton(novel: _novelState.novel!),
-            onPressed: () {},
+          CommandBarBuilderItem(
+            builder: (context, mode, w) =>
+                NovelBookmarkButton(novel: _novelState.novel!),
+            wrappedItem: CommandBarButton(
+              icon: const Icon(FluentIcons.single_bookmark),
+              label: Text(i18n.bookmark),
+              onPressed: null,
+            ),
           ),
           CommandBarButton(
             icon: Icon(
@@ -219,7 +228,9 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
                 _novelState.positionBooked ? 225 : 120,
               ),
             ),
-            label: const Text(''),
+            label: Text(
+              _novelState.positionBooked ? i18n.delete : i18n.history,
+            ),
             onPressed: () {
               if (_novelState.positionBooked) {
                 _novelStore.deleteBookPosition();
@@ -230,6 +241,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
           ),
           CommandBarButton(
             icon: const Icon(FluentIcons.more),
+            label: Text(i18n.more),
             onPressed: () {
               _showMessage(context);
             },
