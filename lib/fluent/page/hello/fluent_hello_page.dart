@@ -18,7 +18,11 @@ import 'package:pixez/fluent/page/hello/ranking/rank_page.dart';
 import 'package:pixez/fluent/page/hello/recom/recom_spotlight_page.dart';
 import 'package:pixez/fluent/page/hello/setting/setting_page.dart';
 import 'package:pixez/fluent/page/login/login_page.dart';
-import 'package:pixez/fluent/page/novel/novel_page.dart';
+import 'package:pixez/fluent/page/novel/bookmark/novel_bookmark_page.dart';
+import 'package:pixez/fluent/page/novel/history/novel_history_page.dart';
+import 'package:pixez/fluent/page/novel/new/novel_new_page.dart';
+import 'package:pixez/fluent/page/novel/rank/novel_rank_page.dart';
+import 'package:pixez/fluent/page/novel/recom/novel_recom_page.dart';
 import 'package:pixez/fluent/page/preview/preview_page.dart';
 import 'package:pixez/fluent/page/user/bookmark/bookmark_page.dart';
 import 'package:pixez/fluent/page/user/users_page.dart';
@@ -111,12 +115,35 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
             ),
           ],
         ),
-        if (showNovelInNav)
+        if (showNovelInNav) ...[
+          PaneItemSeparator(),
+          PaneItemHeader(header: Text(I18n.of(context).novel)),
           PaneItem(
-            icon: const Icon(FluentIcons.plain_text),
-            title: Text(I18n.of(context).novel),
-            body: const NovelPage(),
+            icon: const Icon(FluentIcons.home),
+            title: Text(I18n.of(context).recommend),
+            body: account != null ? NovelRecomPage() : PreviewPage(),
           ),
+          PaneItem(
+            icon: const Icon(FluentIcons.trophy),
+            title: Text(I18n.of(context).rank),
+            body: NovelRankPage(),
+          ),
+          PaneItem(
+            icon: const Icon(FluentIcons.news),
+            title: Text(I18n.of(context).news),
+            body: account != null ? NovelNewPage() : PreviewPage(),
+          ),
+          PaneItem(
+            icon: const Icon(FluentIcons.bookmarks),
+            title: Text(I18n.of(context).bookmark),
+            body: account != null ? NovelBookmarkPage() : PreviewPage(),
+          ),
+          PaneItem(
+            icon: const Icon(FluentIcons.history),
+            title: Text(I18n.of(context).history),
+            body: NovelHistory(),
+          ),
+        ],
       ],
       footerItems: [
         PaneItem(
