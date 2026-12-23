@@ -98,6 +98,7 @@ class NetworkReloadMessage {
 class Fetcher {
   BuildContext? context;
   List<TaskBean> queue = [];
+  final Set<String> _retryingUrls = {};
   ReceivePort receivePort = ReceivePort();
   SendPort? sendPortToChild;
   Isolate? isolate;
@@ -190,11 +191,51 @@ class Fetcher {
       host: appContainer.read(splashStoreProvider).host,
       savePath: (await getTemporaryDirectory()).path,
     );
-    queue.add(taskBean);
+    if (queue.every((element) => element.url != url)) {
+      queue.add(taskBean);
+    }
     nextJob();
   }
 
   List<String> urlPool = [];
+
+  Future<bool> retryTask(TaskPersist task) async {
+    if (!_retryingUrls.add(task.url)) return false;
+    try {
+      await taskPersistProvider.open();
+      final persisted = await taskPersistProvider.getAccount(task.url);
+      return await _retryPersisted(persisted);
+    } finally {
+      _retryingUrls.remove(task.url);
+    }
+  }
+
+  Future<int> retryTasks(int status) async {
+    await taskPersistProvider.open();
+    final results = await taskPersistProvider.getAllAccount();
+    var count = 0;
+    for (final task in results.where((element) => element.status == status)) {
+      if (!_retryingUrls.add(task.url)) continue;
+      try {
+        if (await _retryPersisted(task)) count++;
+      } finally {
+        _retryingUrls.remove(task.url);
+      }
+    }
+    LPrinter.d("retry $count tasks with status $status");
+    return count;
+  }
+
+  Future<bool> _retryPersisted(TaskPersist? persisted) async {
+    if (persisted == null || persisted.status == 2) return false;
+    if (urlPool.contains(persisted.url)) return false;
+    if (queue.any((element) => element.url == persisted.url)) return false;
+    persisted.status = 0;
+    await taskPersistProvider.update(persisted);
+    jobMaps.remove(persisted.url);
+    await save(persisted.url, persisted.toIllusts(), persisted.fileName);
+    return true;
+  }
 
   nextJob() {
     if (queue.isNotEmpty &&
