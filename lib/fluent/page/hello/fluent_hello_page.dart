@@ -67,8 +67,9 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
     );
     final account = ref.watch(accountStoreProvider).now;
     final isTop = ref.watch(userSettingProvider.select((s) => s.isTopMode));
-    final showNovelInNav =
-        ref.watch(userSettingProvider.select((s) => s.novelInNav));
+    final showNovelInNav = ref.watch(
+      userSettingProvider.select((s) => s.novelInNav),
+    );
     // Pixiv UWP 样式
     return NavigationFramework(
       initIndex: initIndex,
@@ -156,20 +157,20 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
     final i18n = I18n.of(context);
     return [
       PaneItemSeparator(),
+      _buildNovelPaneItem(
+        icon: FluentIcons.library,
+        title: i18n.novel,
+        body: NovelRecomPage(),
+      ),
+      _buildNovelPaneItem(
+        icon: FluentIcons.trophy,
+        title: i18n.rank,
+        body: NovelRankPage(),
+      ),
       PaneItemExpander(
-        icon: const Icon(FluentIcons.plain_text),
-        title: Text(i18n.novel),
+        icon: const Icon(FluentIcons.bookmarks),
+        title: Text(I18n.of(context).quick_view),
         items: [
-          _buildNovelPaneItem(
-            icon: FluentIcons.home,
-            title: i18n.recommend,
-            body: NovelRecomPage(),
-          ),
-          _buildNovelPaneItem(
-            icon: FluentIcons.trophy,
-            title: i18n.rank,
-            body: NovelRankPage(),
-          ),
           _buildNovelPaneItem(
             icon: FluentIcons.news,
             title: i18n.news,
@@ -205,11 +206,7 @@ class _FluentHelloPageState extends ConsumerState<FluentHelloPage> {
     required String title,
     required Widget body,
   }) {
-    return PaneItem(
-      icon: Icon(icon),
-      title: Text(title),
-      body: body,
-    );
+    return PaneItem(icon: Icon(icon), title: Text(title), body: body);
   }
 
   Widget _buildHeader(bool isLogin) {
