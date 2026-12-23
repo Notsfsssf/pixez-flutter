@@ -220,12 +220,15 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
             ),
           ),
           CommandBarButton(
-            icon: Icon(
-              FluentIcons.history,
-              color: FluentTheme.of(
-                context,
-              ).typography.body!.color!.withAlpha(
-                _novelState.positionBooked ? 225 : 120,
+            icon: Tooltip(
+              message: _novelState.positionBooked ? i18n.delete : i18n.history,
+              child: Icon(
+                FluentIcons.history,
+                color: FluentTheme.of(
+                  context,
+                ).typography.body!.color!.withAlpha(
+                  _novelState.positionBooked ? 225 : 120,
+                ),
               ),
             ),
             label: Text(
@@ -240,7 +243,10 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
             },
           ),
           CommandBarButton(
-            icon: const Icon(FluentIcons.more),
+            icon: Tooltip(
+              message: i18n.more,
+              child: const Icon(FluentIcons.more),
+            ),
             label: Text(i18n.more),
             onPressed: () {
               _showMessage(context);
