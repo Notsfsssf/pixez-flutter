@@ -317,18 +317,24 @@ class _UsersPageState extends ConsumerState<UsersPage>
         color: FluentTheme.of(context).cardColor,
         width: constraints.maxWidth,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               NullHero(
                 tag: userState.user?.name ?? "" + widget.heroTag.toString(),
                 child: Text(
                   userState.user?.name ?? "",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: FluentTheme.of(context).typography.subtitle,
                 ),
               ),
-              IconButton(
+              HyperlinkButton(
+                style: ButtonStyle(
+                  padding: WidgetStateProperty.all(EdgeInsets.zero),
+                ),
                 onPressed: () {
                   Leader.push(
                     context,
@@ -342,10 +348,12 @@ class _UsersPageState extends ConsumerState<UsersPage>
                     title: Text(I18n.of(context).followed),
                   );
                 },
-                icon: Text(
+                child: Text(
                   userState.userDetail == null
                       ? ""
                       : '${userState.userDetail!.profile.total_follow_users} ${I18n.of(context).follow}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: FluentTheme.of(context).typography.caption,
                 ),
               ),
