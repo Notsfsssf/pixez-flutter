@@ -2,17 +2,17 @@ name: Build Windows
 
 on:
   push:
-  pull_request: 
+  pull_request:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Build Windows
-    runs-on: windows-2022
+  version:
+    name: Calculate Version
+    runs-on: ubuntu-latest
     outputs:
-      binary-artifact: ${{ steps.binary-artifact.outputs.artifact-url }}
-      msix-conclusion: ${{ steps.msix-artifact.conclusion }}
-      installer-conclusion: ${{ steps.installer-artifact.conclusion }}
+      majorMinorPatch: ${{ steps.gitversion.outputs.majorMinorPatch }}
+      buildMetaData: ${{ steps.gitversion.outputs.buildMetaData }}
+      assemblySemVer: ${{ steps.gitversion.outputs.assemblySemVer }}
     steps:
       - name: 签出仓库
         uses: actions/checkout@v7
@@ -32,8 +32,45 @@ jobs:
             assembly-versioning-scheme=MajorMinorPatchTag
             assembly-file-versioning-format="{Major}.{Minor}.{Patch}.{BuildMetaData ?? 0}"
 
+  build:
+    needs: version
+    name: Build Windows (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            artifact_arch: x86_64
+            runner: windows-2022
+          - arch: arm64
+            artifact_arch: arm64
+            runner: windows-11-arm
+    steps:
+      - name: 签出仓库
+        uses: actions/checkout@v7
+
       - name: 初始化 mise
+        if: matrix.arch == 'x64'
         uses: jdx/mise-action@v5
+
+      - name: 初始化 Flutter SDK (ARM64)
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        env:
+          FLUTTER_HOST_ARCH: arm64
+        run: |-
+          $match = Select-String -Path mise.toml -Pattern 'flutter\s*=\s*"([^"]+)"'
+          if (-not $match) { throw 'Failed to read flutter version from mise.toml' }
+          $flutterVersion = $match.Matches[0].Groups[1].Value
+          $flutterDir = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --branch $flutterVersion --depth 1 https://github.com/flutter/flutter.git $flutterDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$flutterDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "$flutterDir\bin\flutter.bat" --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$flutterDir\bin\flutter.bat" precache --windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 初始化 Rust 工具链
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -54,15 +91,15 @@ jobs:
           flutter build windows `
             --release `
             --no-pub `
-            --build-name=${{ steps.gitversion.outputs.majorMinorPatch }} `
-            --build-number=${{ steps.gitversion.outputs.buildMetaData || '0' }}
+            --build-name=${{ needs.version.outputs.majorMinorPatch }} `
+            --build-number=${{ needs.version.outputs.buildMetaData || '0' }}
 
       - name: 上传产物
         id: binary-artifact
         uses: actions/upload-artifact@v7
         with:
-          name: windows-x86_64-release
-          path: build/windows/x64/runner/Release/**/*
+          name: windows-${{ matrix.artifact_arch }}-release
+          path: build/windows/${{ matrix.arch }}/runner/Release/**/*
           if-no-files-found: error
           compression-level: 9
 
@@ -103,7 +140,9 @@ jobs:
           CERTIFICATE_PATH: ${{ steps.restore-cert.outputs.CERTIFICATE_PATH }}
           CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
           CERTIFICATE_SUBJECT: ${{ steps.restore-cert.outputs.CERTIFICATE_SUBJECT }}
-          MSIX_VERSION: ${{ steps.gitversion.outputs.assemblySemVer }}
+          MSIX_VERSION: ${{ needs.version.outputs.assemblySemVer }}
+          MSIX_ARCHITECTURE: ${{ matrix.arch }}
+          MSIX_OUTPUT_NAME: windows-${{ matrix.artifact_arch }}-release
         run: |-
           dart run create_msix.dart
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -113,8 +152,8 @@ jobs:
         if: steps.msix.conclusion == 'success'
         uses: actions/upload-artifact@v7
         with:
-          name: windows-x86_64-release.msix
-          path: build/windows/x64/runner/Release/windows-x86_64-release.msix
+          name: windows-${{ matrix.artifact_arch }}-release.msix
+          path: build/windows/${{ matrix.arch }}/runner/Release/windows-${{ matrix.artifact_arch }}-release.msix
           if-no-files-found: error
           compression-level: 9
 
@@ -123,15 +162,15 @@ jobs:
         if: steps.msix.conclusion == 'success'
         uses: frg2089/MsixInstaller@v2
         with:
-          msix: build/windows/x64/runner/Release/windows-x86_64-release.msix
-          name: windows-x86_64-release.msix
+          msix: build/windows/${{ matrix.arch }}/runner/Release/windows-${{ matrix.artifact_arch }}-release.msix
+          name: windows-${{ matrix.artifact_arch }}-release.msix
 
       - name: 上传 MSIX 安装器
         id: installer-artifact
         if: steps.installer.conclusion == 'success'
         uses: actions/upload-artifact@v7
         with:
-          name: windows-x86_64-release.msix.exe
+          name: windows-${{ matrix.artifact_arch }}-release.msix.exe
           path: ${{ steps.installer.outputs.path }}
           if-no-files-found: error
           compression-level: 9
@@ -142,10 +181,10 @@ jobs:
           CERTIFICATE_SUBJECT: ${{ steps.restore-cert.outputs.CERTIFICATE_SUBJECT }}
         shell: pwsh
         run: |-
-          Write-Output '### Windows 构建产物' >> $env:GITHUB_STEP_SUMMARY
+          Write-Output '### Windows (${{ matrix.arch }}) 构建产物' >> $env:GITHUB_STEP_SUMMARY
 
           if ($env:CERTIFICATE_SUBJECT) {
-            Write-Output "Publisher: $env:CERTIFICATE_SUBJECT" >> $env:GITHUB_STEP_SUMMARY  
+            Write-Output "Publisher: $env:CERTIFICATE_SUBJECT" >> $env:GITHUB_STEP_SUMMARY
           }
 
           Write-Output '|File|SHA256|' >> $env:GITHUB_STEP_SUMMARY
@@ -153,11 +192,11 @@ jobs:
           Write-Output "|[binary](${{ steps.binary-artifact.outputs.artifact-url }})|${{ steps.binary-artifact.outputs.artifact-digest }}|" >> $env:GITHUB_STEP_SUMMARY
 
           if ('${{ steps.msix-artifact.conclusion }}' -eq 'success') {
-            Write-Output "|[msix](${{ steps.msix-artifact.outputs.artifact-url }})|${{ steps.msix-artifact.outputs.artifact-digest }}|" >> $env:GITHUB_STEP_SUMMARY  
+            Write-Output "|[msix](${{ steps.msix-artifact.outputs.artifact-url }})|${{ steps.msix-artifact.outputs.artifact-digest }}|" >> $env:GITHUB_STEP_SUMMARY
           }
 
           if ('${{ steps.installer-artifact.conclusion }}' -eq 'success') {
-            Write-Output "|[installer](${{ steps.installer-artifact.outputs.artifact-url }})|${{ steps.installer-artifact.outputs.artifact-digest }}|" >> $env:GITHUB_STEP_SUMMARY  
+            Write-Output "|[installer](${{ steps.installer-artifact.outputs.artifact-url }})|${{ steps.installer-artifact.outputs.artifact-digest }}|" >> $env:GITHUB_STEP_SUMMARY
           }
 
           if ('${{ steps.msix-artifact.conclusion }}' -eq 'success') {
@@ -169,7 +208,7 @@ jobs:
   publish:
     needs: build
     name: 发布
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.build.outputs.binary-artifact != '' }}
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: write
       discussions: write
@@ -178,26 +217,26 @@ jobs:
       - name: 签出仓库
         uses: actions/checkout@v7
 
-      - name: Download Loose Artifact
+      - name: Download Loose Artifact (x64)
         uses: actions/download-artifact@v8
         with:
           name: windows-x86_64-release
           path: artifacts
           skip-decompress: true
-          
-      - name: Download a Msix Artifact
-        if: needs.build.outputs.msix-conclusion == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-x86_64-release.msix
-          path: artifacts
 
-      - name: Download a Msix Installer Artifact
-        if: needs.build.outputs.installer-conclusion == 'success'
+      - name: Download Loose Artifact (arm64)
         uses: actions/download-artifact@v8
         with:
-          name: windows-x86_64-release.msix.exe
+          name: windows-arm64-release
           path: artifacts
+          skip-decompress: true
+
+      - name: Download MSIX & Installer Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: windows-*.msix*
+          path: artifacts
+          merge-multiple: true
 
       - name: Release
         uses: softprops/action-gh-release@v3
