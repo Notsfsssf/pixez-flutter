@@ -304,7 +304,10 @@ class SaveStore {
     int index, {
     bool redo = false,
   }) async {
-    if (Platform.isAndroid || Platform.isWindows || Platform.isLinux) {
+    if (Platform.isAndroid ||
+        Platform.isWindows ||
+        Platform.isLinux ||
+        Platform.isMacOS) {
       try {
         String targetFileName = applySingleFolder(illusts, fileName);
         final isExist = await DocumentPlugin.exist(targetFileName);
@@ -331,7 +334,8 @@ class SaveStore {
     if (Platform.isAndroid ||
         Platform.isIOS ||
         Platform.isWindows ||
-        Platform.isLinux) {
+        Platform.isLinux ||
+        Platform.isMacOS) {
       try {
         String overFileName = fileName;
         if (userSetting.singleFolder) {

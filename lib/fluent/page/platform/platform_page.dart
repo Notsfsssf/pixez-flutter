@@ -11,7 +11,7 @@ import 'package:pixez/store/user_setting.dart';
 class PlatformPage extends ConsumerStatefulWidget {
   @override
   ConsumerState<PlatformPage> createState() {
-    if (Platform.isWindows || Platform.isLinux)
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
       return _PlatformPageStateWindow();
     throw UnimplementedError();
   }
@@ -53,7 +53,7 @@ class _PlatformPageStateWindow extends ConsumerState<PlatformPage> {
             ? Text("For Windows", style: TextStyle(color: Colors.blue))
             : Platform.isLinux
             ? Text("For Linux", style: TextStyle(color: Colors.orange))
-            : null,
+            : const Text("For macOS"),
       ),
       content: SingleChildScrollView(
         child: Column(
