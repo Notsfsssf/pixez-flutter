@@ -300,7 +300,7 @@
   "automatically_bookmark_when_downloading": "下载时自动收藏",
   "footer_loading": "加载中...",
   "successed": "加载成功",
-  "reply_to": "回复给",
+  "reply_to": "给 {parentName} 回复",
   "show_feed_ai_badge": "显示列表中的AI生成标记",
   "illust_detail_save_skip_confirm": "插画作品页保存时跳过确认",
   "secure_window": "禁用屏幕抓取",

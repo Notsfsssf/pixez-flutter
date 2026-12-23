@@ -294,7 +294,7 @@
   "automatically_bookmark_when_downloading": "İndirirken otomatik olarak favorilere ekle",
   "footer_loading": "Yükleniyor...",
   "successed": "Başarılı",
-  "reply_to": "Yanıtla",
+  "reply_to": "Yanıtla: {parentName}",
   "show_feed_ai_badge": "Akışta AI etiketini göster",
   "illust_detail_save_skip_confirm": "Detay sayfasında kaydederken onay penceresini atla",
   "secure_window": "Güvenli ekran",

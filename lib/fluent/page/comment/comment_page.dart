@@ -154,6 +154,10 @@ class _CommentPageState extends ConsumerState<CommentPage> {
   Widget build(BuildContext context) {
     final commentState = ref.watch(_provider);
     final mute = ref.watch(muteStoreProvider);
+    final parentName = parentCommentName;
+    final replyLabel = parentName == null
+        ? I18n.of(context).reply
+        : I18n.of(context).reply_to(parentName);
     return ScaffoldPage(
       header: PageHeader(title: Text(I18n.of(context).view_comment)),
       content: SafeArea(
@@ -383,8 +387,7 @@ class _CommentPageState extends ConsumerState<CommentPage> {
                               right: 8.0,
                             ),
                             child: InfoLabel(
-                              label:
-                                  "Reply to ${parentCommentName == null ? "illust" : parentCommentName}",
+                              label: replyLabel,
                               child: TextBox(
                                 controller: _editController,
                                 suffix: IconButton(

@@ -300,7 +300,7 @@
   "automatically_bookmark_when_downloading": "Automatically bookmark when downloading",
   "footer_loading": "Loading...",
   "successed": "Successed",
-  "reply_to": "Reply to",
+  "reply_to": "Reply to {parentName}",
   "show_feed_ai_badge": "Show feed AI badge",
   "illust_detail_save_skip_confirm": "Skip confirmation when saving on details page",
   "secure_window": "Secure window",

@@ -294,7 +294,7 @@
   "automatically_bookmark_when_downloading": "Автоматически добавлять в закладки при скачивании",
   "footer_loading": "Загрузка...",
   "successed": "Завершено",
-  "reply_to": "Ответить",
+  "reply_to": "Ответ для {parentName}",
   "show_feed_ai_badge": "Показывать значок ленты ИИ",
   "illust_detail_save_skip_confirm": "Пропустить подтверждение при сохранении на странице информации",
   "secure_window": "Защищённое окно",

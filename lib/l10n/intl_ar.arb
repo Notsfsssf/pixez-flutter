@@ -264,7 +264,7 @@
   "automatically_bookmark_when_downloading": "الإضافة إلى الإشارات المرجعية تلقائيًا عند التنزيل",
   "footer_loading": "جارٍ التحميل...",
   "successed": "تم بنجاح",
-  "reply_to": "الرد على",
+  "reply_to": "الرد على {parentName}",
   "show_feed_ai_badge": "إظهار شارة الذكاء الاصطناعي في الخلاصة",
   "illust_detail_save_skip_confirm": "تخطي التأكيد عند الحفظ من صفحة التفاصيل",
   "secure_window": "نافذة آمنة",
