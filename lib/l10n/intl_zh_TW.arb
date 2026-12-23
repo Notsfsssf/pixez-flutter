@@ -296,7 +296,7 @@
   "automatically_bookmark_when_downloading": "下載時自動收藏",
   "footer_loading": "載入中...",
   "successed": "載入成功",
-  "reply_to": "回覆給",
+  "reply_to": "回覆給 {parentName}",
   "show_feed_ai_badge": "顯示動態清單中的AI生成標記",
   "illust_detail_save_skip_confirm": "插畫作品頁儲存時跳過確認",
   "secure_window": "停用螢幕擷取",

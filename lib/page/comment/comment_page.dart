@@ -186,7 +186,7 @@ class _CommentPageState extends ConsumerState<CommentPage> {
     final parentName = parentCommentName;
     final replyLabel = parentName == null
         ? I18n.of(context).reply
-        : "${I18n.of(context).reply_to.trimRight()} $parentName";
+        : I18n.of(context).reply_to(parentName);
     return Container(
       child: Scaffold(
         appBar: AppBar(title: Text('${I18n.of(context).view_comment}')),

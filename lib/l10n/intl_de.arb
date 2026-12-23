@@ -294,7 +294,7 @@
   "automatically_bookmark_when_downloading": "Beim Download automatisch den Favoriten hinzufügen",
   "footer_loading": "Lädt...",
   "successed": "Erfolgreich",
-  "reply_to": "Antwort an",
+  "reply_to": "Antwort an {parentName}",
   "show_feed_ai_badge": "KI-Badge im Feed anzeigen",
   "illust_detail_save_skip_confirm": "Bestätigung beim Speichern auf Detailseite überspringen",
   "secure_window": "Sicheres Fenster",

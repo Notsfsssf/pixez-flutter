@@ -294,7 +294,7 @@
   "automatically_bookmark_when_downloading": "Tự động đánh dấu khi tải xuống",
   "footer_loading": "Đang tải...",
   "successed": "Thành công",
-  "reply_to": "Phản hồi",
+  "reply_to": "Phản hồi {parentName}",
   "show_feed_ai_badge": "Hiện thị nhãn dãn sản phẩm làm từ AI (nên bật để đỡ tốn mắt)",
   "illust_detail_save_skip_confirm": "Bỏ quả bước xác nhận khi lưu trong khi xem chi tiết",
   "secure_window": "Màn hình bảo mật",

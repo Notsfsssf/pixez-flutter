@@ -294,7 +294,7 @@
   "automatically_bookmark_when_downloading": "Tandai secara otomatis saat mengunduh",
   "footer_loading": "Memuat...",
   "successed": "Berhasil",
-  "reply_to": "Balas ke",
+  "reply_to": "Balas ke {parentName}",
   "show_feed_ai_badge": "Tampilkan lencana AI umpan",
   "illust_detail_save_skip_confirm": "Lewati konfirmasi saat menyimpan pada halaman detail",
   "secure_window": "Jendela aman",

@@ -157,7 +157,7 @@ class _CommentPageState extends ConsumerState<CommentPage> {
     final parentName = parentCommentName;
     final replyLabel = parentName == null
         ? I18n.of(context).reply
-        : "${I18n.of(context).reply_to.trimRight()} $parentName";
+        : I18n.of(context).reply_to(parentName);
     return ScaffoldPage(
       header: PageHeader(title: Text(I18n.of(context).view_comment)),
       content: SafeArea(

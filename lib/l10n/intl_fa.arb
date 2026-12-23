@@ -263,7 +263,7 @@
   "automatically_bookmark_when_downloading": "نشانک‌گذاری خودکار هنگام دانلود",
   "footer_loading": "در حال بارگذاری…",
   "successed": "موفقیت‌آمیز",
-  "reply_to": "پاسخ به",
+  "reply_to": "پاسخ به {parentName}",
   "show_feed_ai_badge": "نمایش نشان AI در فید",
   "illust_detail_save_skip_confirm": "صرف‌نظر از تأیید هنگام ذخیره در صفحه جزئیات",
   "secure_window": "پنجره امن",
