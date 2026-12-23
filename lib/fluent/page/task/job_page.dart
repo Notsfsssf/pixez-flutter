@@ -522,7 +522,8 @@ class _JobPageState extends ConsumerState<JobPage>
     fetcher.queue.removeWhere((element) => element.url == persist.url);
     if (!mounted) return;
     setState(() {
-      _list.removeWhere((element) => element.id == persist.id);
+      _list.removeWhere((element) =>
+          id != null ? element.id == id : element.url == persist.url);
     });
   }
 
