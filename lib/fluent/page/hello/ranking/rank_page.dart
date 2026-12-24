@@ -17,34 +17,25 @@
 import 'dart:async';
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/hello/ranking/rank_store.dart';
 import 'package:pixez/fluent/page/hello/ranking/ranking_mode/rank_mode_page.dart';
+import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class RankPage extends StatefulWidget {
+class RankPage extends ConsumerStatefulWidget {
   const RankPage({super.key});
 
   @override
   _RankPageState createState() => _RankPageState();
 }
 
-class _RankPageState extends State<RankPage>
+class _RankPageState extends ConsumerState<RankPage>
     with AutomaticKeepAliveClientMixin {
-  late RankStore rankStore;
-  final modeList = [
-    "day",
-    "day_male",
-    "day_female",
-    "week_original",
-    "week_rookie",
-    "week",
-    "month",
-    "day_r18",
-    "week_r18",
-    "week_r18g",
-  ];
+  // Must match the order of I18n mode_list and what RankStore saves.
+  List<String> get modeList =>
+      ref.read(rankStoreProvider.notifier).intialModeList;
   var boolList = Map<int, bool>();
   late DateTime nowDate;
   late StreamSubscription<String> subscription;
@@ -62,21 +53,22 @@ class _RankPageState extends State<RankPage>
   @override
   void initState() {
     nowDate = DateTime.now();
-    rankStore = RankStore()..init();
+    Future.microtask(() => ref.read(rankStoreProvider.notifier).init());
     int i = 0;
     modeList.forEach((element) {
       boolList[i] = false;
       i++;
     });
     super.initState();
-    subscription = topStore.topStream.listen((event) {
+    subscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "200") {
-        topStore.setTop((201 + index).toString());
+        ref.read(topStoreProvider).setTop((201 + index).toString());
       }
     });
 
     Future.delayed(Duration.zero, () {
-      if (rankStore.inChoice || rankStore.modeList.isEmpty) {
+      final rankState = ref.read(rankStoreProvider);
+      if (rankState.inChoice || rankState.modeList.isEmpty) {
         final rankListMean = I18n.of(context).mode_list.split(' ');
         _choicePage(context, rankListMean);
       }
@@ -108,82 +100,79 @@ class _RankPageState extends State<RankPage>
   Widget build(BuildContext context) {
     super.build(context);
     final rankListMean = I18n.of(context).mode_list.split(' ');
-    return Observer(
-      builder: (_) {
-        if (rankStore.inChoice) {
-          return Container(
-            child: Center(
-              child: FilledButton(
-                child: Text(I18n.of(context).choice_you_like),
-                onPressed: () => _choicePage(context, rankListMean),
-              ),
-            ),
-          );
+    final rankState = ref.watch(rankStoreProvider);
+    if (rankState.inChoice) {
+      return Container(
+        child: Center(
+          child: FilledButton(
+            child: Text(I18n.of(context).choice_you_like),
+            onPressed: () => _choicePage(context, rankListMean),
+          ),
+        ),
+      );
+    }
+    if (rankState.modeList.isNotEmpty) {
+      var list = I18n.of(context).mode_list.split(' ');
+      List<String> titles = [];
+      for (var i = 0; i < rankState.modeList.length; i++) {
+        int index = modeList.indexOf(rankState.modeList[i]);
+        if (index < 0) {
+          debugPrint(rankState.modeList[i] + ' is -1');
+          continue;
         }
-        if (rankStore.modeList.isNotEmpty) {
-          var list = I18n.of(context).mode_list.split(' ');
-          List<String> titles = [];
-          for (var i = 0; i < rankStore.modeList.length; i++) {
-            int index = modeList.indexOf(rankStore.modeList[i]);
-            if (index < 0) {
-              debugPrint(rankStore.modeList[i] + ' is -1');
-              continue;
-            }
-            titles.add(list[index]);
-          }
-          return NavigationView(
-            pane: NavigationPane(
-              header: IconButton(
-                icon: Icon(WindowsIcons.return_to_window),
-                onPressed: () {
-                  rankStore.reset();
-                  _choicePage(context, rankListMean);
-                },
-              ),
-              selected: index,
-              onChanged: (value) => setState(() => index = value),
-              displayMode: PaneDisplayMode.top,
-              items: [
-                for (int i = 0; i < titles.length; i++)
-                  PaneItem(
-                    icon: Icon(FluentIcons.context_menu),
-                    title: Text(titles[i]),
-                    body: RankModePage(
-                      date: dateTime,
-                      mode: rankStore.modeList[i],
-                      index: i,
-                    ),
-                  ),
-              ],
-              footerItems: [
-                PaneItemWidgetAdapter(
-                  child: CalendarDatePicker(
-                    initialStart: nowDateTime,
-                    onSelectionChanged: (value) {
-                      nowDateTime = value.selectedDates[0];
-                      this.dateTime = toRequestDate(nowDateTime);
-                    },
-                    locale: userSetting.locale,
-                    minDate: DateTime(2007, 8),
-                    //pixiv于2007年9月10日由上谷隆宏等人首次推出第一个测试版...
-                    maxDate: DateTime.now(),
-                  ),
+        titles.add(list[index]);
+      }
+      return NavigationView(
+        pane: NavigationPane(
+          header: IconButton(
+            icon: Icon(WindowsIcons.return_to_window),
+            onPressed: () {
+              ref.read(rankStoreProvider.notifier).reset();
+              _choicePage(context, rankListMean);
+            },
+          ),
+          selected: index,
+          onChanged: (value) => setState(() => index = value),
+          displayMode: PaneDisplayMode.top,
+          items: [
+            for (int i = 0; i < titles.length; i++)
+              PaneItem(
+                icon: Icon(FluentIcons.context_menu),
+                title: Text(titles[i]),
+                body: RankModePage(
+                  date: dateTime,
+                  mode: rankState.modeList[i],
+                  index: i,
                 ),
-              ],
-            ),
-          );
-        } else {
-          return Container(
-            child: Center(
-              child: FilledButton(
-                child: Text(I18n.of(context).choice_you_like),
-                onPressed: () => _choicePage(context, rankListMean),
+              ),
+          ],
+          footerItems: [
+            PaneItemWidgetAdapter(
+              child: CalendarDatePicker(
+                initialStart: nowDateTime,
+                onSelectionChanged: (value) {
+                  nowDateTime = value.selectedDates[0];
+                  this.dateTime = toRequestDate(nowDateTime);
+                },
+                locale: ref.watch(userSettingProvider.select((s) => s.locale)),
+                minDate: DateTime(2007, 8),
+                //pixiv于2007年9月10日由上谷隆宏等人首次推出第一个测试版...
+                maxDate: DateTime.now(),
               ),
             ),
-          );
-        }
-      },
-    );
+          ],
+        ),
+      );
+    } else {
+      return Container(
+        child: Center(
+          child: FilledButton(
+            child: Text(I18n.of(context).choice_you_like),
+            onPressed: () => _choicePage(context, rankListMean),
+          ),
+        ),
+      );
+    }
   }
 
   void _choicePage(BuildContext context, List<String> rankListMean) {
@@ -229,8 +218,8 @@ class _RankPageState extends State<RankPage>
           FilledButton(
             child: Text(I18n.of(context).ok),
             onPressed: () async {
-              await rankStore.saveChange(boolList);
-              rankStore.inChoice = false;
+              await ref.read(rankStoreProvider.notifier).saveChange(boolList);
+              ref.read(rankStoreProvider.notifier).setInChoice(false);
               Navigator.of(context).pop();
             },
           ),

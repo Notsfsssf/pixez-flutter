@@ -1,0 +1,22 @@
+name: pixez_custom_tab
+description: Android browser custom tabs for Pixez.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  url_launcher: ^6.3.2
+
+dev_dependencies:
+  pigeon: 30.0.4
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.perol.pixez.custom_tab
+        pluginClass: PixezCustomTabPlugin

@@ -17,7 +17,7 @@
 import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/comment_emoji_text.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/fluent/component/painter_avatar.dart';
@@ -25,59 +25,64 @@ import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/comment_response.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/comment/comment_page.dart';
 import 'package:pixez/page/comment/comment_store.dart';
 import 'package:pixez/fluent/page/report/report_items_page.dart';
+import 'package:pixez/store/mute_store.dart';
 
-class CommentPage extends StatefulWidget {
+class CommentPage extends ConsumerStatefulWidget {
   final int id;
   final bool isReplay;
   final int? pId;
   final String? name;
   final CommentArtWorkType type;
 
-  const CommentPage(
-      {Key? key,
-      required this.id,
-      this.isReplay = false,
-      this.pId,
-      this.name,
-      this.type = CommentArtWorkType.ILLUST})
-      : super(key: key);
+  const CommentPage({
+    Key? key,
+    required this.id,
+    this.isReplay = false,
+    this.pId,
+    this.name,
+    this.type = CommentArtWorkType.ILLUST,
+  }) : super(key: key);
 
   @override
   _CommentPageState createState() => _CommentPageState();
 }
 
-class _CommentPageState extends State<CommentPage> {
+class _CommentPageState extends ConsumerState<CommentPage> {
   late TextEditingController _editController;
   int? parentCommentId;
   String? parentCommentName;
   late EasyRefreshController easyRefreshController;
   late CommentStore _store;
 
+  CommentStoreProvider get _provider =>
+      commentStoreProvider(widget.id, widget.pId, widget.isReplay, widget.type);
+
   List<String> banList = [
     "bb8.news",
     "77k.live",
     "7mm.live",
     "p26w.com",
-    "33h.live"
+    "33h.live",
   ];
 
   @override
   void initState() {
+    super.initState();
     parentCommentId = widget.isReplay ? widget.pId : null;
     parentCommentName = widget.isReplay ? widget.name : null;
     _editController = TextEditingController();
     easyRefreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    _store = CommentStore(easyRefreshController, widget.id, widget.pId,
-        widget.isReplay, widget.type)
-      ..fetch();
-    super.initState();
+      controlFinishLoad: true,
+      controlFinishRefresh: true,
+    );
+    _store = ref.read(_provider.notifier);
+    _store.controller = easyRefreshController;
+    Future.microtask(() => _store.fetch());
   }
 
   @override
@@ -108,7 +113,10 @@ class _CommentPageState extends State<CommentPage> {
                     return;
                   }
                   String newText = text.replaceRange(
-                      textSelection.start, textSelection.end, key);
+                    textSelection.start,
+                    textSelection.end,
+                    key,
+                  );
                   final emojiLength = key.length;
                   _editController.text = newText;
                   _editController.selection = textSelection.copyWith(
@@ -122,19 +130,19 @@ class _CommentPageState extends State<CommentPage> {
                   height: 32,
                 ),
               ),
-            )
+            ),
         ],
       ),
     );
   }
 
-  bool commentHateByUser(Comment comment) {
-    for (var i in muteStore.banComments) {
+  bool commentHateByUser(Comment comment, MuteState mute) {
+    for (var i in mute.banComments) {
       if (i.commentId == comment.id.toString()) {
         return true;
       }
     }
-    for (var i in muteStore.banUserIds) {
+    for (var i in mute.banUserIds) {
       if (i.userId == comment.user?.id?.toString()) {
         return true;
       }
@@ -144,10 +152,10 @@ class _CommentPageState extends State<CommentPage> {
 
   @override
   Widget build(BuildContext context) {
+    final commentState = ref.watch(_provider);
+    final mute = ref.watch(muteStoreProvider);
     return ScaffoldPage(
-      header: PageHeader(
-        title: Text(I18n.of(context).view_comment),
-      ),
+      header: PageHeader(title: Text(I18n.of(context).view_comment)),
       content: SafeArea(
         child: Column(
           children: <Widget>[
@@ -157,29 +165,28 @@ class _CommentPageState extends State<CommentPage> {
                 controller: easyRefreshController,
                 onRefresh: () => _store.fetch(),
                 onLoad: () => _store.next(),
-                child: Observer(
+                child: Builder(
                   builder: (context) {
-                    if (_store.errorMessage != null) {
+                    if (commentState.errorMessage != null) {
                       return Container(
-                        child: Center(
-                          child: Text(_store.errorMessage!),
-                        ),
+                        child: Center(child: Text(commentState.errorMessage!)),
                       );
                     }
-                    if (_store.isEmpty) {
+                    if (commentState.isEmpty) {
                       return Container(
                         child: Center(
                           child: Padding(
                             padding: const EdgeInsets.all(8.0),
-                            child: Text('[ ]',
-                                style:
-                                    FluentTheme.of(context).typography.title),
+                            child: Text(
+                              '[ ]',
+                              style: FluentTheme.of(context).typography.title,
+                            ),
                           ),
                         ),
                       );
                     }
-                    var comments = _store.comments
-                        .where((element) => !commentHateByUser(element))
+                    var comments = commentState.comments
+                        .where((element) => !commentHateByUser(element, mute))
                         .toList();
                     return comments.isNotEmpty
                         ? ListView.separated(
@@ -187,9 +194,10 @@ class _CommentPageState extends State<CommentPage> {
                             padding: EdgeInsets.only(top: 10),
                             itemBuilder: (context, index) {
                               if (banList
-                                  .where((element) => comments[index]
-                                      .comment!
-                                      .contains(element))
+                                  .where(
+                                    (element) => comments[index].comment!
+                                        .contains(element),
+                                  )
                                   .isNotEmpty)
                                 return Visibility(
                                   visible: false,
@@ -227,24 +235,28 @@ class _CommentPageState extends State<CommentPage> {
                                                 comment.user!.name,
                                                 maxLines: 1,
                                                 style: TextStyle(
-                                                    color:
-                                                        FluentTheme.of(context)
-                                                            .accentColor,
-                                                    overflow:
-                                                        TextOverflow.ellipsis),
+                                                  color: FluentTheme.of(context)
+                                                      .accentColor,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
                                               ),
                                               _buildTrailingRow(
-                                                  comment, context)
+                                                comment,
+                                                context,
+                                              ),
                                             ],
                                           ),
                                           if (comment.parentComment?.user !=
                                               null)
                                             Text(
-                                                'To ${comment.parentComment!.user!.name}'),
+                                              'To ${comment.parentComment!.user!.name}',
+                                            ),
                                           if (comment.stamp == null)
                                             Padding(
                                               padding: const EdgeInsets.only(
-                                                  right: 4.0),
+                                                right: 4.0,
+                                              ),
                                               child: CommentEmojiText(
                                                 text: comment.comment ?? "",
                                               ),
@@ -252,7 +264,8 @@ class _CommentPageState extends State<CommentPage> {
                                           if (comment.stamp != null)
                                             Padding(
                                               padding: const EdgeInsets.only(
-                                                  right: 4.0),
+                                                right: 4.0,
+                                              ),
                                               child: PixivImage(
                                                 comment.stamp!.stamp_url!,
                                                 height: 100,
@@ -262,10 +275,12 @@ class _CommentPageState extends State<CommentPage> {
                                           if (comment.hasReplies == true)
                                             Padding(
                                               padding: const EdgeInsets.only(
-                                                  right: 4.0),
+                                                right: 4.0,
+                                              ),
                                               child: Button(
-                                                child: Text(I18n.of(context)
-                                                    .view_replies),
+                                                child: Text(
+                                                  I18n.of(context).view_replies,
+                                                ),
                                                 onPressed: () async {
                                                   Leader.push(
                                                     context,
@@ -277,16 +292,20 @@ class _CommentPageState extends State<CommentPage> {
                                                       name: comment.user!.name,
                                                     ),
                                                     icon: Icon(
-                                                        FluentIcons.comment),
-                                                    title: Text(I18n.of(context)
-                                                        .view_comment),
+                                                      FluentIcons.comment,
+                                                    ),
+                                                    title: Text(
+                                                      I18n.of(context)
+                                                          .view_comment,
+                                                    ),
                                                   );
                                                 },
                                               ),
                                             ),
                                           Padding(
-                                            padding:
-                                                const EdgeInsets.only(top: 8.0),
+                                            padding: const EdgeInsets.only(
+                                              top: 8.0,
+                                            ),
                                             child: Text(
                                               comment.date
                                                   .toString()
@@ -295,37 +314,35 @@ class _CommentPageState extends State<CommentPage> {
                                                   .typography
                                                   .caption,
                                             ),
-                                          )
+                                          ),
                                         ],
                                       ),
-                                    )
+                                    ),
                                   ],
                                 ),
                               );
                             },
                             separatorBuilder:
                                 (BuildContext context, int index) {
-                              if (banList
-                                  .where((element) => comments[index]
-                                      .comment!
-                                      .contains(element))
-                                  .isNotEmpty)
-                                return Visibility(
-                                  visible: false,
-                                  child: Container(),
-                                );
-                              return Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8.0),
-                                child: Divider(),
-                              );
-                            },
+                                  if (banList
+                                      .where(
+                                        (element) => comments[index].comment!
+                                            .contains(element),
+                                      )
+                                      .isNotEmpty)
+                                    return Visibility(
+                                      visible: false,
+                                      child: Container(),
+                                    );
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8.0,
+                                    ),
+                                    child: Divider(),
+                                  );
+                                },
                           )
-                        : Container(
-                            child: Center(
-                              child: ProgressRing(),
-                            ),
-                          );
+                        : Container(child: Center(child: ProgressRing()));
                   },
                 ),
               ),
@@ -361,49 +378,57 @@ class _CommentPageState extends State<CommentPage> {
                         ),
                         Expanded(
                           child: Padding(
-                              padding: const EdgeInsets.only(
-                                  bottom: 2.0, right: 8.0),
-                              child: InfoLabel(
-                                label:
-                                    "Reply to ${parentCommentName == null ? "illust" : parentCommentName}",
-                                child: TextBox(
-                                    controller: _editController,
-                                    suffix: IconButton(
-                                        icon: Icon(
-                                          FluentIcons.reply,
-                                        ),
-                                        onPressed: () async {
-                                          final client = apiClient;
-                                          String txt =
-                                              _editController.text.trim();
-                                          final fun1 = BotToast.showLoading();
-                                          try {
-                                            if (txt.isNotEmpty) {
-                                              if (banList
-                                                  .where((element) =>
-                                                      txt.contains(element))
-                                                  .isEmpty) if (widget
-                                                      .type ==
-                                                  CommentArtWorkType.ILLUST)
-                                                await client.postIllustComment(
-                                                    widget.id, txt,
-                                                    parent_comment_id:
-                                                        parentCommentId);
-                                              else if (widget.type ==
-                                                  CommentArtWorkType.NOVEL)
-                                                await client.postNovelComment(
-                                                    widget.id, txt,
-                                                    parent_comment_id:
-                                                        parentCommentId);
-                                            }
-                                            _editController.clear();
-                                            _store.fetch();
-                                          } catch (e) {
-                                            print(e);
-                                          }
-                                          fun1();
-                                        })),
-                              )),
+                            padding: const EdgeInsets.only(
+                              bottom: 2.0,
+                              right: 8.0,
+                            ),
+                            child: InfoLabel(
+                              label:
+                                  "Reply to ${parentCommentName == null ? "illust" : parentCommentName}",
+                              child: TextBox(
+                                controller: _editController,
+                                suffix: IconButton(
+                                  icon: Icon(FluentIcons.reply),
+                                  onPressed: () async {
+                                    final client = apiClient;
+                                    String txt = _editController.text.trim();
+                                    final fun1 = BotToast.showLoading();
+                                    try {
+                                      if (txt.isNotEmpty) {
+                                        if (banList
+                                            .where(
+                                              (element) =>
+                                                  txt.contains(element),
+                                            )
+                                            .isEmpty)
+                                          if (widget.type ==
+                                              CommentArtWorkType.ILLUST)
+                                            await client.postIllustComment(
+                                              widget.id,
+                                              txt,
+                                              parent_comment_id:
+                                                  parentCommentId,
+                                            );
+                                          else if (widget.type ==
+                                              CommentArtWorkType.NOVEL)
+                                            await client.postNovelComment(
+                                              widget.id,
+                                              txt,
+                                              parent_comment_id:
+                                                  parentCommentId,
+                                            );
+                                      }
+                                      _editController.clear();
+                                      _store.fetch();
+                                    } catch (e) {
+                                      print(e);
+                                    }
+                                    fun1();
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -413,7 +438,7 @@ class _CommentPageState extends State<CommentPage> {
                     _buildEmojiPanel(context),
                 ],
               ),
-            )
+            ),
           ],
         ),
       ),
@@ -425,17 +450,18 @@ class _CommentPageState extends State<CommentPage> {
     return Row(
       children: [
         IconButton(
-            onPressed: () {
-              if (widget.isReplay) return;
-              parentCommentId = comment.id;
-              setState(() {
-                parentCommentName = comment.user!.name;
-              });
-            },
-            icon: Text(
-              widget.isReplay ? "" : "Reply",
-              style: TextStyle(color: FluentTheme.of(context).accentColor),
-            )),
+          onPressed: () {
+            if (widget.isReplay) return;
+            parentCommentId = comment.id;
+            setState(() {
+              parentCommentName = comment.user!.name;
+            });
+          },
+          icon: Text(
+            widget.isReplay ? "" : "Reply",
+            style: TextStyle(color: FluentTheme.of(context).accentColor),
+          ),
+        ),
         if (!widget.isReplay)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12.0),
@@ -449,7 +475,9 @@ class _CommentPageState extends State<CommentPage> {
                       MenuFlyoutItem(
                         text: Text(I18n.of(context).ban),
                         onPressed: () async {
-                          await muteStore.insertComment(comment);
+                          await ref
+                              .read(muteStoreProvider.notifier)
+                              .insertComment(comment);
                         },
                       ),
                       MenuFlyoutItem(
@@ -457,7 +485,9 @@ class _CommentPageState extends State<CommentPage> {
                         onPressed: () {
                           Reporter.show(
                             context,
-                            () async => await muteStore.insertComment(comment),
+                            () async => await ref
+                                .read(muteStoreProvider.notifier)
+                                .insertComment(comment),
                           );
                         },
                       ),
@@ -467,7 +497,7 @@ class _CommentPageState extends State<CommentPage> {
                 icon: Icon(FluentIcons.more),
               ),
             ),
-          )
+          ),
       ],
     );
   }

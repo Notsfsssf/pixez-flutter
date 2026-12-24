@@ -21,17 +21,19 @@ import 'dart:typed_data';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mobx/mobx.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/document_plugin.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/er/toaster.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/js_eval_plugin.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/models/task_persist.dart';
 import 'package:pixez/page/task/job_page.dart';
+import 'package:pixez/store/user_setting.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'save_store.g.dart';
 
@@ -78,6 +80,7 @@ Future<String> buildSaveFileName(
   String memType, {
   bool withExtension = true,
 }) async {
+  final userSetting = appContainer.read(userSettingProvider);
   if (userSetting.fileNameEval == 1) {
     if (userSetting.nameEval != null) {
       final result = await JSEvalPlugin.eval(
@@ -88,10 +91,12 @@ Future<String> buildSaveFileName(
       );
       if (result != null && result.isNotEmpty) return result;
     } else {
-      await userSetting.setFileNameEval(0);
+      await appContainer
+          .read(userSettingProvider.notifier)
+          .setFileNameEval(0);
     }
   }
-  final result = userSetting.format!
+  final result = userSetting.format
       .replaceAll("{illust_id}", illust.id.toString())
       .replaceAll("{user_id}", illust.user.id.toString())
       .replaceAll("{part}", index.toString())
@@ -105,19 +110,19 @@ Future<String> buildSaveFileName(
 
 /// 如果用户启用了 [singleFolder]，将 [baseName] 包装到作者子目录中。
 String applySingleFolder(Illusts illust, String baseName) {
-  if (userSetting.singleFolder) {
+  if (appContainer.read(userSettingProvider).singleFolder) {
     return "${illust.user.name.toLegal()}_${illust.user.id}/$baseName";
   }
   return baseName;
 }
 
-class SaveStore = _SaveStoreBase with _$SaveStore;
+class SaveStore {
+  final StreamController<SaveStream> streamController =
+      StreamController<SaveStream>.broadcast();
 
-abstract class _SaveStoreBase with Store {
-  _SaveStoreBase() {
-    streamController = StreamController();
-    saveStream = ObservableStream(streamController.stream.asBroadcastStream());
-  }
+  Stream<SaveStream> get saveStream => streamController.stream;
+
+  BuildContext? ctx;
 
   void dispose() async {
     await streamController.close();
@@ -200,7 +205,10 @@ abstract class _SaveStoreBase with Store {
                               stream.entity as QueueRetryEntity;
                           final id = entity.taskPersist.id;
                           if (id != null) {
-                            await fetcher.taskPersistProvider.remove(id);
+                            await appContainer
+                                .read(fetcherProvider)
+                                .taskPersistProvider
+                                .remove(id);
                             _joinQueue(
                               entity.url,
                               entity.illusts,
@@ -231,7 +239,7 @@ abstract class _SaveStoreBase with Store {
                   IconButton(
                     icon: Icon(Icons.refresh),
                     onPressed: () {
-                      saveStore.redo(stream.data, stream.index ?? 0);
+                      redo(stream.data, stream.index ?? 0);
                     },
                   ),
                   Padding(
@@ -252,11 +260,6 @@ abstract class _SaveStoreBase with Store {
     }
   }
 
-  BuildContext? ctx;
-
-  late StreamController<SaveStream> streamController;
-  late ObservableStream<SaveStream> saveStream;
-
   Future<String> findLocalPath() async {
     final directory = Platform.isAndroid
         ? (await getTemporaryDirectory()).path
@@ -265,6 +268,7 @@ abstract class _SaveStoreBase with Store {
   }
 
   _joinQueue(String url, Illusts illusts, String fileName) async {
+    final fetcher = appContainer.read(fetcherProvider);
     final result = await fetcher.taskPersistProvider.getAccount(url);
     if (result != null) {
       streamController.add(
@@ -323,6 +327,7 @@ abstract class _SaveStoreBase with Store {
     int sanityLevel,
     String fileName,
   ) async {
+    final userSetting = appContainer.read(userSettingProvider);
     if (Platform.isAndroid ||
         Platform.isIOS ||
         Platform.isWindows ||
@@ -378,7 +383,6 @@ abstract class _SaveStoreBase with Store {
     );
   }
 
-  @action
   void saveChoiceImage(Illusts illusts, List<bool> indexs) {
     if (illusts.pageCount == 1) {
       saveImage(illusts);
@@ -425,7 +429,6 @@ abstract class _SaveStoreBase with Store {
     return result ?? "";
   }
 
-
   Future<String> _handleFileName(
     Illusts illust,
     int index,
@@ -434,7 +437,6 @@ abstract class _SaveStoreBase with Store {
     return buildSaveFileName(illust, index, memType);
   }
 
-  @action
   Future<void> saveImage(
     Illusts illusts, {
     int? index,
@@ -471,4 +473,11 @@ abstract class _SaveStoreBase with Store {
       }
     }
   }
+}
+
+@Riverpod(keepAlive: true)
+SaveStore saveStore(Ref ref) {
+  final store = SaveStore();
+  ref.onDispose(store.dispose);
+  return store;
 }

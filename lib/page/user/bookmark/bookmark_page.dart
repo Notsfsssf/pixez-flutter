@@ -19,7 +19,7 @@ import 'dart:math';
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/illust_card.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/component/sort_group.dart';
@@ -27,13 +27,16 @@ import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_page.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/user/bookmark/tag/user_bookmark_tag_page.dart';
 import 'package:pixez/page/user/works/works_page.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class BookmarkPage extends StatefulWidget {
+class BookmarkPage extends ConsumerStatefulWidget {
   final int id;
   final String restrict;
   final bool isNested;
@@ -46,10 +49,10 @@ class BookmarkPage extends StatefulWidget {
   }) : super(key: key);
 
   @override
-  _BookmarkPageState createState() => _BookmarkPageState();
+  ConsumerState<BookmarkPage> createState() => _BookmarkPageState();
 }
 
-class _BookmarkPageState extends State<BookmarkPage> {
+class _BookmarkPageState extends ConsumerState<BookmarkPage> {
   late LightSource futureGet;
   String restrict = 'public';
   late ScrollController _scrollController;
@@ -64,7 +67,7 @@ class _BookmarkPageState extends State<BookmarkPage> {
       futureGet: (e) => apiClient.getBookmarksIllust(widget.id, restrict, null),
     );
     super.initState();
-    subscription = topStore.topStream.listen((event) {
+    subscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "302") {
         if (_scrollController.hasClients) _scrollController.position.jumpTo(0);
       }
@@ -80,8 +83,9 @@ class _BookmarkPageState extends State<BookmarkPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (accountStore.now != null) {
-      if (int.parse(accountStore.now!.userId) == widget.id) {
+    final accountNow = ref.watch(accountStoreProvider).now;
+    if (accountNow != null) {
+      if (int.parse(accountNow.userId) == widget.id) {
         return Stack(
           children: [
             LightingList(
@@ -187,28 +191,32 @@ class _BookmarkPageState extends State<BookmarkPage> {
   }
 }
 
-class BookMarkNestedPage extends StatefulWidget {
+class BookMarkNestedPage extends ConsumerStatefulWidget {
   final int id;
-  final LightingStore store;
   final String portal;
+
+  /// Family key of the [lightingStoreProvider] instance that backs this tab.
+  final String storeTag;
 
   const BookMarkNestedPage({
     Key? key,
     required this.id,
-    required this.store,
+    required this.storeTag,
     required this.portal,
   }) : super(key: key);
 
   @override
-  State<BookMarkNestedPage> createState() => _BookMarkNestedPageState();
+  ConsumerState<BookMarkNestedPage> createState() => _BookMarkNestedPageState();
 }
 
-class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
+class _BookMarkNestedPageState extends ConsumerState<BookMarkNestedPage> {
   late ScrollController _scrollController;
   late EasyRefreshController _easyRefreshController;
-  late LightingStore _store;
   String restrict = 'public';
   String? currentTag;
+
+  LightingStore get _storeNotifier =>
+      ref.read(lightingStoreProvider(widget.storeTag).notifier);
 
   @override
   void initState() {
@@ -217,10 +225,17 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
       controlFinishRefresh: true,
       controlFinishLoad: true,
     );
-    _store = widget.store;
-    _store.easyRefreshController = _easyRefreshController;
     super.initState();
-    _store.fetch();
+    final notifier = ref.read(lightingStoreProvider(widget.storeTag).notifier);
+    notifier.easyRefreshController = _easyRefreshController;
+    Future.microtask(
+      () => notifier.bind(
+        ApiForceSource(
+          futureGet: (e) =>
+              apiClient.getBookmarksIllust(widget.id, restrict, null),
+        ),
+      ),
+    );
   }
 
   @override
@@ -230,7 +245,10 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
     super.dispose();
   }
 
-  Widget _buildWorks(BuildContext context) {
+  Widget _buildWorks(LightingState lightingState, BuildContext context) {
+    final accountNow = ref.watch(accountStoreProvider).now;
+    final userIsMe =
+        accountNow != null && accountNow.userId == widget.id.toString();
     return SafeArea(
       top: false,
       bottom: false,
@@ -239,10 +257,10 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
           return EasyRefresh.builder(
             controller: _easyRefreshController,
             onLoad: () {
-              _store.fetchNext();
+              _storeNotifier.fetchNext();
             },
             onRefresh: () {
-              _store.fetch(force: true);
+              _storeNotifier.fetch(force: true);
             },
             header: PixezDefault.header(
               context,
@@ -254,53 +272,47 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
               position: IndicatorPosition.locator,
             ),
             childBuilder: (context, phy) {
-              return Observer(
-                builder: (_) {
-                  final userIsMe =
-                      accountStore.now != null &&
-                      accountStore.now!.userId == widget.id.toString();
-                  return CustomScrollView(
-                    physics: phy,
-                    key: PageStorageKey<String>(widget.portal),
-                    slivers: [
-                      userIsMe
-                          ? SliverPinnedOverlapInjector(
-                              handle:
-                                  NestedScrollView.sliverOverlapAbsorberHandleFor(
-                                    context,
-                                  ),
-                            )
-                          : SliverOverlapInjector(
-                              handle:
-                                  NestedScrollView.sliverOverlapAbsorberHandleFor(
-                                    context,
-                                  ),
-                            ),
-                      if (userIsMe)
-                        SliverPersistentHeader(
-                          delegate: SliverChipDelegate(
-                            Container(
-                              child: Center(child: buildTopChip(context)),
-                            ),
-                          ),
-                          pinned: true,
+              return CustomScrollView(
+                physics: phy,
+                key: PageStorageKey<String>(widget.portal),
+                slivers: [
+                  userIsMe
+                      ? SliverPinnedOverlapInjector(
+                          handle:
+                              NestedScrollView.sliverOverlapAbsorberHandleFor(
+                                context,
+                              ),
+                        )
+                      : SliverOverlapInjector(
+                          handle:
+                              NestedScrollView.sliverOverlapAbsorberHandleFor(
+                                context,
+                              ),
                         ),
-                      const HeaderLocator.sliver(),
-                      if (_store.refreshing && _store.iStores.isEmpty)
-                        SliverToBoxAdapter(
-                          child: Container(
-                            height: 200,
-                            child: Center(child: CircularProgressIndicator()),
-                          ),
-                        ),
-                      SliverWaterfallFlow(
-                        gridDelegate: _buildGridDelegate(),
-                        delegate: _buildSliverChildBuilderDelegate(context),
+                  if (userIsMe)
+                    SliverPersistentHeader(
+                      delegate: SliverChipDelegate(
+                        Container(child: Center(child: buildTopChip(context))),
                       ),
-                      const FooterLocator.sliver(),
-                    ],
-                  );
-                },
+                      pinned: true,
+                    ),
+                  const HeaderLocator.sliver(),
+                  if (lightingState.refreshing && lightingState.iStores.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Container(
+                        height: 200,
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    ),
+                  SliverWaterfallFlow(
+                    gridDelegate: _buildGridDelegate(),
+                    delegate: _buildSliverChildBuilderDelegate(
+                      lightingState,
+                      context,
+                    ),
+                  ),
+                  const FooterLocator.sliver(),
+                ],
               );
             },
           );
@@ -309,13 +321,13 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
     );
   }
 
-  Widget _buildContent(context) {
-    return _store.errorMessage != null && _store.iStores.isEmpty
-        ? _buildErrorContent(context)
-        : _buildWorks(context);
+  Widget _buildContent(LightingState lightingState, BuildContext context) {
+    return lightingState.errorMessage != null && lightingState.iStores.isEmpty
+        ? _buildErrorContent(lightingState, context)
+        : _buildWorks(lightingState, context);
   }
 
-  Widget _buildErrorContent(context) {
+  Widget _buildErrorContent(LightingState lightingState, BuildContext context) {
     return Container(
       child: Column(
         mainAxisSize: MainAxisSize.max,
@@ -332,16 +344,16 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
           ),
           TextButton(
             onPressed: () {
-              _store.fetch(force: true);
+              _storeNotifier.fetch(force: true);
             },
             child: Text(I18n.of(context).retry),
           ),
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: Text(
-              (_store.errorMessage?.contains("400") == true
-                  ? '${I18n.of(context).error_400_hint}\n ${_store.errorMessage}'
-                  : '${_store.errorMessage}'),
+              (lightingState.errorMessage?.contains("400") == true
+                  ? '${I18n.of(context).error_400_hint}\n ${lightingState.errorMessage}'
+                  : '${lightingState.errorMessage}'),
             ),
           ),
         ],
@@ -351,23 +363,22 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(
-      builder: (_) {
-        return _buildContent(context);
-      },
-    );
+    final lightingState = ref.watch(lightingStoreProvider(widget.storeTag));
+    // Re-run the mute filters below when the mute lists change.
+    ref.watch(muteStoreProvider);
+    return _buildContent(lightingState, context);
   }
 
   SliverWaterfallFlowDelegate _buildGridDelegate() {
     var count = 2;
     if (MediaQuery.of(context).orientation == Orientation.portrait
-        ? userSetting.crossAdapt
-        : userSetting.hCrossAdapt) {
+        ? ref.watch(userSettingProvider.select((state) => state.crossAdapt))
+        : ref.watch(userSettingProvider.select((state) => state.hCrossAdapt))) {
       count = _buildSliderValue();
     } else {
       count = (MediaQuery.of(context).orientation == Orientation.portrait)
-          ? userSetting.crossCount
-          : userSetting.hCrossCount;
+          ? ref.watch(userSettingProvider.select((state) => state.crossCount))
+          : ref.watch(userSettingProvider.select((state) => state.hCrossCount));
     }
     return SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
       crossAxisCount: count,
@@ -375,25 +386,34 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
   }
 
   SliverChildBuilderDelegate _buildSliverChildBuilderDelegate(
+    LightingState lightingState,
     BuildContext context,
   ) {
-    _store.iStores.removeWhere(
-      (element) => element.illusts!.hateByUser(ai: false),
-    );
+    final iStores = lightingState.iStores
+        .where((element) => !element.hateByUser(ai: false))
+        .toList();
     return SliverChildBuilderDelegate((BuildContext context, int index) {
       return IllustCard(
-        lightingStore: _store,
-        store: _store.iStores[index],
-        iStores: _store.iStores,
+        illusts: iStores[index],
+        lightingStoreTag: widget.storeTag,
+        illustsList: iStores,
       );
-    }, childCount: _store.iStores.length);
+    }, childCount: iStores.length);
   }
 
   int _buildSliderValue() {
     final currentValue =
         (MediaQuery.of(context).orientation == Orientation.portrait
-                ? userSetting.crossAdapterWidth
-                : userSetting.hCrossAdapterWidth)
+                ? ref.watch(
+                    userSettingProvider.select(
+                      (state) => state.crossAdapterWidth,
+                    ),
+                  )
+                : ref.watch(
+                    userSettingProvider.select(
+                      (state) => state.hCrossAdapterWidth,
+                    ),
+                  ))
             .toDouble();
     var nowAdaptWidth = max(currentValue, 50.0);
     nowAdaptWidth = min(nowAdaptWidth, 2160.0);
@@ -413,23 +433,25 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
             children: [I18n.of(context).public, I18n.of(context).private],
             onChange: (index) {
               if (index == 0) {
-                _store.source = ApiForceSource(
-                  futureGet: (bool e) => apiClient.getBookmarksIllust(
-                    widget.id,
-                    restrict = 'public',
-                    currentTag,
+                _storeNotifier.update(
+                  ApiForceSource(
+                    futureGet: (bool e) => apiClient.getBookmarksIllust(
+                      widget.id,
+                      restrict = 'public',
+                      currentTag,
+                    ),
                   ),
                 );
-                _store.fetch();
               } else if (index == 1) {
-                _store.source = ApiForceSource(
-                  futureGet: (bool e) => apiClient.getBookmarksIllust(
-                    widget.id,
-                    restrict = 'private',
-                    currentTag,
+                _storeNotifier.update(
+                  ApiForceSource(
+                    futureGet: (bool e) => apiClient.getBookmarksIllust(
+                      widget.id,
+                      restrict = 'private',
+                      currentTag,
+                    ),
                   ),
                 );
-                _store.fetch();
               }
             },
           ),
@@ -445,14 +467,15 @@ class _BookMarkNestedPageState extends State<BookMarkNestedPage> {
                   String restrict = result['restrict'];
                   setState(() {
                     currentTag = tag;
-                    _store.source = ApiForceSource(
-                      futureGet: (bool e) => apiClient.getBookmarksIllust(
-                        widget.id,
-                        restrict,
-                        tag,
+                    _storeNotifier.update(
+                      ApiForceSource(
+                        futureGet: (bool e) => apiClient.getBookmarksIllust(
+                          widget.id,
+                          restrict,
+                          tag,
+                        ),
                       ),
                     );
-                    _store.fetch();
                   });
                 }
               },

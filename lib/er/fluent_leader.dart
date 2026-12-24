@@ -12,7 +12,8 @@ import 'package:pixez/fluent/page/search/result_page.dart';
 import 'package:pixez/fluent/page/soup/soup_page.dart';
 import 'package:pixez/fluent/page/user/users_page.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/account_store.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/network/oauth_client.dart';
 import 'package:pixez/page/novel/viewer/novel_viewer.dart';
@@ -97,7 +98,7 @@ class FluentLeader {
               xRestrict: user.xRestrict,
               isMailAuthorized: user.isMailAuthorized ? 1 : 0);
           await accountProvider.insert(accountPersist);
-          await accountStore.fetch();
+          await appContainer.read(accountStoreProvider.notifier).fetch();
           BotToast.showText(text: "Login Success");
           pushUntilHome(context);
         } catch (e) {
@@ -217,7 +218,7 @@ class FluentLeader {
               context,
               NovelViewerPage(
                 id: int.parse(id!),
-                novelStore: null,
+                
               ),
               title: Text(I18n.of(context).novel + ': ${id}'),
               icon: Icon(FluentIcons.book_answers),
@@ -280,7 +281,6 @@ class FluentLeader {
     Widget? icon,
     Widget? title,
     bool forceSkipWrap = false,
-    bool animated = true,
   }) {
     assert(icon != null);
     assert(title != null);
@@ -294,7 +294,6 @@ class FluentLeader {
       builder: (_) => _final,
       icon: icon ?? const Icon(FluentIcons.unknown),
       title: title ?? Text(I18n.of(context).undefined),
-      animated: animated,
     );
   }
 }

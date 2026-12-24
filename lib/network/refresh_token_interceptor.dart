@@ -16,7 +16,8 @@
 
 import 'dart:async';
 import 'package:dio/dio.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/account_store.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/models/error_message.dart';
 import 'package:pixez/network/api_client.dart';
@@ -24,6 +25,7 @@ import 'package:pixez/network/oauth_client.dart';
 
 class RefreshTokenInterceptor extends QueuedInterceptorsWrapper {
   Future<String?> getToken() async {
+    final accountStore = appContainer.read(accountStoreProvider);
     String? token = accountStore.now?.accessToken; //可能读的时候没有错的快，导致now为null
     String result;
     if (token != null)
@@ -76,6 +78,8 @@ class RefreshTokenInterceptor extends QueuedInterceptorsWrapper {
         try {
           print("lock start ========================");
           ErrorMessage errorMessage = ErrorMessage.fromJson(err.response!.data);
+          final accountStore = appContainer.read(accountStoreProvider);
+          final accountStoreNotifier = appContainer.read(accountStoreProvider.notifier);
           if (errorMessage.error.message!.contains("OAuth") &&
               accountStore.now != null) {
             final client = OAuthClient();
@@ -87,7 +91,7 @@ class RefreshTokenInterceptor extends QueuedInterceptorsWrapper {
             AccountResponse accountResponse =
                 Account.fromJson(response1.data).response;
             final user = accountResponse.user;
-            await accountStore.updateSingle(AccountPersist(
+            await accountStoreNotifier.updateSingle(AccountPersist(
                 userId: user.id,
                 userImage: user.profileImageUrls.px170x170,
                 accessToken: accountResponse.accessToken,
@@ -121,7 +125,7 @@ class RefreshTokenInterceptor extends QueuedInterceptorsWrapper {
       }
       var option = err.requestOptions;
       final newToken = (await getToken());
-      print("unlock retry ======================== $newToken");
+      print("unlock retry ========================");
       option.headers[OAuthClient.AUTHORIZATION] = newToken;
       var response = await apiClient.httpClient.request(
         option.path,

@@ -17,31 +17,29 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/lighting/lighting_page.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/top_store.dart';
 
-class RankModePage extends StatefulWidget {
+class RankModePage extends ConsumerStatefulWidget {
   final String? mode;
   final String? date;
   final int? index;
 
   const RankModePage({Key? key, this.mode, this.date, this.index})
-      : super(key: key);
+    : super(key: key);
 
   @override
   _RankModePageState createState() => _RankModePageState();
 }
 
-class _RankModePageState extends State<RankModePage> {
+class _RankModePageState extends ConsumerState<RankModePage> {
   late ScrollController _scrollController;
   late StreamSubscription<String> subscription;
   late ApiForceSource source;
-  var list = [
-    "day_ai",
-    "day_r18_ai",
-  ];
+  var list = ["day_ai", "day_r18_ai"];
 
   @override
   void dispose() {
@@ -59,7 +57,7 @@ class _RankModePageState extends State<RankModePage> {
     );
     _scrollController = ScrollController();
     super.initState();
-    subscription = topStore.topStream.listen((event) {
+    subscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == (201 + widget.index!).toString()) {
         _scrollController.position.jumpTo(0);
       }
@@ -69,8 +67,9 @@ class _RankModePageState extends State<RankModePage> {
   @override
   Widget build(BuildContext context) {
     return LightingList(
-        scrollController: _scrollController,
-        source: source,
-        ai: list.contains(widget.mode ?? ""));
+      scrollController: _scrollController,
+      source: source,
+      ai: list.contains(widget.mode ?? ""),
+    );
   }
 }

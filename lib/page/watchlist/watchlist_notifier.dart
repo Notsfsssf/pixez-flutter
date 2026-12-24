@@ -32,6 +32,7 @@ class WatchlistStore extends _$WatchlistStore {
     state = state.copyWith(isLoading: true);
     try {
       final response = await apiClient.watchListManga();
+      if (!ref.mounted) return;
       final data = WatchlistMangaModel.fromJson(response.data);
       final nextUrl = data.nextUrl;
       controller.finishRefresh(
@@ -39,6 +40,7 @@ class WatchlistStore extends _$WatchlistStore {
       );
       state = state.copyWith(mangaSeries: data.series, isLoading: false);
     } catch (e) {
+      if (!ref.mounted) return;
       controller.finishRefresh(IndicatorResult.fail);
       state = state.copyWith(errorMessage: e.toString(), isLoading: false);
     }
@@ -53,6 +55,7 @@ class WatchlistStore extends _$WatchlistStore {
         return;
       }
       final response = await apiClient.getNext(nextUrl);
+      if (!ref.mounted) return;
       final data = WatchlistMangaModel.fromJson(response.data);
       state = state.copyWith(
         model: data,
@@ -64,6 +67,7 @@ class WatchlistStore extends _$WatchlistStore {
         nextUrl != null ? IndicatorResult.success : IndicatorResult.noMore,
       );
     } catch (e) {
+      if (!ref.mounted) return;
       controller.finishLoad(IndicatorResult.fail);
       state = state.copyWith(errorMessage: e.toString(), isLoading: false);
     }

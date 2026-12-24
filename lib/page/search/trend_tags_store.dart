@@ -15,27 +15,50 @@
  */
 
 import 'package:dio/dio.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:pixez/models/ban_tag.dart';
 import 'package:pixez/models/trend_tags.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'trend_tags_store.freezed.dart';
 part 'trend_tags_store.g.dart';
 
-class TrendTagsStore = _TrendTagsStoreBase with _$TrendTagsStore;
+@freezed
+abstract class TrendTagsState with _$TrendTagsState {
+  const factory TrendTagsState({
+    @Default([]) List<TrendTags> trendTags,
+    @Default([]) List<TrendTags> visibleTrendTags,
+  }) = _TrendTagsState;
+}
 
-abstract class _TrendTagsStoreBase with Store {
-  @observable
-  ObservableList<TrendTags> trendTags = ObservableList();
+@riverpod
+class TrendTagsStore extends _$TrendTagsStore {
+  @override
+  TrendTagsState build() {
+    return const TrendTagsState();
+  }
 
-  _TrendTagsStoreBase();
-
-  @action
-  fetch() async {
+  Future<void> fetch() async {
     try {
       Response response = await apiClient.getIllustTrendTags();
+      if (!ref.mounted) return;
       TrendingTag trendingTag = TrendingTag.fromJson(response.data);
-      trendTags.clear();
-      trendTags.addAll(trendingTag.trend_tags);
+      final trendTags = trendingTag.trend_tags.toList();
+      // Trend tags without the ones muted by the user.
+      final visibleTrendTags = trendTags
+          .where(
+            (tag) => !ref
+                .read(muteStoreProvider)
+                .banTags
+                .any((ban) => ban.isRegexMatch(tag.tag)),
+          )
+          .toList();
+      state = state.copyWith(
+        trendTags: trendTags,
+        visibleTrendTags: visibleTrendTags,
+      );
     } catch (e) {
       print(e);
     }

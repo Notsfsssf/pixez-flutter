@@ -14,68 +14,74 @@
  *
  */
 
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/er/prefer.dart';
 import 'package:pixez/models/account.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'account_store.freezed.dart';
 part 'account_store.g.dart';
 
-class AccountStore = _AccountStoreBase with _$AccountStore;
+@freezed
+abstract class AccountState with _$AccountState {
+  const factory AccountState({
+    AccountPersist? now,
+    @Default(0) int index,
+    @Default([]) List<AccountPersist> accounts,
+    @Default(false) bool fetching,
+  }) = _AccountState;
+}
 
-abstract class _AccountStoreBase with Store {
+@Riverpod(keepAlive: true)
+class AccountStore extends _$AccountStore {
   AccountProvider accountProvider = new AccountProvider();
-  @observable
-  AccountPersist? now;
-  @observable
-  int index = 0;
-  @observable
-  bool feching = false;
 
-  ObservableList<AccountPersist> accounts = ObservableList();
-
-  @action
-  select(int index) async {
-    await Prefer.setInt('account_select_num', index);
-    now = accounts[index];
-    this.index = index;
+  @override
+  AccountState build() {
+    return const AccountState();
   }
 
-  @action
-  deleteAll() async {
+  Future<void> select(int index) async {
+    await Prefer.setInt('account_select_num', index);
+    state = state.copyWith(now: state.accounts[index], index: index);
+  }
+
+  Future<void> deleteAll() async {
     await accountProvider.open();
     await accountProvider.deleteAll();
-    now = null;
+    state = const AccountState();
   }
 
-  @action
-  updateSingle(AccountPersist accountPersist) async {
+  Future<void> updateSingle(AccountPersist accountPersist) async {
     await accountProvider.open();
     await accountProvider.update(accountPersist);
     await fetch();
   }
 
-  @action
-  deleteSingle(int id) async {
+  Future<void> deleteSingle(int id) async {
     await accountProvider.open();
     await accountProvider.delete(id);
     await fetch();
   }
 
-  @action
   Future<void> fetch() async {
-    feching = true;
+    state = state.copyWith(fetching: true);
     try {
       await accountProvider.open();
       List<AccountPersist> list = await accountProvider.getAllAccount();
-      accounts.clear();
-      accounts.addAll(list);
       await Prefer.init();
       var i = Prefer.getInt('account_select_num');
       if (list.isNotEmpty) {
-        index = i ?? 0;
-        now = list[i ?? 0];
+        state = state.copyWith(
+          accounts: list,
+          index: i ?? 0,
+          now: list[i ?? 0],
+          fetching: false,
+        );
+      } else {
+        state = state.copyWith(accounts: list, fetching: false);
       }
     } catch (e) {}
-    feching = false;
+    state = state.copyWith(fetching: false);
   }
 }

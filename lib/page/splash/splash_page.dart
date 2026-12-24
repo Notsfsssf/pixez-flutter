@@ -16,29 +16,34 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:mobx/mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/lighting/lighting_store.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/network/oauth_client.dart';
+import 'package:pixez/page/splash/splash_store.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class SplashPage extends StatefulWidget {
+class SplashPage extends ConsumerStatefulWidget {
   @override
   _SplashPageState createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage>
+class _SplashPageState extends ConsumerState<SplashPage>
     with SingleTickerProviderStateMixin {
+  late final String _tag = '${identityHashCode(this)}';
   late AnimationController controller;
-  LightingStore? lightingStore;
 
   @override
   void initState() {
-    if (accountStore.now != null)
-      lightingStore = LightingStore(
-        ApiSource(futureGet: () => apiClient.getRecommend()),
+    if (ref.read(accountStoreProvider).now != null) {
+      Future.microtask(
+        () => ref
+            .read(lightingStoreProvider(_tag).notifier)
+            .bind(ApiSource(futureGet: () => apiClient.getRecommend())),
       );
+    }
     controller = AnimationController(
       duration: Duration(seconds: 2),
       vsync: this,
@@ -48,23 +53,24 @@ class _SplashPageState extends State<SplashPage>
     controller.forward();
   }
 
-  ReactionDisposer? reactionDisposer, userDisposer;
-
   bool isPush = false;
 
   initMethod() {
-    if (userSetting.needsCompatibleDnsFetch) {
+    if (ref.read(userSettingProvider).needsCompatibleDnsFetch) {
       //ugly,consider refactor with other state management
-      userDisposer = reaction((_) => userSetting.needsCompatibleDnsFetch, (_) {
-        if (!userSetting.needsCompatibleDnsFetch) {
-          apiClient.httpClient.options.baseUrl =
-              'https://${ApiClient.BASE_API_URL_HOST}';
-          oAuthClient.httpClient.options.baseUrl =
-              'https://${OAuthClient.BASE_OAUTH_URL_HOST}';
-          Leader.pushUntilHome(context);
-          isPush = true;
-        }
-      });
+      ref.listenManual(
+        userSettingProvider.select((s) => s.needsCompatibleDnsFetch),
+        (previous, next) {
+          if (!next) {
+            apiClient.httpClient.options.baseUrl =
+                'https://${ApiClient.BASE_API_URL_HOST}';
+            oAuthClient.httpClient.options.baseUrl =
+                'https://${OAuthClient.BASE_OAUTH_URL_HOST}';
+            Leader.pushUntilHome(context);
+            isPush = true;
+          }
+        },
+      );
     } else {
       Future.delayed(Duration(microseconds: 100), () {
         apiClient.httpClient.options.baseUrl =
@@ -75,25 +81,27 @@ class _SplashPageState extends State<SplashPage>
         isPush = true;
       });
     }
-    reactionDisposer = reaction((_) => splashStore.helloWord, (_) {
+    ref.listenManual(splashStoreProvider.select((s) => s.helloWord), (
+      previous,
+      next,
+    ) {
       if (mounted && !isPush) {
         Leader.pushUntilHome(context);
         isPush = true;
       }
     });
-    splashStore.hello();
+    ref.read(splashStoreProvider.notifier).hello();
   }
 
   @override
   void dispose() {
     controller.dispose();
-    if (userDisposer != null) userDisposer!();
-    if (reactionDisposer != null) reactionDisposer!();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final helloWord = ref.watch(splashStoreProvider.select((s) => s.helloWord));
     final brightness =
         SchedulerBinding.instance.platformDispatcher.platformBrightness;
     return Scaffold(
@@ -110,9 +118,7 @@ class _SplashPageState extends State<SplashPage>
             alignment: Alignment.center,
             turns: controller,
           ),
-          Container(
-            child: Text(splashStore.helloWord, textAlign: TextAlign.center),
-          ),
+          Container(child: Text(helloWord, textAlign: TextAlign.center)),
         ],
       ),
     );

@@ -15,72 +15,76 @@
  */
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/page/login/login_page.dart';
+import 'package:pixez/store/account_store.dart';
 
-class AccountSelectPage extends StatefulWidget {
+class AccountSelectPage extends ConsumerStatefulWidget {
   @override
   _AccountSelectPageState createState() => _AccountSelectPageState();
 }
 
-class _AccountSelectPageState extends State<AccountSelectPage> {
+class _AccountSelectPageState extends ConsumerState<AccountSelectPage> {
   @override
   void initState() {
-    accountStore.fetch();
+    Future.microtask(() => ref.read(accountStoreProvider.notifier).fetch());
     super.initState();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Observer(builder: (context) {
-      return Scaffold(
-        body: Container(
-          child: ListView.builder(
-            itemBuilder: (context, index) {
-              AccountPersist accountPersist = accountStore.accounts[index];
-              return ListTile(
-                leading: PainterAvatar(
-                  url: accountStore.accounts[index].userImage,
-                  id: int.parse(accountStore.accounts[index].userId),
-                ),
-                title: Text(accountPersist.name),
-                subtitle: Text(accountPersist.mailAddress),
-                trailing:
-                    accountStore.accounts.indexOf(accountStore.now) == index
-                        ? Icon(Icons.check)
-                        : IconButton(
-                            icon: Icon(Icons.delete),
-                            onPressed: () {
-                              accountStore.deleteSingle(accountPersist.id!);
-                            },
-                          ),
-                onTap: () async {
-                  if (accountStore.accounts.indexOf(accountStore.now) !=
-                      index) {
-                    await accountStore.select(index);
-                    setState(() {});
-                  }
-                },
-              );
-            },
-            itemCount: accountStore.accounts.length,
+    final accountStore = ref.watch(accountStoreProvider);
+    final now = accountStore.now;
+    return Scaffold(
+      body: Container(
+        child: ListView.builder(
+          itemBuilder: (context, index) {
+            AccountPersist accountPersist = accountStore.accounts[index];
+            return ListTile(
+              leading: PainterAvatar(
+                url: accountStore.accounts[index].userImage,
+                id: int.parse(accountStore.accounts[index].userId),
+              ),
+              title: Text(accountPersist.name),
+              subtitle: Text(accountPersist.mailAddress),
+              trailing:
+                  now != null && accountStore.accounts.indexOf(now) == index
+                  ? Icon(Icons.check)
+                  : IconButton(
+                      icon: Icon(Icons.delete),
+                      onPressed: () {
+                        ref
+                            .read(accountStoreProvider.notifier)
+                            .deleteSingle(accountPersist.id!);
+                      },
+                    ),
+              onTap: () async {
+                if (now == null ||
+                    accountStore.accounts.indexOf(now) != index) {
+                  await ref.read(accountStoreProvider.notifier).select(index);
+                  setState(() {});
+                }
+              },
+            );
+          },
+          itemCount: accountStore.accounts.length,
+        ),
+      ),
+      appBar: AppBar(
+        title: Text(I18n.of(context).account_change),
+        actions: <Widget>[
+          IconButton(
+            icon: Icon(Icons.add),
+            onPressed: () => Navigator.of(
+              context,
+              rootNavigator: true,
+            ).push(MaterialPageRoute(builder: (_) => LoginPage())),
           ),
-        ),
-        appBar: AppBar(
-          title: Text(I18n.of(context).account_change),
-          actions: <Widget>[
-            IconButton(
-              icon: Icon(Icons.add),
-              onPressed: () => Navigator.of(context, rootNavigator: true)
-                  .push(MaterialPageRoute(builder: (_) => LoginPage())),
-            )
-          ],
-        ),
-      );
-    });
+        ],
+      ),
+    );
   }
 }

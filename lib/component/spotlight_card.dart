@@ -16,7 +16,6 @@
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/models/spotlight_response.dart';
@@ -24,7 +23,6 @@ import 'package:pixez/page/soup/soup_page.dart';
 
 class SpotlightCard extends StatelessWidget {
   final SpotlightArticle spotlight;
-  static const platform = const MethodChannel('samples.flutter.dev/battery');
 
   const SpotlightCard({Key? key, required this.spotlight}) : super(key: key);
 

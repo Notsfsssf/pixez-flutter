@@ -89,6 +89,36 @@ create table $tableNovelPersist (
     return todo;
   }
 
+  Future<void> mergeHistory(Iterable<NovelPersist> entries) async {
+    final incoming = <int, NovelPersist>{};
+    for (final entry in entries) {
+      final previous = incoming[entry.novelId];
+      if (previous == null || entry.time > previous.time) {
+        incoming[entry.novelId] = entry;
+      }
+    }
+    if (incoming.isEmpty) return;
+
+    await db.transaction((txn) async {
+      final rows = await txn.query(tableNovelPersist,
+          columns: [cid, cNovel_id, ctime], orderBy: '$ctime ASC');
+      final local = {for (final row in rows) row[cNovel_id]: row};
+      final batch = txn.batch();
+      for (final entry in incoming.values) {
+        final existing = local[entry.novelId];
+        // Row IDs belong to the database that exported the backup.
+        final values = entry.toJson()..remove(cid);
+        if (existing == null) {
+          batch.insert(tableNovelPersist, values);
+        } else if (entry.time > (existing[ctime] as int)) {
+          batch.update(tableNovelPersist, values,
+              where: '$cid = ?', whereArgs: [existing[cid]]);
+        }
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   Future<NovelPersist?> getAccount(int Novel_id) async {
     List<Map<String, dynamic>> maps = await db.query(tableNovelPersist,
         columns: [

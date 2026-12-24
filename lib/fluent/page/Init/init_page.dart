@@ -15,30 +15,30 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/about/languages.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class InitPage extends StatefulWidget {
+class InitPage extends ConsumerStatefulWidget {
   @override
   _InitPageState createState() => _InitPageState();
 }
 
-class _InitPageState extends State<InitPage> {
+class _InitPageState extends ConsumerState<InitPage> {
   final languageList = Languages.map((e) => e.language).toList();
-  var currentIndex = 0;
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
     return ScaffoldPage(
       header: PageHeader(title: Text(I18n.of(context).select_language)),
       content: Center(
         child: RadioGroup<int>(
-          groupValue: currentIndex,
+          groupValue: userSetting.languageNum,
           onChanged: (v) async {
             if (v == null) return;
-            await userSetting.setLanguageNum(v);
-            currentIndex = v;
+            await ref.read(userSettingProvider.notifier).setLanguageNum(v);
             setState(() {});
           },
           child: Column(

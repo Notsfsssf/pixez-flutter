@@ -15,6 +15,7 @@
  */
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:material_ui/material_ui.dart' show CircleAvatar;
 import 'package:pixez/fluent/component/focus_wrap.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/er/leader.dart';
@@ -27,9 +28,13 @@ class PainterAvatar extends StatefulWidget {
   final GestureTapCallback? onTap;
   final Size? size;
 
-  const PainterAvatar(
-      {Key? key, required this.url, required this.id, this.onTap, this.size})
-      : super(key: key);
+  const PainterAvatar({
+    Key? key,
+    required this.url,
+    required this.id,
+    this.onTap,
+    this.size,
+  }) : super(key: key);
 
   @override
   _PainterAvatarState createState() => _PainterAvatarState();
@@ -77,10 +82,7 @@ class _PainterAvatarState extends State<PainterAvatar> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   image: DecorationImage(
-                    image: PixivProvider.url(
-                      widget.url,
-                      preUrl: widget.url,
-                    ),
+                    image: PixivProvider.url(widget.url, preUrl: widget.url),
                     fit: BoxFit.cover,
                   ),
                 ),

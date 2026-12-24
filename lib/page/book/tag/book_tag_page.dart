@@ -14,18 +14,18 @@
  */
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/search/result_illust_list.dart';
+import 'package:pixez/store/book_tag_store.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
-class BookTagPage extends StatefulWidget {
+class BookTagPage extends ConsumerStatefulWidget {
   @override
-  _BookTagPageState createState() => _BookTagPageState();
+  ConsumerState<BookTagPage> createState() => _BookTagPageState();
 }
 
-class _BookTagPageState extends State<BookTagPage>
+class _BookTagPageState extends ConsumerState<BookTagPage>
     with TickerProviderStateMixin {
   bool edit = false;
 
@@ -33,8 +33,10 @@ class _BookTagPageState extends State<BookTagPage>
 
   @override
   void initState() {
-    _tabController =
-        TabController(length: bookTagStore.bookTagList.length, vsync: this);
+    _tabController = TabController(
+      length: ref.read(bookTagStoreProvider).bookTagList.length,
+      vsync: this,
+    );
     super.initState();
   }
 
@@ -45,158 +47,170 @@ class _BookTagPageState extends State<BookTagPage>
 
   @override
   Widget build(BuildContext context) {
-    if (edit)
-      return Observer(builder: (context) {
-        return Container(
-          child: Column(
-            children: [
-              AppBar(
-                elevation: 0.0,
-                backgroundColor: Colors.transparent,
-                actions: [
-                  IconButton(
-                      icon: Icon(Icons.save),
-                      onPressed: () {
-                        setState(() {
-                          edit = false;
-                        });
-                      })
-                ],
-              ),
-              Expanded(child: _buildTagChip())
-            ],
-          ),
-        );
-      });
-    return Observer(builder: (_) {
-      if (_tabController.length != bookTagStore.bookTagList.length) {
-        var index = (_tabController.index >= bookTagStore.bookTagList.length)
-            ? bookTagStore.bookTagList.length - 1
-            : _tabController.index;
-        index = (index < 0) ? 0 : index;
-        _tabController = TabController(
-            initialIndex: index,
-            length: bookTagStore.bookTagList.length,
-            vsync: this);
-      }
-      return Scaffold(
-        appBar: AppBar(
-          elevation: 0.0,
-          title: TabBar(
-            onTap: (i) {
-              HapticUtil.selectionClick();
-            },
-            isScrollable: true,
-            controller: _tabController,
-            indicatorSize: TabBarIndicatorSize.label,
-            tabs: [
-              for (var i in bookTagStore.bookTagList)
-                Tab(
-                  text: i,
-                )
-            ],
-          ),
-          actions: [
-            IconButton(
-                icon: Icon(
-                  Icons.undo,
+    final bookTagList = ref.watch(
+      bookTagStoreProvider.select((state) => state.bookTagList),
+    );
+    if (edit) {
+      return Container(
+        child: Column(
+          children: [
+            AppBar(
+              elevation: 0.0,
+              backgroundColor: Colors.transparent,
+              actions: [
+                IconButton(
+                  icon: Icon(Icons.save),
+                  onPressed: () {
+                    setState(() {
+                      edit = false;
+                    });
+                  },
                 ),
-                onPressed: () {
-                  setState(() {
-                    edit = true;
-                  });
-                }),
+              ],
+            ),
+            Expanded(child: _buildTagChip(bookTagList)),
           ],
         ),
-        body: TabBarView(controller: _tabController, children: [
-          for (var j in bookTagStore.bookTagList)
-            ResultIllustList(
-              word: j,
-            )
-        ]),
+      );
+    }
+    if (_tabController.length != bookTagList.length) {
+      var index = (_tabController.index >= bookTagList.length)
+          ? bookTagList.length - 1
+          : _tabController.index;
+      index = (index < 0) ? 0 : index;
+      _tabController = TabController(
+        initialIndex: index,
+        length: bookTagList.length,
+        vsync: this,
+      );
+    }
+    if (bookTagList.isEmpty) {
+      // Tags are added from the tag long-press menu on the detail page;
+      // without a hint the empty page looks broken.
+      return Scaffold(
+        appBar: AppBar(elevation: 0.0),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Text(
+              I18n.of(context).favorited_tag_empty_hint,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
         floatingActionButton: FloatingActionButton(
           onPressed: () {
             Navigator.of(context).pop();
           },
           child: Icon(Icons.close),
         ),
-        endDrawer: Drawer(
-          child: ListView(
-            children: [
-              for (var j in bookTagStore.bookTagList)
-                ListTile(
-                  title: Text(j),
-                  onTap: () {
-                    _tabController
-                        .animateTo(bookTagStore.bookTagList.indexOf(j));
-                  },
-                )
-            ],
-          ),
-        ),
       );
-    });
+    }
+    return Scaffold(
+      appBar: AppBar(
+        elevation: 0.0,
+        title: TabBar(
+          onTap: (i) {
+            HapticUtil.selectionClick();
+          },
+          isScrollable: true,
+          controller: _tabController,
+          indicatorSize: TabBarIndicatorSize.label,
+          tabs: [for (var i in bookTagList) Tab(text: i)],
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.undo),
+            onPressed: () {
+              setState(() {
+                edit = true;
+              });
+            },
+          ),
+        ],
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [for (var j in bookTagList) ResultIllustList(word: j)],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          Navigator.of(context).pop();
+        },
+        child: Icon(Icons.close),
+      ),
+      endDrawer: Drawer(
+        child: ListView(
+          children: [
+            for (var j in bookTagList)
+              ListTile(
+                title: Text(j),
+                onTap: () {
+                  _tabController.animateTo(bookTagList.indexOf(j));
+                },
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
-  Widget _buildTagChip() {
-    final _items = bookTagStore.bookTagList;
+  Widget _buildTagChip(List<String> bookTagList) {
     return ReorderableListView(
       children: <Widget>[
-        for (int index = 0; index < _items.length; index += 1)
+        for (int index = 0; index < bookTagList.length; index += 1)
           Dismissible(
-            key: Key(_items[index]),
+            key: Key(bookTagList[index]),
             onDismissed: (direction) {
               setState(() {
-                _items.removeAt(index);
+                ref
+                    .read(bookTagStoreProvider.notifier)
+                    .unBookTag(bookTagList[index]);
               });
             },
             confirmDismiss: (direction) async {
-              await _deleteConfirm(_items[index]);
+              await _deleteConfirm(bookTagList[index]);
               return null;
             },
-            background: Container(
-              color: Colors.red,
-              child: Icon(Icons.delete),
-            ),
+            background: Container(color: Colors.red, child: Icon(Icons.delete)),
             child: ListTile(
               key: Key('$index'),
-              title: Text('${_items[index]}'),
+              title: Text('${bookTagList[index]}'),
             ),
           ),
       ],
-      onReorder: (int oldIndex, int newIndex) {
-        setState(() {
-          if (oldIndex < newIndex) {
-            newIndex -= 1;
-          }
-          final item = _items.removeAt(oldIndex);
-          _items.insert(newIndex, item);
-          bookTagStore.adjustBookTag(_items);
-        });
+      onReorderItem: (int oldIndex, int newIndex) {
+        final items = [...bookTagList];
+        final item = items.removeAt(oldIndex);
+        items.insert(newIndex, item);
+        ref.read(bookTagStoreProvider.notifier).adjustBookTag(items);
       },
     );
   }
 
   Future _deleteConfirm(String i) async {
     await showDialog(
-        context: context,
-        builder: (context) {
-          return AlertDialog(
-            title: Text(I18n.of(context).delete + "$i?"),
-            actions: [
-              TextButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
-                  child: Text(I18n.of(context).cancel)),
-              TextButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    bookTagStore.unBookTag(i);
-                  },
-                  child: Text(I18n.of(context).ok)),
-            ],
-          );
-        });
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(I18n.of(context).delete + "$i?"),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
+              child: Text(I18n.of(context).cancel),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                ref.read(bookTagStoreProvider.notifier).unBookTag(i);
+              },
+              child: Text(I18n.of(context).ok),
+            ),
+          ],
+        );
+      },
+    );
   }
 }

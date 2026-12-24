@@ -16,14 +16,17 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/fluent/page/picture/illust_items_page.dart';
+import 'package:pixez/page/picture/illust_about_store.dart';
 
 class IllustRowPage extends IllustItemsPage {
-  const IllustRowPage(
-      {Key? key, required super.id, super.heroString, super.store})
-      : super(key: key);
+  const IllustRowPage({
+    Key? key,
+    required super.id,
+    super.heroString,
+    super.illusts,
+  }) : super(key: key);
 
   @override
   _IllustRowPageState createState() => _IllustRowPageState();
@@ -33,12 +36,7 @@ class _IllustRowPageState extends IllustItemsPageState {
   @override
   Widget buildContent(BuildContext context, Illusts? data) {
     if (illustStore.errorMessage != null) return buildErrorContent(context);
-    if (data == null)
-      return Container(
-        child: Center(
-          child: ProgressRing(),
-        ),
-      );
+    if (data == null) return Container(child: Center(child: ProgressRing()));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -54,7 +52,8 @@ class _IllustRowPageState extends IllustItemsPageState {
               Container(
                 width: expectWidth,
                 child: CustomScrollView(
-                    slivers: [...buildPhotoList(data, centerType, height)]),
+                  slivers: [...buildPhotoList(data, centerType, height)],
+                ),
               ),
               Expanded(
                 child: Container(
@@ -63,15 +62,13 @@ class _IllustRowPageState extends IllustItemsPageState {
                   child: EasyRefresh(
                     controller: refreshController,
                     onLoad: () {
-                      aboutStore.next();
+                      ref
+                          .read(illustAboutStoreProvider(widget.id).notifier)
+                          .next();
                     },
-                    child: Observer(
-                      builder: (_) => CustomScrollView(
-                        controller: scrollController,
-                        slivers: [
-                          ...buildDetail(context, data),
-                        ],
-                      ),
+                    child: CustomScrollView(
+                      controller: scrollController,
+                      slivers: [...buildDetail(context, data)],
                     ),
                   ),
                 ),

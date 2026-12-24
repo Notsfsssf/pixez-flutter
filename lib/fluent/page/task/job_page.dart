@@ -16,22 +16,26 @@
 import 'dart:async';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/fluent/component/pixez_button.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/fluent/component/sort_group.dart';
+import 'package:pixez/er/fetcher.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/task_persist.dart';
 import 'package:pixez/fluent/page/picture/illust_lighting_page.dart';
 import 'package:pixez/store/save_store.dart';
 
-class JobPage extends StatefulWidget {
+class JobPage extends ConsumerStatefulWidget {
   @override
-  _JobPageState createState() => _JobPageState();
+  ConsumerState<JobPage> createState() => _JobPageState();
 }
 
-class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
+class _JobPageState extends ConsumerState<JobPage>
+    with SingleTickerProviderStateMixin {
+  Fetcher get fetcher => ref.read(fetcherProvider);
+
   List<TaskPersist> _list = [];
   TaskPersistProvider taskPersistProvider = TaskPersistProvider();
   Timer? _timer;
@@ -43,7 +47,9 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     rotationController = AnimationController(
-        duration: const Duration(milliseconds: 500), vsync: this);
+      duration: const Duration(milliseconds: 500),
+      vsync: this,
+    );
     _scrollController.addListener(() async {
       if (_scrollController.hasClients) {
         if (_scrollController.offset >=
@@ -66,7 +72,10 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
 
   initMethod() async {
     await taskPersistProvider.open();
+    if (!mounted) return;
     _refresh();
+    // initMethod also runs after every menu action; keep a single timer.
+    _timer?.cancel();
     _timer = Timer.periodic(Duration(seconds: 1), (time) {
       _fetchLocal();
     });
@@ -78,14 +87,17 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
         if (currentIndex == 1) {
           _list = fetcher.queue
               .where((element) => fetcher.urlPool.contains(element.url))
-              .map((e) => TaskPersist(
+              .map(
+                (e) => TaskPersist(
                   userName: e.illusts?.user.name ?? "",
                   title: e.illusts?.title ?? "",
                   url: e.url ?? "",
                   userId: e.illusts?.user.id ?? 0,
                   illustId: e.illusts?.id ?? 0,
                   fileName: e.fileName ?? "",
-                  status: 1))
+                  status: 1,
+                ),
+              )
               .toList();
         }
       });
@@ -96,7 +108,10 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
     _page = 0;
     _endOfPage = false;
     final results = await taskPersistProvider.getDownloadTask(
-        _page, toTaskStatus(currentIndex), asc);
+      _page,
+      toTaskStatus(currentIndex),
+      asc,
+    );
     if (mounted) {
       setState(() {
         _list = results;
@@ -106,7 +121,10 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
 
   _reQueryFilter() async {
     final results = await taskPersistProvider.getDownloadTask(
-        _page, toTaskStatus(currentIndex), asc);
+      _page,
+      toTaskStatus(currentIndex),
+      asc,
+    );
     if (mounted) {
       setState(() {
         _list = results;
@@ -122,7 +140,10 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
     _nextLoading = true;
     _page++;
     final results = await taskPersistProvider.getDownloadTask(
-        _page, toTaskStatus(currentIndex), asc);
+      _page,
+      toTaskStatus(currentIndex),
+      asc,
+    );
     _endOfPage = results.length < 16;
     _nextLoading = false;
     if (mounted) {
@@ -163,33 +184,26 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
   Widget _buildStatusWidget(int i) {
     switch (i) {
       case 0:
-        return Text("seed",
-            style: FluentTheme.of(context)
-                .typography
-                .body!
-                .copyWith(fontSize: 12));
+        return Text(
+          "seed",
+          style: FluentTheme.of(context).typography.body!
+              .copyWith(fontSize: 12),
+        );
       case 1:
-        return Text(I18n.of(context).running,
-            style: FluentTheme.of(context)
-                .typography
-                .body!
-                .copyWith(fontSize: 12));
+        return Text(
+          I18n.of(context).running,
+          style: FluentTheme.of(context).typography.body!
+              .copyWith(fontSize: 12),
+        );
       case 2:
-        return Icon(
-          FluentIcons.check_mark,
-          color: Colors.green,
-          size: 16,
-        );
+        return Icon(FluentIcons.check_mark, color: Colors.green, size: 16);
       case 3:
-        return Icon(
-          FluentIcons.error,
-          size: 16,
-        );
+        return Icon(FluentIcons.error, size: 16);
       default:
         return Text(
           "seed",
-          style:
-              FluentTheme.of(context).typography.body!.copyWith(fontSize: 16),
+          style: FluentTheme.of(context).typography.body!
+              .copyWith(fontSize: 16),
         );
     }
   }
@@ -267,7 +281,7 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
                 });
                 initMethod();
               },
-            )
+            ),
           ],
         ),
       ),
@@ -307,14 +321,17 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
           if (currentIndex == 1) {
             _list = fetcher.queue
                 .where((element) => fetcher.urlPool.contains(element.url))
-                .map((e) => TaskPersist(
+                .map(
+                  (e) => TaskPersist(
                     userName: e.illusts?.user.name ?? "",
                     title: e.illusts?.title ?? "",
                     url: e.url ?? "",
                     userId: e.illusts?.user.id ?? 0,
                     illustId: e.illusts?.id ?? 0,
                     fileName: e.fileName ?? "",
-                    status: 1))
+                    status: 1,
+                  ),
+                )
                 .toList();
           } else {
             _refresh();
@@ -335,9 +352,7 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
             child: Center(
               child: Text(
                 "[ ]",
-                style: FluentTheme.of(context)
-                    .typography
-                    .body!
+                style: FluentTheme.of(context).typography.body!
                     .copyWith(fontSize: 24),
               ),
             ),
@@ -352,12 +367,7 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
     JobEntity? jobEntity = fetcher.jobMaps[taskPersist.url];
     if (currentIndex != 0) {
       if ((jobEntity?.status ?? taskPersist.status) != currentIndex)
-        return Visibility(
-          child: Container(
-            height: 0,
-          ),
-          visible: false,
-        );
+        return Visibility(child: Container(height: 0), visible: false);
     }
     return PixEzButton(
       onPressed: () {
@@ -394,25 +404,21 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
                                     width: 100,
                                     child: Center(
                                       child: ProgressRing(
-                                        value: ((jobEntity.min ?? 0.0) /
-                                                ((jobEntity.max ?? 0.0)))
-                                            .toDouble(),
+                                        value:
+                                            ((jobEntity.min ?? 0.0) /
+                                                    ((jobEntity.max ?? 0.0)))
+                                                .toDouble(),
                                         backgroundColor: Colors.grey[200],
                                       ),
                                     ),
                                   )
-                                : Container(
-                                    height: 100,
-                                    width: 100,
-                                  ),
+                                : Container(height: 100, width: 100),
                           ],
                         ),
                         width: 100,
                         height: 100,
                       )
-                    : Container(
-                        width: 8,
-                      ),
+                    : Container(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,23 +438,26 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
                           ),
                           if (_itemSimple) ...[
                             PixEzButton(
-                                onPressed: () {
-                                  _retryJob(taskPersist);
-                                },
-                                child: Icon(FluentIcons.refresh)),
+                              onPressed: () {
+                                _retryJob(taskPersist);
+                              },
+                              child: Icon(FluentIcons.refresh),
+                            ),
                             Padding(
                               padding: const EdgeInsets.all(8.0),
                               child: PixEzButton(
-                                  onPressed: () {
-                                    _deleteJob(taskPersist);
-                                  },
-                                  child: Icon(FluentIcons.delete)),
+                                onPressed: () {
+                                  _deleteJob(taskPersist);
+                                },
+                                child: Icon(FluentIcons.delete),
+                              ),
                             ),
                           ],
                           Padding(
                             padding: const EdgeInsets.only(right: 16.0),
                             child: _buildStatusWidget(
-                                jobEntity?.status ?? taskPersist.status),
+                              jobEntity?.status ?? taskPersist.status,
+                            ),
                           ),
                         ],
                       ),
@@ -456,11 +465,11 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
                         padding: const EdgeInsets.symmetric(horizontal: 8.0),
                         child: Text(
                           taskPersist.userName,
-                          style:
-                              FluentTheme.of(context).typography.body?.copyWith(
-                                    color: FluentTheme.of(context).accentColor,
-                                    fontSize: 12,
-                                  ),
+                          style: FluentTheme.of(context).typography.body
+                              ?.copyWith(
+                                color: FluentTheme.of(context).accentColor,
+                                fontSize: 12,
+                              ),
                         ),
                       ),
                       (!_itemSimple)
@@ -473,25 +482,25 @@ class _JobPageState extends State<JobPage> with SingleTickerProviderStateMixin {
                                 Row(
                                   children: [
                                     PixEzButton(
-                                        onPressed: () {
-                                          _retryJob(taskPersist);
-                                        },
-                                        child: Icon(FluentIcons.refresh)),
+                                      onPressed: () {
+                                        _retryJob(taskPersist);
+                                      },
+                                      child: Icon(FluentIcons.refresh),
+                                    ),
                                     Padding(
                                       padding: const EdgeInsets.all(8.0),
                                       child: PixEzButton(
-                                          onPressed: () {
-                                            _deleteJob(taskPersist);
-                                          },
-                                          child: Icon(FluentIcons.delete)),
+                                        onPressed: () {
+                                          _deleteJob(taskPersist);
+                                        },
+                                        child: Icon(FluentIcons.delete),
+                                      ),
                                     ),
                                   ],
-                                )
+                                ),
                               ],
                             )
-                          : Container(
-                              height: 10,
-                            ),
+                          : Container(height: 10),
                     ],
                   ),
                 ),

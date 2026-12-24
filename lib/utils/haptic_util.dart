@@ -18,7 +18,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 
 /// 触感反馈工具类
 class HapticUtil {
@@ -29,7 +30,7 @@ class HapticUtil {
     if (kIsWeb) return false;
     if (!Platform.isAndroid && !Platform.isIOS) return false;
     try {
-      return userSetting.hapticFeedback;
+      return appContainer.read(userSettingProvider).hapticFeedback;
     } catch (_) {
       return true;
     }

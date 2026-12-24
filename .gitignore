@@ -31,6 +31,8 @@
 /build/
 **/build/
 **/*.g.dart
+!plugins/pixez_*/lib/src/messages.g.dart
+/plugins/pixez_*/pubspec.lock
 **/*.freezed.dart
 /lib/generated/
 
@@ -57,8 +59,6 @@ local.properties
 **/ios/**/.vagrant/
 **/ios/**/DerivedData/
 **/ios/**/Icon?
-**/ios/**/Pods/
-**/ios/**/.symlinks/
 **/ios/**/profile
 **/ios/**/xcuserdata
 **/ios/.generated/
@@ -117,6 +117,6 @@ msic
 # Ignore Certificate
 *.pfx
 
-# FVM Version Cache
-.fvm/
 /lib/src/generated/
+# Widget Preview related
+.widget_preview/

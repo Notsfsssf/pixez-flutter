@@ -17,28 +17,36 @@
 import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
-import 'package:mobx/mobx.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/er/prefer.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+part 'directory_store.freezed.dart';
 part 'directory_store.g.dart';
 
-class DirectoryStore = _DirectoryStoreBase with _$DirectoryStore;
+@freezed
+abstract class DirectoryState with _$DirectoryState {
+  const factory DirectoryState({
+    String? path,
+    @Default(false) bool checkSuccess,
+    @Default([]) List<FileSystemEntity> list,
+  }) = _DirectoryState;
+}
 
-abstract class _DirectoryStoreBase with Store {
-  @observable
-  String? path;
-  @observable
-  bool checkSuccess = false;
+@riverpod
+class DirectoryStore extends _$DirectoryStore {
+  @override
+  DirectoryState build() {
+    return const DirectoryState();
+  }
 
-  @observable
-  ObservableList<FileSystemEntity> list = ObservableList();
-
-  @action
   Future<void> enterFolder(Directory fileSystemEntity) async {
     try {
-      path = fileSystemEntity.path;
-      list = ObservableList.of(fileSystemEntity.listSync());
+      state = state.copyWith(
+        path: fileSystemEntity.path,
+        list: fileSystemEntity.listSync(),
+      );
     } on Exception catch (e) {
       print('Exception details:\n $e');
       BotToast.showText(text: e.toString());
@@ -49,30 +57,30 @@ abstract class _DirectoryStoreBase with Store {
     }
   }
 
-  @action
   Future<void> undo() async {
-    path = "/storage/emulated/0/Pictures";
-    list = ObservableList.of(Directory(path!).listSync());
+    final path = "/storage/emulated/0/Pictures";
+    state = state.copyWith(path: path, list: Directory(path).listSync());
   }
 
-  @action
   Future<void> check() async {
-    if (!path!.contains("/storage/emulated/0")) {
+    if (!state.path!.contains("/storage/emulated/0")) {
       return;
     }
-    await Prefer.setString("store_path", path!);
-    checkSuccess = true;
+    await Prefer.setString("store_path", state.path!);
+    if (!ref.mounted) return;
+    state = state.copyWith(checkSuccess: true);
   }
 
-  @action
   Future<void> backFolder() async {
     try {
-      final fileSystemEntity = Directory(path!).parent;
+      final fileSystemEntity = Directory(state.path!).parent;
       if (!fileSystemEntity.path.contains("/storage/emulated/0")) {
         return;
       }
-      path = fileSystemEntity.path;
-      list = ObservableList.of(fileSystemEntity.listSync());
+      state = state.copyWith(
+        path: fileSystemEntity.path,
+        list: fileSystemEntity.listSync(),
+      );
     } on Exception catch (e) {
       print('Exception details:\n $e');
       BotToast.showText(text: e.toString());
@@ -83,22 +91,22 @@ abstract class _DirectoryStoreBase with Store {
     }
   }
 
-  @action
-  setPath(String result) {
-    path = result;
+  void setPath(String result) {
+    state = state.copyWith(path: result);
   }
 
-  @action
   Future<void> init(String? initPath) async {
     try {
-      path = initPath ??
+      final path =
+          initPath ??
           Prefer.getString("store_path") ??
           (await getExternalStorageDirectory())!.path; //绝了
-      final directory = Directory(path!);
+      if (!ref.mounted) return;
+      final directory = Directory(path);
       if (!directory.existsSync()) {
         directory.createSync();
       }
-      list = ObservableList.of(Directory(path!).listSync());
+      state = state.copyWith(path: path, list: Directory(path).listSync());
     } on Exception catch (e) {
       print('Exception details:\n $e');
       BotToast.showText(text: e.toString());

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:photo_view/photo_view.dart';
@@ -10,11 +11,12 @@ import 'package:photo_view/photo_view_gallery.dart';
 import 'package:pixez/clipboard_plugin.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:share_plus/share_plus.dart';
 
-class PhotoZoomPage extends StatefulWidget {
+class PhotoZoomPage extends ConsumerStatefulWidget {
   final int index;
   final Illusts illusts;
 
@@ -22,17 +24,17 @@ class PhotoZoomPage extends StatefulWidget {
     : super(key: key);
 
   @override
-  _PhotoZoomPageState createState() => _PhotoZoomPageState();
+  ConsumerState<PhotoZoomPage> createState() => _PhotoZoomPageState();
 }
 
-class _PhotoZoomPageState extends State<PhotoZoomPage> {
+class _PhotoZoomPageState extends ConsumerState<PhotoZoomPage> {
   // PageController? _pageController;
   late Illusts _illusts;
   int _index = 0;
 
   @override
   void initState() {
-    _loadSource = userSetting.zoomQuality == 1;
+    _loadSource = ref.read(userSettingProvider).zoomQuality == 1;
     _illusts = widget.illusts;
     _index = widget.index;
     nowUrl = _illusts.pageCount == 1
@@ -48,9 +50,7 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
   }
 
   initCache() async {
-    var fileInfo = await pixivCacheManager!.getFileFromCache(
-      nowUrl,
-    );
+    var fileInfo = await pixivCacheManager!.getFileFromCache(nowUrl);
     if (mounted)
       setState(() {
         shareShow = fileInfo != null;
@@ -83,13 +83,17 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
                       event.scrollDelta.dy / 1000;
                 }
               },
-              child: PhotoView(
-                filterQuality: FilterQuality.high,
-                initialScale: PhotoViewComputedScale.contained,
-                heroAttributes: PhotoViewHeroAttributes(tag: url),
-                imageProvider: PixivProvider.url(url),
-                loadingBuilder: (context, event) => _buildLoading(event),
-                controller: _photoViewController,
+              // PhotoView does not clip a zoomed image (the gallery does),
+              // so keep it from painting over the command bar.
+              child: ClipRect(
+                child: PhotoView(
+                  filterQuality: FilterQuality.high,
+                  initialScale: PhotoViewComputedScale.contained,
+                  heroAttributes: PhotoViewHeroAttributes(tag: url),
+                  imageProvider: PixivProvider.url(url),
+                  loadingBuilder: (context, event) => _buildLoading(event),
+                  controller: _photoViewController,
+                ),
               ),
             );
           } else {
@@ -127,9 +131,7 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
                     _index = index;
                     shareShow = false;
                   });
-                  var file = await pixivCacheManager!.getFileFromCache(
-                    nowUrl,
-                  );
+                  var file = await pixivCacheManager!.getFileFromCache(nowUrl);
                   if (file != null && mounted)
                     setState(() {
                       shareShow = true;
@@ -184,19 +186,20 @@ class _PhotoZoomPageState extends State<PhotoZoomPage> {
           icon: Icon(FluentIcons.save),
           label: Text(I18n.of(context).save),
           onPressed: () {
-            if (_illusts.metaPages.isNotEmpty)
-              saveStore.saveImage(widget.illusts, index: _index);
-            else
-              saveStore.saveImage(widget.illusts);
+            if (_illusts.metaPages.isNotEmpty) {
+              ref
+                  .read(saveStoreProvider)
+                  .saveImage(widget.illusts, index: _index);
+            } else {
+              ref.read(saveStoreProvider).saveImage(widget.illusts);
+            }
           },
         ),
         CommandBarButton(
           icon: Icon(FluentIcons.share),
           label: Text(I18n.of(context).share),
           onPressed: () async {
-            var file = await pixivCacheManager!.getFileFromCache(
-              nowUrl,
-            );
+            var file = await pixivCacheManager!.getFileFromCache(nowUrl);
             if (file != null) {
               String targetPath = join(
                 (await getTemporaryDirectory()).path,

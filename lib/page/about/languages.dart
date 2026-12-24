@@ -151,4 +151,26 @@ const Languages = const [
       ),
     ],
   ),
+  Language(
+    language: 'fa',
+    locale: Locale('fa'),
+    sponsors: [
+      Sponsor(
+        name: 'aliafshany',
+        avatar: 'https://avatars.githubusercontent.com/u/40741745?v=4',
+        uri: 'https://github.com/aliafshany',
+      ),
+    ],
+  ),
+  Language(
+    language: 'ar',
+    locale: Locale('ar'),
+    sponsors: [
+      Sponsor(
+        name: 'moamen-ui',
+        avatar: 'https://avatars.githubusercontent.com/u/23304602?v=4',
+        uri: 'https://github.com/moamen-ui',
+      ),
+    ],
+  ),
 ];

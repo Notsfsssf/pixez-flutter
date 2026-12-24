@@ -15,8 +15,8 @@
  */
 
 import 'package:easy_refresh/easy_refresh.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
@@ -24,41 +24,49 @@ import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/models/novel_recom_response.dart';
 import 'package:pixez/page/novel/component/novel_bookmark_button.dart';
 import 'package:pixez/page/novel/component/novel_lighting_store.dart';
+import 'package:pixez/page/novel/user/novel_users_page.dart';
 import 'package:pixez/page/novel/viewer/novel_viewer.dart';
 import 'package:pixez/exts.dart';
+import 'package:pixez/store/mute_store.dart';
 
-class NovelLightingList extends StatefulWidget {
+class NovelLightingList extends ConsumerStatefulWidget {
   final FutureGet futureGet;
   final bool? isNested;
 
   const NovelLightingList({Key? key, required this.futureGet, this.isNested})
-      : super(key: key);
+    : super(key: key);
 
   @override
   _NovelLightingListState createState() => _NovelLightingListState();
 }
 
-class _NovelLightingListState extends State<NovelLightingList> {
+class _NovelLightingListState extends ConsumerState<NovelLightingList> {
   late EasyRefreshController _easyRefreshController;
-  late NovelLightingStore _store;
+  late final String _tag = '${identityHashCode(this)}';
   late bool _isNested;
 
   @override
   void initState() {
     _isNested = widget.isNested ?? false;
     _easyRefreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    _store = NovelLightingStore(widget.futureGet, _easyRefreshController);
+      controlFinishLoad: true,
+      controlFinishRefresh: true,
+    );
     super.initState();
-    if (_isNested) _store.fetch();
+    Future.microtask(() {
+      ref
+          .read(novelLightingStoreProvider(_tag).notifier)
+          .bind(widget.futureGet, controller: _easyRefreshController);
+    });
   }
 
   @override
   void didUpdateWidget(NovelLightingList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.futureGet != widget.futureGet) {
-      _store.source = widget.futureGet;
-      _store.fetch();
+      ref
+          .read(novelLightingStoreProvider(_tag).notifier)
+          .bind(widget.futureGet, controller: _easyRefreshController);
     }
   }
 
@@ -68,8 +76,9 @@ class _NovelLightingListState extends State<NovelLightingList> {
     super.dispose();
   }
 
-  Widget _buildBody(BuildContext context) {
-    if (_store.errorMessage != null) {
+  Widget _buildBody(BuildContext context, NovelLightingState state) {
+    ref.watch(muteStoreProvider);
+    if (state.errorMessage != null) {
       return Container(
         child: Column(
           mainAxisSize: MainAxisSize.max,
@@ -78,40 +87,46 @@ class _NovelLightingListState extends State<NovelLightingList> {
           children: <Widget>[
             Padding(
               padding: const EdgeInsets.all(8.0),
-              child:
-                  Text(':(', style: Theme.of(context).textTheme.headlineMedium),
+              child: Text(
+                ':(',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
             ),
             TextButton(
-                onPressed: () {
-                  _store.fetch();
-                },
-                child: Text(I18n.of(context).retry)),
+              onPressed: () {
+                ref.read(novelLightingStoreProvider(_tag).notifier).fetch();
+              },
+              child: Text(I18n.of(context).retry),
+            ),
             Padding(
               padding: const EdgeInsets.all(16.0),
-              child: Text('${_store.errorMessage}'),
-            )
+              child: Text('${state.errorMessage}'),
+            ),
           ],
         ),
       );
     }
-    return _buildListBody();
+    return _buildListBody(context, state);
   }
 
-  ListView _buildListBody() {
-    _store.novels.removeWhere((element) => element.novel?.hateByUser() == true);
+  ListView _buildListBody(BuildContext context, NovelLightingState state) {
+    final novels = state.novels
+        .where((element) => !element.hateByUser())
+        .toList();
     return ListView.builder(
       padding: EdgeInsets.all(0),
       itemBuilder: (context, index) {
-        Novel novel = _store.novels[index].novel!;
+        Novel novel = novels[index];
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4.0),
           child: InkWell(
             onTap: () {
-              Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
-                  builder: (BuildContext context) => NovelViewerPage(
-                        id: novel.id,
-                        novelStore: _store.novels[index],
-                      )));
+              Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute(
+                  builder: (BuildContext context) =>
+                      NovelViewerPage(id: novel.id, novel: novel),
+                ),
+              );
             },
             child: Card(
               child: Row(
@@ -125,18 +140,17 @@ class _NovelLightingListState extends State<NovelLightingList> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8.0),
-                          child: PixivImage(
-                            novel.imageUrls.medium,
-                            width: 80,
-                          ),
+                          child: PixivImage(novel.imageUrls.medium, width: 80),
                         ),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 8.0, left: 8.0),
+                                padding: const EdgeInsets.only(
+                                  top: 8.0,
+                                  left: 8.0,
+                                ),
                                 child: Text(
                                   novel.title,
                                   overflow: TextOverflow.ellipsis,
@@ -145,21 +159,38 @@ class _NovelLightingListState extends State<NovelLightingList> {
                                 ),
                               ),
                               Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8.0),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8.0,
+                                ),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    Text(
-                                      novel.user.name,
-                                      maxLines: 1,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall!
-                                          .copyWith(
+                                    GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        Navigator.of(
+                                          context,
+                                          rootNavigator: true,
+                                        ).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => NovelUsersPage(
+                                              id: novel.user.id,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        novel.user.name,
+                                        maxLines: 1,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall!
+                                            .copyWith(
                                               color: Theme.of(context)
                                                   .colorScheme
-                                                  .secondary),
+                                                  .secondary,
+                                            ),
+                                      ),
                                     ),
                                     Padding(
                                       padding: EdgeInsets.only(left: 8),
@@ -173,15 +204,13 @@ class _NovelLightingListState extends State<NovelLightingList> {
                                                 .labelSmall!
                                                 .color,
                                           ),
-                                          SizedBox(
-                                            width: 2,
-                                          ),
+                                          SizedBox(width: 2),
                                           Text(
                                             '${novel.textLength}',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .labelSmall,
-                                          )
+                                          ),
                                         ],
                                       ),
                                     ),
@@ -189,8 +218,9 @@ class _NovelLightingListState extends State<NovelLightingList> {
                                 ),
                               ),
                               Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8.0),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8.0,
+                                ),
                                 child: Wrap(
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   spacing: 2,
@@ -199,20 +229,19 @@ class _NovelLightingListState extends State<NovelLightingList> {
                                     for (var f in novel.tags)
                                       Padding(
                                         padding: const EdgeInsets.symmetric(
-                                            horizontal: 1),
+                                          horizontal: 1,
+                                        ),
                                         child: Text(
                                           f.name,
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodySmall,
                                         ),
-                                      )
+                                      ),
                                   ],
                                 ),
                               ),
-                              Container(
-                                height: 8.0,
-                              )
+                              Container(height: 8.0),
                             ],
                           ),
                         ),
@@ -225,32 +254,34 @@ class _NovelLightingListState extends State<NovelLightingList> {
                       mainAxisSize: MainAxisSize.max,
                       children: [
                         NovelBookmarkButton(novel: novel),
-                        Text('${novel.totalBookmarks}',
-                            style: Theme.of(context).textTheme.bodySmall)
+                        Text(
+                          '${novel.totalBookmarks}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ],
                     ),
-                  )
+                  ),
                 ],
               ),
             ),
           ),
         );
       },
-      itemCount: _store.novels.length,
+      itemCount: novels.length,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final state = ref.watch(novelLightingStoreProvider(_tag));
     return EasyRefresh(
-      onLoad: () => _store.next(),
-      onRefresh: () => _store.fetch(),
+      onLoad: () => ref.read(novelLightingStoreProvider(_tag).notifier).next(),
+      onRefresh: () =>
+          ref.read(novelLightingStoreProvider(_tag).notifier).fetch(),
       refreshOnStart: _isNested ? false : true,
       controller: _easyRefreshController,
       header: PixezDefault.header(context),
-      child: Observer(builder: (context) {
-        return _buildBody(context);
-      }),
+      child: _buildBody(context, state),
     );
   }
 }

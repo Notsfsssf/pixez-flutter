@@ -17,23 +17,23 @@
 import 'package:bot_toast/bot_toast.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/fluent/page/webview/account_deletion_webview_page.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/account/edit/account_edit_store.dart';
+import 'package:pixez/store/account_store.dart';
 
-class AccountEditPage extends StatefulWidget {
+class AccountEditPage extends ConsumerStatefulWidget {
   @override
   _AccountEditPageState createState() => _AccountEditPageState();
 }
 
-class _AccountEditPageState extends State<AccountEditPage> {
+class _AccountEditPageState extends ConsumerState<AccountEditPage> {
   late TextEditingController _passwordController,
       _oldPasswordController,
       _emailController,
       _accountController;
-  AccountEditStore _accountEditStore = AccountEditStore();
 
   @override
   void initState() {
@@ -41,6 +41,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
     _emailController = TextEditingController();
     _accountController = TextEditingController();
     _oldPasswordController = TextEditingController();
+    final accountStore = ref.read(accountStoreProvider);
     if (accountStore.now != null) {
       if (accountStore.now!.isMailAuthorized != 1) {
         _oldPasswordController.text = accountStore.now!.passWord;
@@ -79,25 +80,24 @@ class _AccountEditPageState extends State<AccountEditPage> {
       );
       return;
     }
-    bool success = await _accountEditStore.fetch(
-      _emailController.text,
-      null,
-      _oldPasswordController.text,
-      null,
-    );
+    bool success = await ref
+        .read(accountEditStoreProvider.notifier)
+        .fetch(_emailController.text, null, _oldPasswordController.text, null);
     if (success) {
+      final accountStore = ref.read(accountStoreProvider);
       if (accountStore.now != null) {
         if (_emailController.text.isNotEmpty) {
           accountStore.now!.mailAddress = _emailController.text;
         }
-        accountStore.updateSingle(accountStore.now!);
+        ref.read(accountStoreProvider.notifier).updateSingle(accountStore.now!);
       }
     } else if (mounted) {
+      final errorString = ref.read(accountEditStoreProvider).errorString;
       displayInfoBar(
         context,
         builder: (context, close) => InfoBar(
           title: Text('Error'),
-          content: Text('${_accountEditStore.errorString}'),
+          content: Text('${errorString}'),
           severity: InfoBarSeverity.error,
           onClose: close,
         ),
@@ -113,7 +113,6 @@ class _AccountEditPageState extends State<AccountEditPage> {
         oldPasswordController: _oldPasswordController,
         passwordController: _passwordController,
         email: _emailController.text,
-        accountEditStore: _accountEditStore,
       ),
     );
   }
@@ -134,7 +133,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
             FilledButton(
               onPressed: () async {
                 Navigator.of(ctx).pop();
-                await accountStore.deleteAll();
+                await ref.read(accountStoreProvider.notifier).deleteAll();
                 await Leader.push(
                   context,
                   AccountDeletionPage(),
@@ -153,6 +152,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
   @override
   Widget build(BuildContext context) {
     final errorColor = Colors.red;
+    final accountStore = ref.watch(accountStoreProvider);
     final showTokenExport =
         accountStore.now != null && accountStore.now!.isMailAuthorized == 1;
 
@@ -186,10 +186,7 @@ class _AccountEditPageState extends State<AccountEditPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: InfoLabel(
             label: 'Email',
-            child: TextBox(
-              controller: _emailController,
-              placeholder: 'Email',
-            ),
+            child: TextBox(controller: _emailController, placeholder: 'Email'),
           ),
         ),
         const Divider(),
@@ -225,24 +222,23 @@ class _AccountEditPageState extends State<AccountEditPage> {
   }
 }
 
-class _ChangePasswordDialog extends StatefulWidget {
+class _ChangePasswordDialog extends ConsumerStatefulWidget {
   final TextEditingController oldPasswordController;
   final TextEditingController passwordController;
   final String email;
-  final AccountEditStore accountEditStore;
 
   const _ChangePasswordDialog({
     required this.oldPasswordController,
     required this.passwordController,
     required this.email,
-    required this.accountEditStore,
   });
 
   @override
-  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+  ConsumerState<_ChangePasswordDialog> createState() =>
+      _ChangePasswordDialogState();
 }
 
-class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
   String _errorMessage = "";
 
   Future<void> _submit() async {
@@ -253,24 +249,27 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     setState(() {
       _errorMessage = "";
     });
-    final success = await widget.accountEditStore.fetch(
-      widget.email,
-      widget.passwordController.text,
-      widget.oldPasswordController.text,
-      null,
-    );
+    final success = await ref
+        .read(accountEditStoreProvider.notifier)
+        .fetch(
+          widget.email,
+          widget.passwordController.text,
+          widget.oldPasswordController.text,
+          null,
+        );
     if (!mounted) return;
     if (success) {
+      final accountStore = ref.read(accountStoreProvider);
       if (accountStore.now != null) {
         accountStore.now!.passWord = widget.passwordController.text;
-        accountStore.updateSingle(accountStore.now!);
+        ref.read(accountStoreProvider.notifier).updateSingle(accountStore.now!);
       }
       widget.oldPasswordController.text = widget.passwordController.text;
       widget.passwordController.clear();
       Navigator.of(context).pop();
     } else {
       setState(() {
-        _errorMessage = widget.accountEditStore.errorString ?? "";
+        _errorMessage = ref.read(accountEditStoreProvider).errorString ?? "";
       });
     }
   }

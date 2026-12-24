@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/fluent/component/pixez_button.dart';
 import 'package:pixez/fluent/component/pixiv_image.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/tags.dart';
 import 'package:pixez/models/trend_tags.dart';
 import 'package:pixez/fluent/page/picture/illust_lighting_page.dart';
@@ -17,18 +17,17 @@ import 'package:pixez/fluent/page/saucenao/sauce_nao_modal.dart';
 import 'package:pixez/page/search/suggest/suggestion_store.dart';
 import 'package:pixez/page/search/trend_tags_store.dart';
 import 'package:pixez/page/webview/saucenao_webview_page.dart';
+import 'package:pixez/store/tag_history_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 part 'item.dart';
 
-class PixEzSearchBox extends StatefulWidget {
+class PixEzSearchBox extends ConsumerStatefulWidget {
   @override
-  State<StatefulWidget> createState() => _PixEzSearchBoxState();
+  ConsumerState<PixEzSearchBox> createState() => _PixEzSearchBoxState();
 }
 
-class _PixEzSearchBoxState extends State<StatefulWidget> {
-  final SuggestionStore _suggestionStore = SuggestionStore();
-  final TrendTagsStore _trendTagsStore = TrendTagsStore();
-
+class _PixEzSearchBoxState extends ConsumerState<PixEzSearchBox> {
   final _key = GlobalKey<AutoSuggestBoxState<_NextPixEzSearchBoxItem>>();
   final List<_NextPixEzSearchBoxItem> _items = [];
   final List<Tags> _selectedTags = [];
@@ -62,7 +61,7 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
   }
 
   void _openSauceNao() {
-    if (userSetting.useSaunceNaoWebview) {
+    if (ref.read(userSettingProvider).useSaunceNaoWebview) {
       Leader.push(
         context,
         SauncenaoWebview(),
@@ -76,6 +75,12 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep the suggestion/trend-tag/history stores alive while the search box
+    // is mounted so that the async callbacks below can safely read their
+    // state after awaits.
+    ref.watch(suggestionStoreProvider);
+    ref.watch(trendTagsStoreProvider);
+    ref.watch(tagHistoryStoreProvider);
     Widget widget = AutoSuggestBox<_NextPixEzSearchBoxItemValue>(
       key: _key,
       controller: _controller,
@@ -169,9 +174,8 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
           children: [
             TextSpan(
               text: tagsPersistItem.data.name,
-              style: FluentTheme.of(context).typography.body?.copyWith(
-                color: FluentTheme.of(context).accentColor,
-              ),
+              style: FluentTheme.of(context).typography.body
+                  ?.copyWith(color: FluentTheme.of(context).accentColor),
             ),
             const TextSpan(text: ' '),
             TextSpan(
@@ -192,7 +196,9 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
                       child: Icon(FluentIcons.delete),
                       noPadding: true,
                       onPressed: () {
-                        tagHistoryStore.delete(tagsPersistItem.data.id!);
+                        ref
+                            .read(tagHistoryStoreProvider.notifier)
+                            .delete(tagsPersistItem.data.id!);
                         _updateSuggestList(context);
                       },
                     ),
@@ -206,9 +212,8 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
           children: [
             TextSpan(
               text: trendTagsItemValue.data.tag,
-              style: FluentTheme.of(context).typography.body?.copyWith(
-                color: FluentTheme.of(context).accentColor,
-              ),
+              style: FluentTheme.of(context).typography.body
+                  ?.copyWith(color: FluentTheme.of(context).accentColor),
             ),
             const TextSpan(text: ' '),
             TextSpan(
@@ -249,9 +254,8 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
           children: [
             TextSpan(
               text: tagsItemValue.data.name,
-              style: FluentTheme.of(context).typography.body?.copyWith(
-                color: FluentTheme.of(context).accentColor,
-              ),
+              style: FluentTheme.of(context).typography.body
+                  ?.copyWith(color: FluentTheme.of(context).accentColor),
             ),
             const TextSpan(text: ' '),
             TextSpan(
@@ -274,9 +278,8 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
             const TextSpan(text: ' '),
             TextSpan(
               text: illustIdItemValue.id.toString(),
-              style: FluentTheme.of(context).typography.body?.copyWith(
-                color: FluentTheme.of(context).accentColor,
-              ),
+              style: FluentTheme.of(context).typography.body
+                  ?.copyWith(color: FluentTheme.of(context).accentColor),
             ),
           ],
         );
@@ -294,9 +297,8 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
             const TextSpan(text: ' '),
             TextSpan(
               text: painterIdItemValue.id.toString(),
-              style: FluentTheme.of(context).typography.body?.copyWith(
-                color: FluentTheme.of(context).accentColor,
-              ),
+              style: FluentTheme.of(context).typography.body
+                  ?.copyWith(color: FluentTheme.of(context).accentColor),
             ),
           ],
         );
@@ -314,9 +316,8 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
             const TextSpan(text: ' '),
             TextSpan(
               text: pixivisionIdItemValue.id.toString(),
-              style: FluentTheme.of(context).typography.body?.copyWith(
-                color: FluentTheme.of(context).accentColor,
-              ),
+              style: FluentTheme.of(context).typography.body
+                  ?.copyWith(color: FluentTheme.of(context).accentColor),
             ),
           ],
         );
@@ -354,7 +355,7 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
               ),
               FilledButton(
                 onPressed: () async {
-                  await tagHistoryStore.deleteAll();
+                  await ref.read(tagHistoryStoreProvider.notifier).deleteAll();
                   _controller.clear();
                   _items.clear();
                   Navigator.of(context).pop();
@@ -457,16 +458,17 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
         if (!mounted) return;
         setState(() => _loading = true);
         // 如果搜索框为空则展示历史记录
-        await tagHistoryStore.fetch();
+        await ref.read(tagHistoryStoreProvider.notifier).fetch();
         if (!mounted) return;
-        if (tagHistoryStore.tags.isEmpty) {
+        final tags = ref.read(tagHistoryStoreProvider).tags;
+        if (tags.isEmpty) {
           setState(() => _loading = false);
           return;
         }
         _items.clear();
 
         _items.add(_NextPixEzSearchBoxItem.cleanHistory(context));
-        tagHistoryStore.tags.forEach(
+        tags.forEach(
           (tag) =>
               _items.add(_NextPixEzSearchBoxItem.tagsPersist(context, tag)),
         );
@@ -484,15 +486,18 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
       _delay = Timer(const Duration(seconds: 1), () async {
         if (!mounted) return;
         setState(() => _loading = true);
-        await _trendTagsStore.fetch();
+        await ref.read(trendTagsStoreProvider.notifier).fetch();
         if (!mounted) return;
-        if (_trendTagsStore.trendTags.isEmpty) {
+        final visibleTrendTags = ref
+            .read(trendTagsStoreProvider)
+            .visibleTrendTags;
+        if (visibleTrendTags.isEmpty) {
           setState(() => _loading = false);
           return;
         }
         _items.clear();
 
-        _trendTagsStore.trendTags.forEach(
+        visibleTrendTags.forEach(
           (tag) => _items.add(_NextPixEzSearchBoxItem.trendTags(context, tag)),
         );
 
@@ -511,15 +516,16 @@ class _PixEzSearchBoxState extends State<StatefulWidget> {
       _delay = Timer(const Duration(seconds: 1), () async {
         if (!mounted) return;
         setState(() => _loading = true);
-        await _suggestionStore.fetch(text);
+        await ref.read(suggestionStoreProvider.notifier).fetch(text);
         if (!mounted) return;
-        if (_suggestionStore.autoWords?.tags.isNotEmpty != true) {
+        final autoWords = ref.read(suggestionStoreProvider).autoWords;
+        if (autoWords?.tags.isNotEmpty != true) {
           setState(() => _loading = false);
           return;
         }
         if (id == null) _items.clear();
 
-        _suggestionStore.autoWords!.tags.forEach(
+        autoWords!.tags.forEach(
           (tag) => _items.add(_NextPixEzSearchBoxItem.tags(context, tag)),
         );
 

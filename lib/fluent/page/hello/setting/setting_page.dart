@@ -16,7 +16,7 @@
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/lprinter.dart';
@@ -37,20 +37,21 @@ import 'package:pixez/fluent/page/shield/shield_page.dart';
 import 'package:pixez/fluent/page/task/job_page.dart';
 import 'package:pixez/fluent/page/theme/theme_page.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/models/board_info.dart';
 import 'package:pixez/page/novel/history/novel_history_page.dart';
 import 'package:pixez/page/novel/novel_rail.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class SettingPage extends StatefulWidget {
+class SettingPage extends ConsumerStatefulWidget {
   const SettingPage({Key? key}) : super(key: key);
 
   @override
   _SettingPageState createState() => _SettingPageState();
 }
 
-class _SettingPageState extends State<SettingPage> {
+class _SettingPageState extends ConsumerState<SettingPage> {
   @override
   void initState() {
     super.initState();
@@ -60,7 +61,7 @@ class _SettingPageState extends State<SettingPage> {
 
   bool hideEmail = true;
 
-  bool get _effectiveHasNewVersion =>
+  bool _effectiveHasNewVersion(UserSettingState userSetting) =>
       Updater.result == Result.yes &&
       Updater.latestVersion != userSetting.ignoreUpdateVersion;
 
@@ -72,6 +73,9 @@ class _SettingPageState extends State<SettingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
+    final accountStore = ref.watch(accountStoreProvider);
+    final effectiveHasNewVersion = _effectiveHasNewVersion(userSetting);
     return ScaffoldPage.scrollable(
       header: PageHeader(
         title: Text(I18n.of(context).setting),
@@ -100,70 +104,66 @@ class _SettingPageState extends State<SettingPage> {
         ),
       ),
       children: [
-        Observer(
-          builder: (context) {
-            if (accountStore.now == null) return Container();
-            return SingleChildScrollView(
-              child: Column(
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: ListTile(
-                      leading: PainterAvatar(
-                        url: accountStore.now!.userImage,
-                        id: int.parse(accountStore.now!.userId),
-                      ),
-                      title: Text(
-                        accountStore.now!.name,
-                        style: FluentTheme.of(context).typography.title,
-                      ),
-                      subtitle: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            hideEmail
-                                ? accountStore.now!.hiddenEmail()
-                                : accountStore.now!.mailAddress,
-                            style: FluentTheme.of(context).typography.caption,
-                          ),
-                          SizedBox(width: 6),
-                          HyperlinkButton(
-                            onPressed: () =>
-                                setState(() => hideEmail = !hideEmail),
-                            child: Text(
-                              hideEmail
-                                  ? I18n.of(context).reveal
-                                  : I18n.of(context).hide,
-                            ),
-                          ),
-                        ],
-                      ),
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (context) => AccountSelectPage(),
-                          useRootNavigator: false,
-                        );
-                      },
+        if (accountStore.now != null)
+          SingleChildScrollView(
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: ListTile(
+                    leading: PainterAvatar(
+                      url: accountStore.now!.userImage,
+                      id: int.parse(accountStore.now!.userId),
                     ),
-                  ),
-                  ListTile(
-                    leading: Icon(FluentIcons.account_management),
-                    title: Text(I18n.of(context).account_message),
+                    title: Text(
+                      accountStore.now!.name,
+                      style: FluentTheme.of(context).typography.title,
+                    ),
+                    subtitle: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          hideEmail
+                              ? accountStore.now!.hiddenEmail()
+                              : accountStore.now!.mailAddress,
+                          style: FluentTheme.of(context).typography.caption,
+                        ),
+                        SizedBox(width: 6),
+                        HyperlinkButton(
+                          onPressed: () =>
+                              setState(() => hideEmail = !hideEmail),
+                          child: Text(
+                            hideEmail
+                                ? I18n.of(context).reveal
+                                : I18n.of(context).hide,
+                          ),
+                        ),
+                      ],
+                    ),
                     onPressed: () {
-                      Leader.push(
-                        context,
-                        AccountEditPage(),
-                        icon: Icon(FluentIcons.account_management),
-                        title: Text(I18n.of(context).account_message),
+                      showDialog(
+                        context: context,
+                        builder: (context) => AccountSelectPage(),
+                        useRootNavigator: false,
                       );
                     },
                   ),
-                ],
-              ),
-            );
-          },
-        ),
+                ),
+                ListTile(
+                  leading: Icon(FluentIcons.account_management),
+                  title: Text(I18n.of(context).account_message),
+                  onPressed: () {
+                    Leader.push(
+                      context,
+                      AccountEditPage(),
+                      icon: Icon(FluentIcons.account_management),
+                      title: Text(I18n.of(context).account_message),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
         Divider(),
         Column(
           children: <Widget>[
@@ -267,19 +267,15 @@ class _SettingPageState extends State<SettingPage> {
               title: Text(I18n.of(context).about),
               onPressed: () => Leader.push(
                 context,
-                AboutPage(newVersion: _effectiveHasNewVersion),
+                AboutPage(newVersion: effectiveHasNewVersion),
                 icon: Icon(FluentIcons.message),
                 title: Text(I18n.of(context).about),
               ),
               trailing: Row(
                 children: [
-                  Observer(
-                    builder: (context) {
-                      return Visibility(
-                        child: NewVersionChip(),
-                        visible: _effectiveHasNewVersion,
-                      );
-                    },
+                  Visibility(
+                    child: NewVersionChip(),
+                    visible: effectiveHasNewVersion,
                   ),
                   Icon(FluentIcons.chevron_right),
                 ],
@@ -297,28 +293,24 @@ class _SettingPageState extends State<SettingPage> {
                   title: Text(I18n.of(context).bulletin_board),
                 ),
               ),
-            Observer(
-              builder: (context) {
-                if (accountStore.now != null)
-                  return ListTile(
-                    leading: Icon(FluentIcons.sign_out),
-                    title: Text(I18n.of(context).logout),
-                    onPressed: () => _showLogoutDialog(context),
-                  );
-                else
-                  return ListTile(
-                    leading: Icon(FluentIcons.signin),
-                    title: Text(I18n.of(context).login),
-                    trailing: Icon(FluentIcons.chevron_right),
-                    onPressed: () => Leader.push(
-                      context,
-                      LoginPage(),
-                      icon: Icon(FluentIcons.signin),
-                      title: Text(I18n.of(context).login),
-                    ),
-                  );
-              },
-            ),
+            if (accountStore.now != null)
+              ListTile(
+                leading: Icon(FluentIcons.sign_out),
+                title: Text(I18n.of(context).logout),
+                onPressed: () => _showLogoutDialog(context),
+              )
+            else
+              ListTile(
+                leading: Icon(FluentIcons.signin),
+                title: Text(I18n.of(context).login),
+                trailing: Icon(FluentIcons.chevron_right),
+                onPressed: () => Leader.push(
+                  context,
+                  LoginPage(),
+                  icon: Icon(FluentIcons.signin),
+                  title: Text(I18n.of(context).login),
+                ),
+              ),
           ],
         ),
       ],
@@ -387,7 +379,7 @@ class _SettingPageState extends State<SettingPage> {
     switch (result) {
       case "OK":
         {
-          accountStore.deleteAll();
+          ref.read(accountStoreProvider.notifier).deleteAll();
         }
         break;
       case "CANCEL":

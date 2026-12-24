@@ -27,7 +27,7 @@ Its Hot Reload feature can shorten debug time greatly, making the process WYSIWY
 
 By using PlatformChannel, you can create specific functionalities for different platforms.
 
-This app uses `mobx`, `flutter_bloc` (will be deprecated), `provider` to manage status, and `custompainter` to play ugoira.
+This app uses `Riverpod` to manage state, and `custompainter` to play ugoira.
 
 ## Contribute
 

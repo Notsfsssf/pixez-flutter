@@ -31,8 +31,6 @@ class SearchResultPainterPage extends StatefulWidget {
 class _SearchResultPainterPageState extends State<SearchResultPainterPage> {
   @override
   Widget build(BuildContext context) {
-    return PainterList(
-      futureGet: () => apiClient.getSearchUser(widget.word),
-    );
+    return PainterList(futureGet: () => apiClient.getSearchUser(widget.word));
   }
 }

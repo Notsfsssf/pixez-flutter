@@ -16,7 +16,7 @@
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/fluent/component/spotlight_card.dart';
 import 'package:pixez/utils.dart';
@@ -24,50 +24,78 @@ import 'package:pixez/i18n.dart';
 import 'package:pixez/page/hello/recom/spotlight_store.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
-class SpotLightPage extends StatelessWidget {
+class SpotLightPage extends ConsumerStatefulWidget {
+  @override
+  _SpotLightPageState createState() => _SpotLightPageState();
+}
+
+class _SpotLightPageState extends ConsumerState<SpotLightPage> {
+  final ScrollController _controller = ScrollController();
+  final EasyRefreshController _refreshController = EasyRefreshController(
+    controlFinishLoad: true,
+    controlFinishRefresh: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(spotlightStoreProvider.notifier).controller = _refreshController;
+    initializeScrollController(
+      _controller,
+      () => ref.read(spotlightStoreProvider.notifier).next(),
+    );
+    ref.read(spotlightStoreProvider.notifier).fetch();
+  }
+
+  @override
+  void dispose() {
+    ref.read(spotlightStoreProvider.notifier).controller = null;
+    _controller.dispose();
+    _refreshController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ScrollController _controller = ScrollController();
-    final EasyRefreshController _refreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    final SpotlightStore _spotlightStore = SpotlightStore(_refreshController);
-
-    initializeScrollController(_controller, _spotlightStore.next);
-    _spotlightStore.fetch();
-    return Observer(builder: (_) {
-      return ScaffoldPage(
-        header: PageHeader(
-          title: Text(I18n.of(context).spotlight),
-          commandBar: CommandBar(
-            mainAxisAlignment: MainAxisAlignment.end,
-            primaryItems: [
-              CommandBarButton(
-                icon: Icon(FluentIcons.up),
-                onPressed: () {
-                  _controller.animateTo(0,
-                      duration: Duration(seconds: 1), curve: Curves.ease);
-                },
-              )
-            ],
-          ),
-        ),
-        content: EasyRefresh(
-            onLoad: () => _spotlightStore.next(),
-            onRefresh: () => _spotlightStore.fetch(),
-            header: PixezDefault.header(context),
-            refreshOnStart: true,
-            controller: _refreshController,
-            child: WaterfallFlow.builder(
-              gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4),
-              controller: _controller,
-              itemBuilder: (BuildContext context, int index) {
-                return SpotlightCard(
-                    spotlight: _spotlightStore.articles[index]);
+    final articles = ref.watch(
+      spotlightStoreProvider.select((s) => s.articles),
+    );
+    return ScaffoldPage(
+      header: PageHeader(
+        title: Text(I18n.of(context).spotlight),
+        commandBar: CommandBar(
+          mainAxisAlignment: MainAxisAlignment.end,
+          primaryItems: [
+            CommandBarButton(
+              icon: Icon(FluentIcons.up),
+              onPressed: () {
+                _controller.animateTo(
+                  0,
+                  duration: Duration(seconds: 1),
+                  curve: Curves.ease,
+                );
               },
-              itemCount: _spotlightStore.articles.length,
-            )),
-      );
-    });
+            ),
+          ],
+        ),
+      ),
+      content: EasyRefresh(
+        onLoad: () => ref.read(spotlightStoreProvider.notifier).next(),
+        onRefresh: () => ref.read(spotlightStoreProvider.notifier).fetch(),
+        header: PixezDefault.header(context),
+        refreshOnStart: true,
+        controller: _refreshController,
+        child: WaterfallFlow.builder(
+          gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+          ),
+          controller: _controller,
+          itemBuilder: (BuildContext context, int index) {
+            return SpotlightCard(spotlight: articles[index]);
+          },
+          itemCount: articles.length,
+        ),
+      ),
+    );
   }
 }

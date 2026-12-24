@@ -14,60 +14,61 @@
  */
 
 import 'package:flutter/services.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
+import 'package:pixez_document/pixez_document.dart';
 
 class DocumentPlugin {
-  static const platform = const MethodChannel('com.perol.dev/save');
+  static final _api = DocumentApi();
 
-  static Future<bool?> save(Uint8List uint8list, String fileName,
-      {bool clearOld = false, int? saveMode}) async {
-    return platform.invokeMethod<bool>('save', {
-      "data": uint8list,
-      "name": fileName,
-      "save_mode": saveMode ?? userSetting.saveMode,
-      "clear_old": clearOld
-    });
+  static Future<bool?> save(
+    Uint8List uint8list,
+    String fileName, {
+    bool clearOld = false,
+    int? saveMode,
+  }) async {
+    return _api.save(
+      uint8list,
+      fileName,
+      saveMode ?? appContainer.read(userSettingProvider).saveMode,
+      clearOld,
+    );
   }
 
-  static Future<bool?> saveFromPath(String sourcePath, String fileName,
-      {bool clearOld = false, int? saveMode}) async {
-    return platform.invokeMethod<bool>('saveFromPath', {
-      "source_path": sourcePath,
-      "name": fileName,
-      "save_mode": saveMode ?? userSetting.saveMode,
-      "clear_old": clearOld
-    });
+  static Future<bool?> saveFromPath(
+    String sourcePath,
+    String fileName, {
+    bool clearOld = false,
+    int? saveMode,
+  }) async {
+    return _api.saveFromPath(
+      sourcePath,
+      fileName,
+      saveMode ?? appContainer.read(userSettingProvider).saveMode,
+      clearOld,
+    );
   }
 
   static Future<bool?> openSave(Uint8List uint8list, String fileName) {
-    return platform.invokeMethod<bool>('openSave', {
-      "data": uint8list,
-      "name": fileName,
-    });
+    return _api.openSave(uint8list, fileName);
   }
 
   static Future<bool?> permissionStatus() async {
-    return platform.invokeMethod<bool>('permissionStatus');
+    return _api.permissionStatus();
   }
 
   static Future<bool?> requestPermission() async {
-    return platform.invokeMethod<bool>('requestPermission');
+    return _api.requestPermission();
   }
 
   static Future<bool?> exist(String fileName, {int? saveMode}) async {
-    return platform.invokeMethod<bool>("exist", {
-      "name": fileName,
-      "save_mode": saveMode ?? userSetting.saveMode,
-    });
+    return _api.exist(fileName,
+        saveMode ?? appContainer.read(userSettingProvider).saveMode);
   }
 
-  static Future<String?> getPath({int? saveMode}) =>
-      platform.invokeMethod<String>("get_path", {
-        "save_mode": saveMode ?? userSetting.saveMode,
-      });
+  static Future<String?> getPath({int? saveMode}) => _api.getPath(
+      saveMode ?? appContainer.read(userSettingProvider).saveMode);
 
-  static Future<dynamic> choiceFolder({int? saveMode}) =>
-      platform.invokeMethod("choice_folder", {
-        "save_mode": saveMode ?? userSetting.saveMode,
-      });
+  static Future<String?> choiceFolder({int? saveMode}) => _api.choiceFolder(
+      saveMode ?? appContainer.read(userSettingProvider).saveMode);
 }

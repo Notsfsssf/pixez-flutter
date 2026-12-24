@@ -14,7 +14,8 @@
  *
  */
 import 'package:json_annotation/json_annotation.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/store/user_setting.dart';
 
 part 'illust.g.dart';
 
@@ -52,7 +53,8 @@ class MetaPagesImageUrls {
 }
 
 extension IllustsExtension on Illusts {
-  String get illustDetailUrl => switch (userSetting.pictureQuality) {
+  String get illustDetailUrl =>
+      switch (appContainer.read(userSettingProvider).pictureQuality) {
         0 => imageUrls.medium,
         1 => imageUrls.large,
         2 => metaPages.firstOrNull?.imageUrls?.original ??
@@ -60,7 +62,8 @@ extension IllustsExtension on Illusts {
         _ => imageUrls.medium,
       };
 
-  String get managaDetailUrl => switch (userSetting.mangaQuality) {
+  String get managaDetailUrl =>
+      switch (appContainer.read(userSettingProvider).mangaQuality) {
         0 => imageUrls.medium,
         1 => imageUrls.large,
         2 => metaPages.firstOrNull?.imageUrls?.original ??
@@ -69,7 +72,7 @@ extension IllustsExtension on Illusts {
       };
 
   String illustDetailImageUrl(int index) =>
-      switch (userSetting.pictureQuality) {
+      switch (appContainer.read(userSettingProvider).pictureQuality) {
         0 => metaPages[index].imageUrls!.medium,
         1 => metaPages[index].imageUrls!.large,
         2 => metaPages[index].imageUrls!.original,
@@ -77,7 +80,7 @@ extension IllustsExtension on Illusts {
       };
 
   String managaDetailImageUrl(int index) =>
-      switch (userSetting.mangaQuality) {
+      switch (appContainer.read(userSettingProvider).mangaQuality) {
         0 => metaPages[index].imageUrls!.medium,
         1 => metaPages[index].imageUrls!.large,
         2 => metaPages[index].imageUrls!.original,

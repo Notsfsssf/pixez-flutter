@@ -14,22 +14,24 @@
  *
  */
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/follow/follow_list.dart';
 import 'package:pixez/page/novel/bookmark/novel_bookmark_page.dart';
 import 'package:pixez/page/novel/new/novel_new_page.dart';
+import 'package:pixez/store/account_store.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
-class NovelQuickPage extends StatefulWidget {
+class NovelQuickPage extends ConsumerStatefulWidget {
   @override
   _NovelQuickPageState createState() => _NovelQuickPageState();
 }
 
-class _NovelQuickPageState extends State<NovelQuickPage> {
+class _NovelQuickPageState extends ConsumerState<NovelQuickPage> {
   @override
   Widget build(BuildContext context) {
+    final account = ref.watch(accountStoreProvider).now;
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -39,27 +41,20 @@ class _NovelQuickPageState extends State<NovelQuickPage> {
               HapticUtil.selectionClick();
             },
             tabs: [
-              Tab(
-                text: I18n.of(context).news,
-              ),
-              Tab(
-                text: I18n.of(context).bookmark,
-              ),
-              Tab(
-                text: I18n.of(context).follow,
-              ),
+              Tab(text: I18n.of(context).news),
+              Tab(text: I18n.of(context).bookmark),
+              Tab(text: I18n.of(context).follow),
             ],
             indicatorSize: TabBarIndicatorSize.label,
           ),
         ),
-        body: TabBarView(children: [
-          NovelNewPage(),
-          NovelBookmarkPage(),
-          FollowList(
-            id: int.parse(accountStore.now!.userId),
-            isNovel: true,
-          )
-        ]),
+        body: TabBarView(
+          children: [
+            NovelNewPage(),
+            NovelBookmarkPage(),
+            FollowList(id: int.parse(account!.userId), isNovel: true),
+          ],
+        ),
       ),
     );
   }

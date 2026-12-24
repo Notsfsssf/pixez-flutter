@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "name": "Debug",
+      "command": "flutter run"
+    },
+    {
+      "name": "Debug (macOS)",
+      "command": "flutter run -d macos"
+    },
+    {
+      "name": "Profile",
+      "command": "flutter run --profile"
+    },
+    {
+      "name": "Release",
+      "command": "flutter run --release"
+    },
+    {
+      "name": "Test",
+      "command": "flutter test"
+    }
+  ]
+}

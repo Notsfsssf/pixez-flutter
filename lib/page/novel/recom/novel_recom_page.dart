@@ -15,10 +15,10 @@
  */
 
 import 'package:easy_refresh/easy_refresh.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixez_default_header.dart';
 import 'package:pixez/exts.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/models/novel_recom_response.dart';
@@ -26,25 +26,35 @@ import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/novel/component/novel_bookmark_button.dart';
 import 'package:pixez/page/novel/component/novel_lighting_store.dart';
 import 'package:pixez/page/novel/viewer/novel_viewer.dart';
+import 'package:pixez/store/mute_store.dart';
 import 'package:pixez/utils/haptic_util.dart';
+import 'package:pixez/page/novel/user/novel_users_page.dart';
 
-class NovelRecomPage extends StatefulWidget {
+class NovelRecomPage extends ConsumerStatefulWidget {
   @override
   _NovelRecomPageState createState() => _NovelRecomPageState();
 }
 
-class _NovelRecomPageState extends State<NovelRecomPage>
+class _NovelRecomPageState extends ConsumerState<NovelRecomPage>
     with AutomaticKeepAliveClientMixin {
-  late NovelLightingStore _store;
+  late final String _tag = '${identityHashCode(this)}';
   late EasyRefreshController _easyRefreshController;
 
   @override
   void initState() {
     _easyRefreshController = EasyRefreshController(
-        controlFinishLoad: true, controlFinishRefresh: true);
-    _store = NovelLightingStore(
-        () => apiClient.getNovelRecommended(), _easyRefreshController);
+      controlFinishLoad: true,
+      controlFinishRefresh: true,
+    );
     super.initState();
+    Future.microtask(() {
+      ref
+          .read(novelLightingStoreProvider(_tag).notifier)
+          .bind(
+            () => apiClient.getNovelRecommended(),
+            controller: _easyRefreshController,
+          );
+    });
   }
 
   @override
@@ -64,7 +74,8 @@ class _NovelRecomPageState extends State<NovelRecomPage>
               child: Text(
                 I18n.of(context).recommend,
                 style: TextStyle(
-                    color: Theme.of(context).textTheme.titleLarge!.color),
+                  color: Theme.of(context).textTheme.titleLarge!.color,
+                ),
               ),
               padding: EdgeInsets.only(left: 8.0, bottom: 10.0),
             ),
@@ -79,12 +90,14 @@ class _NovelRecomPageState extends State<NovelRecomPage>
     super.build(context);
     return EasyRefresh.builder(
       header: PixezDefault.header(context),
-      onRefresh: () => _store.fetch(),
-      onLoad: () => _store.next(),
+      onRefresh: () =>
+          ref.read(novelLightingStoreProvider(_tag).notifier).fetch(),
+      onLoad: () => ref.read(novelLightingStoreProvider(_tag).notifier).next(),
       controller: _easyRefreshController,
       callRefreshOverOffset: 10,
       refreshOnStart: true,
-      childBuilder: (context, physics) => Observer(builder: (context) {
+      childBuilder: (context, physics) {
+        final state = ref.watch(novelLightingStoreProvider(_tag));
         return CustomScrollView(
           physics: physics,
           slivers: [
@@ -95,20 +108,24 @@ class _NovelRecomPageState extends State<NovelRecomPage>
               backgroundColor: Colors.transparent,
               title: _buildFirstRow(context),
             ),
-            if (_store.novels.isNotEmpty) _buildSliverList(),
+            if (state.novels.isNotEmpty) _buildSliverList(state),
           ],
         );
-      }),
+      },
     );
   }
 
-  SliverList _buildSliverList() {
-    _store.novels.removeWhere((element) => element.novel?.hateByUser() == true);
+  SliverList _buildSliverList(NovelLightingState state) {
+    ref.watch(muteStoreProvider);
+    final novels = state.novels
+        .where((element) => !element.hateByUser())
+        .toList();
     return SliverList(
-        delegate: SliverChildBuilderDelegate((BuildContext context, int index) {
-      Novel novel = _store.novels[index].novel!;
-      return _buildItem(context, novel, index);
-    }, childCount: _store.novels.length));
+      delegate: SliverChildBuilderDelegate((BuildContext context, int index) {
+        Novel novel = novels[index];
+        return _buildItem(context, novel, index);
+      }, childCount: novels.length),
+    );
   }
 
   Widget _buildItem(BuildContext context, Novel novel, int index) {
@@ -117,11 +134,12 @@ class _NovelRecomPageState extends State<NovelRecomPage>
       child: InkWell(
         onTap: () {
           HapticUtil.selectionClick();
-          Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
-              builder: (BuildContext context) => NovelViewerPage(
-                    id: novel.id,
-                    novelStore: _store.novels[index],
-                  )));
+          Navigator.of(context, rootNavigator: true).push(
+            MaterialPageRoute(
+              builder: (BuildContext context) =>
+                  NovelViewerPage(id: novel.id, novel: novel),
+            ),
+          );
         },
         child: Card(
           child: Row(
@@ -135,10 +153,7 @@ class _NovelRecomPageState extends State<NovelRecomPage>
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8.0),
-                      child: PixivImage(
-                        novel.imageUrls.medium,
-                        width: 80,
-                      ),
+                      child: PixivImage(novel.imageUrls.medium, width: 80),
                     ),
                     Expanded(
                       child: Column(
@@ -154,21 +169,37 @@ class _NovelRecomPageState extends State<NovelRecomPage>
                             ),
                           ),
                           Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 8.0),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8.0,
+                            ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                Text(
-                                  novel.user.name,
-                                  maxLines: 1,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall!
-                                      .copyWith(
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    Navigator.of(
+                                      context,
+                                      rootNavigator: true,
+                                    ).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            NovelUsersPage(id: novel.user.id),
+                                      ),
+                                    );
+                                  },
+                                  child: Text(
+                                    novel.user.name,
+                                    maxLines: 1,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall!
+                                        .copyWith(
                                           color: Theme.of(context)
                                               .colorScheme
-                                              .secondary),
+                                              .secondary,
+                                        ),
+                                  ),
                                 ),
                                 Padding(
                                   padding: EdgeInsets.only(left: 8),
@@ -182,15 +213,13 @@ class _NovelRecomPageState extends State<NovelRecomPage>
                                             .labelSmall!
                                             .color,
                                       ),
-                                      SizedBox(
-                                        width: 2,
-                                      ),
+                                      SizedBox(width: 2),
                                       Text(
                                         '${novel.textLength}',
                                         style: Theme.of(context)
                                             .textTheme
                                             .labelSmall,
-                                      )
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -198,8 +227,9 @@ class _NovelRecomPageState extends State<NovelRecomPage>
                             ),
                           ),
                           Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 8.0),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8.0,
+                            ),
                             child: Wrap(
                               crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 2, // gap between adjacent chips
@@ -208,15 +238,14 @@ class _NovelRecomPageState extends State<NovelRecomPage>
                                 for (var f in novel.tags)
                                   Text(
                                     f.name,
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
-                                  )
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
                               ],
                             ),
                           ),
-                          Container(
-                            height: 8.0,
-                          )
+                          Container(height: 8.0),
                         ],
                       ),
                     ),
@@ -229,11 +258,13 @@ class _NovelRecomPageState extends State<NovelRecomPage>
                   mainAxisSize: MainAxisSize.max,
                   children: [
                     NovelBookmarkButton(novel: novel),
-                    Text('${novel.totalBookmarks}',
-                        style: Theme.of(context).textTheme.bodySmall)
+                    Text(
+                      '${novel.totalBookmarks}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ],
                 ),
-              )
+              ),
             ],
           ),
         ),
