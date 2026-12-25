@@ -173,4 +173,15 @@ const Languages = const [
       ),
     ],
   ),
+  Language(
+    language: 'pt-BR',
+    locale: Locale('pt'),
+    sponsors: [
+      Sponsor(
+        name: 'Overwind',
+        avatar: 'https://avatars.githubusercontent.com/u/78648264?v=4',
+        uri: 'https://github.com/AstralunaProject',
+      ),
+    ],
+  ),
 ];
