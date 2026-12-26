@@ -118,6 +118,8 @@
   "resume_all_tasks": "继续所有任务",
   "delete_all_tasks": "删除所有任务",
   "delete_all_tasks_hint": "已保存的图片不会被删除。",
+  "delete_saved_images": "同时删除已保存的图片",
+  "some_images_not_deleted": "有些图片没有删除",
   "paused": "已暂停",
   "perol_message": "使用 Flutter 开发",
   "personal": "个人",

@@ -91,9 +91,7 @@ Future<String> buildSaveFileName(
       );
       if (result != null && result.isNotEmpty) return result;
     } else {
-      await appContainer
-          .read(userSettingProvider.notifier)
-          .setFileNameEval(0);
+      await appContainer.read(userSettingProvider.notifier).setFileNameEval(0);
     }
   }
   final result = userSetting.format
@@ -114,6 +112,22 @@ String applySingleFolder(Illusts illust, String baseName) {
     return "${illust.user.name.toLegal()}_${illust.user.id}/$baseName";
   }
   return baseName;
+}
+
+String savedFilePath(
+  String userName,
+  int userId,
+  int sanityLevel,
+  String fileName,
+) {
+  final userSetting = appContainer.read(userSettingProvider);
+  if (userSetting.overSanityLevelFolder && sanityLevel > 2) {
+    return "sanity/$fileName";
+  }
+  if (userSetting.singleFolder) {
+    return "${userName.toLegal()}_$userId/$fileName";
+  }
+  return fileName;
 }
 
 class SaveStore {
@@ -333,15 +347,7 @@ class SaveStore {
         Platform.isWindows ||
         Platform.isLinux) {
       try {
-        String overFileName = fileName;
-        if (userSetting.singleFolder) {
-          String name = userName.toLegal();
-          String id = userId.toString();
-          fileName = "${name}_$id/$overFileName";
-        }
-        if (userSetting.overSanityLevelFolder && sanityLevel > 2) {
-          fileName = "sanity/$overFileName";
-        }
+        fileName = savedFilePath(userName, userId, sanityLevel, fileName);
 
         if (userSetting.isClearOldFormatFile)
           DocumentPlugin.save(

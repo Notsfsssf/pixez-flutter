@@ -14,7 +14,10 @@
  */
 
 import 'dart:async';
+import 'dart:io';
 
+import 'package:bot_toast/bot_toast.dart';
+import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixez/component/pixiv_image.dart';
@@ -496,7 +499,7 @@ class _JobPageState extends ConsumerState<JobPage>
                               padding: const EdgeInsets.all(8.0),
                               child: InkWell(
                                 onTap: () {
-                                  _deleteJob(taskPersist);
+                                  _confirmDelete(taskPersist);
                                 },
                                 child: Icon(Icons.delete),
                               ),
@@ -541,7 +544,7 @@ class _JobPageState extends ConsumerState<JobPage>
                                     ),
                                     IconButton(
                                       onPressed: () {
-                                        _deleteJob(taskPersist);
+                                        _confirmDelete(taskPersist);
                                       },
                                       icon: Icon(Icons.delete),
                                     ),
@@ -579,28 +582,73 @@ class _JobPageState extends ConsumerState<JobPage>
     });
   }
 
-  Future<void> _confirmDeleteAll() async {
-    final fetcher = this.fetcher;
-    final confirmed = await showDialog<bool>(
+  Future<bool?> _askDelete(String title) {
+    var deleteFiles = false;
+    return showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(I18n.of(context).delete_all_tasks),
-        content: Text(I18n.of(context).delete_all_tasks_hint),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(I18n.of(context).cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(I18n.of(context).delete),
-          ),
-        ],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: Platform.isIOS
+              ? CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(I18n.of(context).delete_saved_images),
+                  value: deleteFiles,
+                  onChanged: (value) {
+                    setDialogState(() => deleteFiles = value ?? false);
+                  },
+                )
+              : Text(I18n.of(context).delete_all_tasks_hint),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(I18n.of(context).cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(deleteFiles),
+              child: Text(I18n.of(context).delete),
+            ),
+          ],
+        ),
       ),
     );
-    if (confirmed != true) return;
+  }
+
+  Future<bool> _deleteFiles(Fetcher fetcher, List<TaskPersist> tasks) async {
+    final message = I18n.of(context).some_images_not_deleted;
+    try {
+      if (!await fetcher.deleteSavedFiles(tasks)) {
+        BotToast.showText(text: message);
+      }
+      return true;
+    } on PlatformException catch (e) {
+      if (e.code != 'cancelled') BotToast.showText(text: message);
+      return false;
+    }
+  }
+
+  Future<void> _confirmDeleteAll() async {
+    final fetcher = this.fetcher;
+    final tasks = await taskPersistProvider.getAllAccount();
+    if (!mounted) return;
+    final deleteFiles = await _askDelete(I18n.of(context).delete_all_tasks);
+    if (deleteFiles == null || !mounted) return;
+    if (deleteFiles && !await _deleteFiles(fetcher, tasks)) return;
     await fetcher.deleteAll();
     if (mounted) _refresh();
+  }
+
+  Future<void> _confirmDelete(TaskPersist persist) async {
+    final fetcher = this.fetcher;
+    final status = fetcher.jobMaps[persist.url]?.status ?? persist.status;
+    if (Platform.isIOS && status == 2) {
+      final deleteFiles = await _askDelete(persist.title);
+      if (deleteFiles == null || !mounted) return;
+      if (deleteFiles && !await _deleteFiles(fetcher, [persist])) return;
+      if (!mounted) return;
+    }
+    await _deleteJob(persist);
   }
 
   Future _deleteJob(TaskPersist persist) async {

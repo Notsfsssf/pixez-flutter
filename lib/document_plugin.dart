@@ -66,6 +66,13 @@ class DocumentPlugin {
         saveMode ?? appContainer.read(userSettingProvider).saveMode);
   }
 
+  static Future<int> deleteFiles(List<String> fileNames, {int? saveMode}) {
+    return _api.deleteFiles(
+      fileNames,
+      saveMode ?? appContainer.read(userSettingProvider).saveMode,
+    );
+  }
+
   static Future<String?> getPath({int? saveMode}) => _api.getPath(
       saveMode ?? appContainer.read(userSettingProvider).saveMode);
 

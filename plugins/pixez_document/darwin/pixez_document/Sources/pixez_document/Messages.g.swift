@@ -104,6 +104,7 @@ protocol DocumentApi {
   func permissionStatus() throws -> Bool?
   func requestPermission() async throws -> Bool?
   func exist(name: String, saveMode: Int64) async throws -> Bool
+  func deleteFiles(names: [String], saveMode: Int64) async throws -> Int64
   func getPath(saveMode: Int64) async throws -> String?
   func choiceFolder(saveMode: Int64) async throws -> String?
 }
@@ -217,6 +218,24 @@ class DocumentApiSetup {
       }
     } else {
       existChannel.setMessageHandler(nil)
+    }
+    let deleteFilesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pixez_document.DocumentApi.deleteFiles\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      deleteFilesChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let namesArg = args[0] as! [String]
+        let saveModeArg = args[1] as! Int64
+        Task { @MainActor in
+          do {
+            let result = try await api.deleteFiles(names: namesArg, saveMode: saveModeArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      deleteFilesChannel.setMessageHandler(nil)
     }
     let getPathChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pixez_document.DocumentApi.getPath\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

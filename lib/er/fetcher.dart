@@ -25,6 +25,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:pixez/network/pixiv_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/document_plugin.dart';
 import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/lprinter.dart';
@@ -213,6 +214,25 @@ class Fetcher {
     queue.clear();
     jobMaps.clear();
     await taskPersistProvider.deleteAll();
+  }
+
+  Future<bool> deleteSavedFiles(List<TaskPersist> tasks) async {
+    String pathOf(TaskPersist task) => savedFilePath(
+      task.userName,
+      task.userId,
+      task.sanityLevel,
+      task.fileName,
+    );
+    final urls = tasks.map((e) => e.url).toSet();
+    final rows = await taskPersistProvider.getAllAccount();
+    final kept = rows.where((e) => !urls.contains(e.url)).map(pathOf).toSet();
+    final saved = rows
+        .where((e) => urls.contains(e.url) && e.status == 2)
+        .map(pathOf)
+        .toSet();
+    final removable = saved.difference(kept).toList();
+    if (removable.isEmpty) return saved.isEmpty;
+    return await DocumentPlugin.deleteFiles(removable) == saved.length;
   }
 
   nextJob() {
