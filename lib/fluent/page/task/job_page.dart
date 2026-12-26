@@ -365,6 +365,9 @@ class _JobPageState extends ConsumerState<JobPage>
 
   Widget _buildItem(TaskPersist taskPersist, int index) {
     JobEntity? jobEntity = fetcher.jobMaps[taskPersist.url];
+    final refreshColor = fetcher.urlPool.contains(taskPersist.url)
+        ? FluentTheme.of(context).resources.textFillColorDisabled
+        : null;
     if (currentIndex != 0) {
       if ((jobEntity?.status ?? taskPersist.status) != currentIndex)
         return Visibility(child: Container(height: 0), visible: false);
@@ -441,7 +444,10 @@ class _JobPageState extends ConsumerState<JobPage>
                               onPressed: () {
                                 _retryJob(taskPersist);
                               },
-                              child: Icon(FluentIcons.refresh),
+                              child: Icon(
+                                FluentIcons.refresh,
+                                color: refreshColor,
+                              ),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(8.0),
@@ -485,7 +491,10 @@ class _JobPageState extends ConsumerState<JobPage>
                                       onPressed: () {
                                         _retryJob(taskPersist);
                                       },
-                                      child: Icon(FluentIcons.refresh),
+                                      child: Icon(
+                                        FluentIcons.refresh,
+                                        color: refreshColor,
+                                      ),
                                     ),
                                     Padding(
                                       padding: const EdgeInsets.all(8.0),
@@ -525,20 +534,25 @@ class _JobPageState extends ConsumerState<JobPage>
   }
 
   Future _deleteJob(TaskPersist persist) async {
-    await taskPersistProvider.remove(persist.id!);
+    final fetcher = this.fetcher;
+    final id =
+        persist.id ?? (await taskPersistProvider.getAccount(persist.url))?.id;
+    if (id != null) await taskPersistProvider.remove(id);
     fetcher.jobMaps.remove(persist.url);
     fetcher.queue.removeWhere((element) => element.url == persist.url);
+    if (!mounted) return;
     setState(() {
-      _list.removeWhere((element) => element.id == persist.id);
+      _list.removeWhere((element) => element.url == persist.url);
     });
   }
 
   Future _retryJob(TaskPersist persist) async {
-    if (persist.status == 2) return;
-    await _deleteJob(persist);
-    final taskPersist = persist;
-    await taskPersistProvider.insert(taskPersist);
-    await fetcher.save(persist.url, taskPersist.toIllusts(), persist.fileName);
-    _refresh();
+    final fetcher = this.fetcher;
+    if (persist.id == null || fetcher.urlPool.contains(persist.url)) return;
+    fetcher.jobMaps.remove(persist.url);
+    fetcher.queue.removeWhere((element) => element.url == persist.url);
+    await taskPersistProvider.update(persist..status = 0);
+    await fetcher.save(persist.url, persist.toIllusts(), persist.fileName);
+    if (mounted) _refresh();
   }
 }

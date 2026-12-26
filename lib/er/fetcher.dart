@@ -198,7 +198,8 @@ class Fetcher {
 
   nextJob() {
     if (queue.isNotEmpty &&
-        urlPool.length < appContainer.read(userSettingProvider).maxRunningTask) {
+        urlPool.length <
+            appContainer.read(userSettingProvider).maxRunningTask) {
       TaskBean? first = null;
       for (var i in queue) {
         if (!urlPool.contains(i.url)) {
@@ -362,36 +363,45 @@ entryPoint(SendMessage message) async {
                 taskBean.savePath! +
                 Platform.pathSeparator +
                 taskBean.fileName!;
-            await for (final response in pixivCacheManager!.getFileStream(
-              taskBean.url!,
-              headers: {
-                "referer": "https://app-api.pixiv.net/",
-                "User-Agent": "PixivIOSApp/5.8.0",
-              },
-              withProgress: true,
-            )) {
-              if (response is DownloadProgress) {
-                sendPort.send(
-                  IsoContactBean(
-                    state: IsoTaskState.PROGRESS,
-                    data: IsoProgressBean(
-                      min: response.downloaded,
-                      total: response.totalSize ?? 1,
-                      url: taskBean.url!,
+            var copied = false;
+            try {
+              await for (final response in pixivCacheManager!.getFileStream(
+                taskBean.url!,
+                headers: {
+                  "referer": "https://app-api.pixiv.net/",
+                  "User-Agent": "PixivIOSApp/5.8.0",
+                },
+                withProgress: true,
+              )) {
+                if (response is DownloadProgress) {
+                  sendPort.send(
+                    IsoContactBean(
+                      state: IsoTaskState.PROGRESS,
+                      data: IsoProgressBean(
+                        min: response.downloaded,
+                        total: response.totalSize ?? 1,
+                        url: taskBean.url!,
+                      ),
                     ),
-                  ),
-                );
-              } else if (response is FileInfo) {
-                File file = File(savePath);
-                if (!file.parent.existsSync()) {
-                  file.parent.createSync(recursive: true);
+                  );
+                } else if (response is FileInfo) {
+                  File file = File(savePath);
+                  if (!file.parent.existsSync()) {
+                    file.parent.createSync(recursive: true);
+                  }
+                  copied = false;
+                  await response.file.copy(file.path);
+                  copied = true;
                 }
-                await response.file.copy(file.path);
-                sendPort.send(
-                  IsoContactBean(state: IsoTaskState.COMPLETE, data: taskBean),
-                );
               }
+            } catch (e) {
+              if (!copied) rethrow;
+              LPrinter.d(e);
             }
+            if (!copied) throw StateError('No file received');
+            sendPort.send(
+              IsoContactBean(state: IsoTaskState.COMPLETE, data: taskBean),
+            );
           } catch (e) {
             LPrinter.d("fetcher=======");
             LPrinter.d(e);
