@@ -53,6 +53,51 @@ struct DocumentHandler: DocumentApi {
     func openSave(data: FlutterStandardTypedData, name: String) async -> Bool { false }
     func exist(name: String, saveMode: Int64) async -> Bool { false }
     func getPath(saveMode: Int64) async -> String? { nil }
+
+    func deleteFiles(names: [String], saveMode: Int64) async throws -> Int64 {
+        if permissionStatus() != true {
+            guard await requestPermission() == true else { return 0 }
+        }
+
+        var wanted: [String: Set<String>] = [:]
+        for name in names {
+            let fileName = name.hasPrefix("sanity/") ? String(name.dropFirst("sanity/".count)) : name
+            guard !fileName.isEmpty, !fileName.contains("/"), !fileName.contains(" ") else { continue }
+            wanted[name.contains("sanity") ? "pxez_sanity" : "pxez", default: []].insert(fileName)
+        }
+
+        var assets: [PHAsset] = []
+        var deleted = 0
+        for (albumName, fileNames) in wanted {
+            guard let album = Self.findAlbum(name: albumName) else { continue }
+            var matched: Set<String> = []
+            PHAsset.fetchAssets(in: album, options: nil).enumerateObjects { asset, _, _ in
+                guard let fileName = PHAssetResource.assetResources(for: asset).first?.originalFilename,
+                      fileNames.contains(fileName) else { return }
+                assets.append(asset)
+                matched.insert(fileName)
+            }
+            deleted += matched.count
+        }
+        guard !assets.isEmpty else { return 0 }
+
+        let targets = assets as NSArray
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.deleteAssets(targets)
+            }
+        } catch {
+            let cancelled = (error as NSError).domain == PHPhotosErrorDomain
+                && (error as NSError).code == PHPhotosError.Code.userCancelled.rawValue
+            throw PigeonError(
+                code: cancelled ? "cancelled" : "delete_failed",
+                message: error.localizedDescription,
+                details: nil
+            )
+        }
+        return Int64(deleted)
+    }
+
     func choiceFolder(saveMode: Int64) async -> String? { nil }
 
     func permissionStatus() -> Bool? {

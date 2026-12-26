@@ -25,6 +25,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:pixez/network/pixiv_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/component/pixiv_image.dart';
+import 'package:pixez/document_plugin.dart';
 import 'package:pixez/er/app_container.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/lprinter.dart';
@@ -196,9 +197,49 @@ class Fetcher {
 
   List<String> urlPool = [];
 
+  bool _paused = false;
+  bool get paused => _paused;
+
+  void pause() => _paused = true;
+
+  void resume() {
+    _paused = false;
+    final slots = appContainer.read(userSettingProvider).maxRunningTask;
+    for (var i = 0; i < slots; i++) {
+      nextJob();
+    }
+  }
+
+  Future<void> deleteAll() async {
+    queue.clear();
+    jobMaps.clear();
+    await taskPersistProvider.deleteAll();
+  }
+
+  Future<bool> deleteSavedFiles(List<TaskPersist> tasks) async {
+    String pathOf(TaskPersist task) => savedFilePath(
+      task.userName,
+      task.userId,
+      task.sanityLevel,
+      task.fileName,
+    );
+    final urls = tasks.map((e) => e.url).toSet();
+    final rows = await taskPersistProvider.getAllAccount();
+    final kept = rows.where((e) => !urls.contains(e.url)).map(pathOf).toSet();
+    final saved = rows
+        .where((e) => urls.contains(e.url) && e.status == 2)
+        .map(pathOf)
+        .toSet();
+    final removable = saved.difference(kept).toList();
+    if (removable.isEmpty) return saved.isEmpty;
+    return await DocumentPlugin.deleteFiles(removable) == saved.length;
+  }
+
   nextJob() {
+    if (_paused) return;
     if (queue.isNotEmpty &&
-        urlPool.length < appContainer.read(userSettingProvider).maxRunningTask) {
+        urlPool.length <
+            appContainer.read(userSettingProvider).maxRunningTask) {
       TaskBean? first = null;
       for (var i in queue) {
         if (!urlPool.contains(i.url)) {
@@ -362,36 +403,45 @@ entryPoint(SendMessage message) async {
                 taskBean.savePath! +
                 Platform.pathSeparator +
                 taskBean.fileName!;
-            await for (final response in pixivCacheManager!.getFileStream(
-              taskBean.url!,
-              headers: {
-                "referer": "https://app-api.pixiv.net/",
-                "User-Agent": "PixivIOSApp/5.8.0",
-              },
-              withProgress: true,
-            )) {
-              if (response is DownloadProgress) {
-                sendPort.send(
-                  IsoContactBean(
-                    state: IsoTaskState.PROGRESS,
-                    data: IsoProgressBean(
-                      min: response.downloaded,
-                      total: response.totalSize ?? 1,
-                      url: taskBean.url!,
+            var copied = false;
+            try {
+              await for (final response in pixivCacheManager!.getFileStream(
+                taskBean.url!,
+                headers: {
+                  "referer": "https://app-api.pixiv.net/",
+                  "User-Agent": "PixivIOSApp/5.8.0",
+                },
+                withProgress: true,
+              )) {
+                if (response is DownloadProgress) {
+                  sendPort.send(
+                    IsoContactBean(
+                      state: IsoTaskState.PROGRESS,
+                      data: IsoProgressBean(
+                        min: response.downloaded,
+                        total: response.totalSize ?? 1,
+                        url: taskBean.url!,
+                      ),
                     ),
-                  ),
-                );
-              } else if (response is FileInfo) {
-                File file = File(savePath);
-                if (!file.parent.existsSync()) {
-                  file.parent.createSync(recursive: true);
+                  );
+                } else if (response is FileInfo) {
+                  File file = File(savePath);
+                  if (!file.parent.existsSync()) {
+                    file.parent.createSync(recursive: true);
+                  }
+                  copied = false;
+                  await response.file.copy(file.path);
+                  copied = true;
                 }
-                await response.file.copy(file.path);
-                sendPort.send(
-                  IsoContactBean(state: IsoTaskState.COMPLETE, data: taskBean),
-                );
               }
+            } catch (e) {
+              if (!copied) rethrow;
+              LPrinter.d(e);
             }
+            if (!copied) throw StateError('No file received');
+            sendPort.send(
+              IsoContactBean(state: IsoTaskState.COMPLETE, data: taskBean),
+            );
           } catch (e) {
             LPrinter.d("fetcher=======");
             LPrinter.d(e);

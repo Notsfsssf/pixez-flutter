@@ -247,6 +247,14 @@ class _JobPageState extends ConsumerState<JobPage>
           ],
           secondaryItems: [
             CommandBarButton(
+              label: Text(
+                fetcher.paused
+                    ? I18n.of(context).resume_all_tasks
+                    : I18n.of(context).pause_all_tasks,
+              ),
+              onPressed: _togglePause,
+            ),
+            CommandBarButton(
               label: Text(I18n.of(context).retry_failed_tasks),
               onPressed: () async {
                 final results = await taskPersistProvider.getAllAccount();
@@ -282,6 +290,10 @@ class _JobPageState extends ConsumerState<JobPage>
                 initMethod();
               },
             ),
+            CommandBarButton(
+              label: Text(I18n.of(context).delete_all_tasks),
+              onPressed: _confirmDeleteAll,
+            ),
           ],
         ),
       ),
@@ -290,6 +302,17 @@ class _JobPageState extends ConsumerState<JobPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildTopChip(),
+            if (fetcher.paused)
+              Row(
+                children: [
+                  Expanded(child: Text(I18n.of(context).paused)),
+                  PixEzButton(
+                    toolTips: I18n.of(context).resume_all_tasks,
+                    onPressed: _togglePause,
+                    child: Icon(FluentIcons.play),
+                  ),
+                ],
+              ),
             Expanded(child: _body()),
           ],
         ),
@@ -365,6 +388,9 @@ class _JobPageState extends ConsumerState<JobPage>
 
   Widget _buildItem(TaskPersist taskPersist, int index) {
     JobEntity? jobEntity = fetcher.jobMaps[taskPersist.url];
+    final refreshColor = fetcher.urlPool.contains(taskPersist.url)
+        ? FluentTheme.of(context).resources.textFillColorDisabled
+        : null;
     if (currentIndex != 0) {
       if ((jobEntity?.status ?? taskPersist.status) != currentIndex)
         return Visibility(child: Container(height: 0), visible: false);
@@ -441,7 +467,10 @@ class _JobPageState extends ConsumerState<JobPage>
                               onPressed: () {
                                 _retryJob(taskPersist);
                               },
-                              child: Icon(FluentIcons.refresh),
+                              child: Icon(
+                                FluentIcons.refresh,
+                                color: refreshColor,
+                              ),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(8.0),
@@ -485,7 +514,10 @@ class _JobPageState extends ConsumerState<JobPage>
                                       onPressed: () {
                                         _retryJob(taskPersist);
                                       },
-                                      child: Icon(FluentIcons.refresh),
+                                      child: Icon(
+                                        FluentIcons.refresh,
+                                        color: refreshColor,
+                                      ),
                                     ),
                                     Padding(
                                       padding: const EdgeInsets.all(8.0),
@@ -524,21 +556,56 @@ class _JobPageState extends ConsumerState<JobPage>
     );
   }
 
+  void _togglePause() {
+    setState(() {
+      fetcher.paused ? fetcher.resume() : fetcher.pause();
+    });
+  }
+
+  Future<void> _confirmDeleteAll() async {
+    final fetcher = this.fetcher;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => ContentDialog(
+        title: Text(I18n.of(context).delete_all_tasks),
+        content: Text(I18n.of(context).delete_all_tasks_hint),
+        actions: [
+          Button(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(I18n.of(context).cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(I18n.of(context).delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await fetcher.deleteAll();
+    if (mounted) _refresh();
+  }
+
   Future _deleteJob(TaskPersist persist) async {
-    await taskPersistProvider.remove(persist.id!);
+    final fetcher = this.fetcher;
+    final id =
+        persist.id ?? (await taskPersistProvider.getAccount(persist.url))?.id;
+    if (id != null) await taskPersistProvider.remove(id);
     fetcher.jobMaps.remove(persist.url);
     fetcher.queue.removeWhere((element) => element.url == persist.url);
+    if (!mounted) return;
     setState(() {
-      _list.removeWhere((element) => element.id == persist.id);
+      _list.removeWhere((element) => element.url == persist.url);
     });
   }
 
   Future _retryJob(TaskPersist persist) async {
-    if (persist.status == 2) return;
-    await _deleteJob(persist);
-    final taskPersist = persist;
-    await taskPersistProvider.insert(taskPersist);
-    await fetcher.save(persist.url, taskPersist.toIllusts(), persist.fileName);
-    _refresh();
+    final fetcher = this.fetcher;
+    if (persist.id == null || fetcher.urlPool.contains(persist.url)) return;
+    fetcher.jobMaps.remove(persist.url);
+    fetcher.queue.removeWhere((element) => element.url == persist.url);
+    await taskPersistProvider.update(persist..status = 0);
+    await fetcher.save(persist.url, persist.toIllusts(), persist.fileName);
+    if (mounted) _refresh();
   }
 }

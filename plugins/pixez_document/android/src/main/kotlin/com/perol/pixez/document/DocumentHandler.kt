@@ -24,6 +24,7 @@ import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -140,6 +141,37 @@ internal class DocumentHandler(private val activity: Activity) :
 
     override suspend fun exist(name: String, saveMode: Long): Boolean = withContext(Dispatchers.IO) {
         runCatching { isFileExist(name, saveMode) }.getOrDefault(false)
+    }
+
+    override suspend fun deleteFiles(names: List<String>, saveMode: Long): Long =
+        withContext(Dispatchers.IO) {
+            names.count { runCatching { deleteFile(it, saveMode) }.getOrDefault(false) }.toLong()
+        }
+
+    private fun deleteFile(name: String, saveMode: Long): Boolean {
+        if (name.split("/").any { it.isEmpty() || it == "." || it == ".." }) return false
+        val directory = when (saveMode) {
+            0L -> File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                "pixez"
+            )
+            1L -> return deleteTreeFile(name)
+            2L -> File(storageDirectory())
+            else -> return false
+        }
+        val target = File(directory, name)
+        if (!target.isFile || !target.delete()) return false
+        MediaScannerConnection.scanFile(applicationContext, arrayOf(target.path), null, null)
+        return true
+    }
+
+    private fun deleteTreeFile(name: String): Boolean {
+        val treeUri = contentResolver.persistedUriPermissions
+            .firstOrNull { it.isReadPermission && it.isWritePermission }?.uri ?: return false
+        val fileId = splicingUrl(DocumentsContract.getTreeDocumentId(treeUri), name)
+        val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, fileId)
+        val file = DocumentFile.fromSingleUri(applicationContext, fileUri) ?: return false
+        return file.isFile && file.delete()
     }
 
     override suspend fun getPath(saveMode: Long): String? = withContext(Dispatchers.IO) {

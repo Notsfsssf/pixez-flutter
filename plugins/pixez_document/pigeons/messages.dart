@@ -40,6 +40,9 @@ abstract class DocumentApi {
   bool exist(String name, int saveMode);
 
   @async
+  int deleteFiles(List<String> names, int saveMode);
+
+  @async
   String? getPath(int saveMode);
 
   @async
