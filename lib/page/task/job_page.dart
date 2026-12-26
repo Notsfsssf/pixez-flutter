@@ -589,7 +589,7 @@ class _JobPageState extends ConsumerState<JobPage>
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(title),
-          content: Platform.isIOS
+          content: Platform.isIOS || Platform.isAndroid
               ? CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
@@ -642,7 +642,7 @@ class _JobPageState extends ConsumerState<JobPage>
   Future<void> _confirmDelete(TaskPersist persist) async {
     final fetcher = this.fetcher;
     final status = fetcher.jobMaps[persist.url]?.status ?? persist.status;
-    if (Platform.isIOS && status == 2) {
+    if ((Platform.isIOS || Platform.isAndroid) && status == 2) {
       final deleteFiles = await _askDelete(persist.title);
       if (deleteFiles == null || !mounted) return;
       if (deleteFiles && !await _deleteFiles(fetcher, [persist])) return;

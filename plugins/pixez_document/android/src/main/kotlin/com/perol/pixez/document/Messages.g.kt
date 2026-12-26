@@ -71,6 +71,7 @@ interface DocumentApi {
   fun permissionStatus(): Boolean?
   suspend fun requestPermission(): Boolean?
   suspend fun exist(name: String, saveMode: Long): Boolean
+  suspend fun deleteFiles(names: List<String>, saveMode: Long): Long
   suspend fun getPath(saveMode: Long): String?
   suspend fun choiceFolder(saveMode: Long): String?
 
@@ -189,6 +190,26 @@ interface DocumentApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.exist(nameArg, saveModeArg))
+              } catch (exception: Throwable) {
+                MessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.pixez_document.DocumentApi.deleteFiles$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val namesArg = args[0] as List<String>
+            val saveModeArg = args[1] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.deleteFiles(namesArg, saveModeArg))
               } catch (exception: Throwable) {
                 MessagesPigeonUtils.wrapError(exception)
               }
