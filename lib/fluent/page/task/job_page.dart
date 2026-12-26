@@ -247,6 +247,14 @@ class _JobPageState extends ConsumerState<JobPage>
           ],
           secondaryItems: [
             CommandBarButton(
+              label: Text(
+                fetcher.paused
+                    ? I18n.of(context).resume_all_tasks
+                    : I18n.of(context).pause_all_tasks,
+              ),
+              onPressed: _togglePause,
+            ),
+            CommandBarButton(
               label: Text(I18n.of(context).retry_failed_tasks),
               onPressed: () async {
                 final results = await taskPersistProvider.getAllAccount();
@@ -282,6 +290,10 @@ class _JobPageState extends ConsumerState<JobPage>
                 initMethod();
               },
             ),
+            CommandBarButton(
+              label: Text(I18n.of(context).delete_all_tasks),
+              onPressed: _confirmDeleteAll,
+            ),
           ],
         ),
       ),
@@ -290,6 +302,17 @@ class _JobPageState extends ConsumerState<JobPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildTopChip(),
+            if (fetcher.paused)
+              Row(
+                children: [
+                  Expanded(child: Text(I18n.of(context).paused)),
+                  PixEzButton(
+                    toolTips: I18n.of(context).resume_all_tasks,
+                    onPressed: _togglePause,
+                    child: Icon(FluentIcons.play),
+                  ),
+                ],
+              ),
             Expanded(child: _body()),
           ],
         ),
@@ -531,6 +554,36 @@ class _JobPageState extends ConsumerState<JobPage>
         ),
       ),
     );
+  }
+
+  void _togglePause() {
+    setState(() {
+      fetcher.paused ? fetcher.resume() : fetcher.pause();
+    });
+  }
+
+  Future<void> _confirmDeleteAll() async {
+    final fetcher = this.fetcher;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => ContentDialog(
+        title: Text(I18n.of(context).delete_all_tasks),
+        content: Text(I18n.of(context).delete_all_tasks_hint),
+        actions: [
+          Button(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(I18n.of(context).cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(I18n.of(context).delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await fetcher.deleteAll();
+    if (mounted) _refresh();
   }
 
   Future _deleteJob(TaskPersist persist) async {

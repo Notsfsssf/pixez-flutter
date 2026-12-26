@@ -245,6 +245,17 @@ class _JobPageState extends ConsumerState<JobPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildTopChip(),
+            if (fetcher.paused)
+              ListTile(
+                dense: true,
+                leading: Icon(Icons.pause),
+                title: Text(I18n.of(context).paused),
+                trailing: IconButton(
+                  tooltip: I18n.of(context).resume_all_tasks,
+                  onPressed: _togglePause,
+                  icon: Icon(Icons.play_arrow),
+                ),
+              ),
             Expanded(child: _body()),
           ],
         ),
@@ -263,46 +274,69 @@ class _JobPageState extends ConsumerState<JobPage>
           ),
           builder: (_) {
             return SafeArea(
-              child: Column(
-                children: <Widget>[
-                  ListTile(
-                    title: Text(I18n.of(context).retry_failed_tasks),
-                    onTap: () async {
-                      final results = await taskPersistProvider.getAllAccount();
-                      results.forEach((element) {
-                        if (element.status == 3) {
-                          _retryJob(element);
-                        }
-                      });
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  ListTile(
-                    title: Text(I18n.of(context).retry_seed_task),
-                    onTap: () async {
-                      final results = await taskPersistProvider.getAllAccount();
-                      results.forEach((element) {
-                        if (element.status == 0) {
-                          _retryJob(element);
-                        }
-                      });
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  ListTile(
-                    title: Text(I18n.of(context).clear_completed_tasks),
-                    onTap: () async {
-                      final results = await taskPersistProvider.getAllAccount();
-                      results.forEach((element) {
-                        if (element.status == 2) {
-                          _deleteJob(element);
-                        }
-                      });
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                ],
-                mainAxisSize: MainAxisSize.min,
+              child: SingleChildScrollView(
+                child: Column(
+                  children: <Widget>[
+                    ListTile(
+                      title: Text(
+                        fetcher.paused
+                            ? I18n.of(context).resume_all_tasks
+                            : I18n.of(context).pause_all_tasks,
+                      ),
+                      onTap: () {
+                        _togglePause();
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                    ListTile(
+                      title: Text(I18n.of(context).retry_failed_tasks),
+                      onTap: () async {
+                        final results = await taskPersistProvider
+                            .getAllAccount();
+                        results.forEach((element) {
+                          if (element.status == 3) {
+                            _retryJob(element);
+                          }
+                        });
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                    ListTile(
+                      title: Text(I18n.of(context).retry_seed_task),
+                      onTap: () async {
+                        final results = await taskPersistProvider
+                            .getAllAccount();
+                        results.forEach((element) {
+                          if (element.status == 0) {
+                            _retryJob(element);
+                          }
+                        });
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                    ListTile(
+                      title: Text(I18n.of(context).clear_completed_tasks),
+                      onTap: () async {
+                        final results = await taskPersistProvider
+                            .getAllAccount();
+                        results.forEach((element) {
+                          if (element.status == 2) {
+                            _deleteJob(element);
+                          }
+                        });
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                    ListTile(
+                      title: Text(I18n.of(context).delete_all_tasks),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        _confirmDeleteAll();
+                      },
+                    ),
+                  ],
+                  mainAxisSize: MainAxisSize.min,
+                ),
               ),
             );
           },
@@ -537,6 +571,36 @@ class _JobPageState extends ConsumerState<JobPage>
         ),
       ),
     );
+  }
+
+  void _togglePause() {
+    setState(() {
+      fetcher.paused ? fetcher.resume() : fetcher.pause();
+    });
+  }
+
+  Future<void> _confirmDeleteAll() async {
+    final fetcher = this.fetcher;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(I18n.of(context).delete_all_tasks),
+        content: Text(I18n.of(context).delete_all_tasks_hint),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(I18n.of(context).cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(I18n.of(context).delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await fetcher.deleteAll();
+    if (mounted) _refresh();
   }
 
   Future _deleteJob(TaskPersist persist) async {

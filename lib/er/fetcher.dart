@@ -196,7 +196,27 @@ class Fetcher {
 
   List<String> urlPool = [];
 
+  bool _paused = false;
+  bool get paused => _paused;
+
+  void pause() => _paused = true;
+
+  void resume() {
+    _paused = false;
+    final slots = appContainer.read(userSettingProvider).maxRunningTask;
+    for (var i = 0; i < slots; i++) {
+      nextJob();
+    }
+  }
+
+  Future<void> deleteAll() async {
+    queue.clear();
+    jobMaps.clear();
+    await taskPersistProvider.deleteAll();
+  }
+
   nextJob() {
+    if (_paused) return;
     if (queue.isNotEmpty &&
         urlPool.length <
             appContainer.read(userSettingProvider).maxRunningTask) {
