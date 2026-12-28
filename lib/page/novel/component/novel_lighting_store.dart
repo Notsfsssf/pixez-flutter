@@ -120,15 +120,17 @@ class NovelLightingStore extends _$NovelLightingStore {
         nextUrl!.isNotEmpty &&
         state.novels.length < spec.targetCount) {
       Response result;
+      NovelRecomResponse novelRecomResponse;
       try {
         result = await loader(nextUrl!);
-      } catch (_) {
-        // A failed scan page simply cuts the ranking window short.
+        novelRecomResponse = NovelRecomResponse.fromJson(result.data);
+      } catch (e) {
+        // A failed or corrupt scan page simply cuts the ranking window short.
+        print(e);
         break;
       }
       if (!ref.mounted || _scanGeneration != gen) return; // superseded
       if (_scanAbort) break; // show now: rank what we have
-      final novelRecomResponse = NovelRecomResponse.fromJson(result.data);
       nextUrl = novelRecomResponse.nextUrl;
       final seen = state.novels.map((e) => e.id).toSet();
       final merged = [

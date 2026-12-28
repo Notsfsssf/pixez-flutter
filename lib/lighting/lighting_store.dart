@@ -200,7 +200,9 @@ class LightingStore extends _$LightingStore {
       easyRefreshController?.finishRefresh(IndicatorResult.fail);
       return false;
     } finally {
-      _lock = false;
+      // Only the newest generation owns the lock: a scan releases it on
+      // purpose, so a superseded fetch must not clear its successor's hold.
+      if (_scanGeneration == gen) _lock = false;
     }
   }
 
@@ -231,15 +233,17 @@ class LightingStore extends _$LightingStore {
         nextUrl!.isNotEmpty &&
         state.iStores.length < spec.targetCount) {
       Response result;
+      Recommend recommend;
       try {
         result = await loader(nextUrl!);
-      } catch (_) {
-        // A failed scan page simply cuts the ranking window short.
+        recommend = Recommend.fromJson(result.data);
+      } catch (e) {
+        // A failed or corrupt scan page simply cuts the ranking window short.
+        print(e);
         break;
       }
       if (!ref.mounted || _scanGeneration != gen) return; // superseded
       if (_scanAbort) break; // show now: rank what we have
-      final Recommend recommend = Recommend.fromJson(result.data);
       nextUrl = recommend.nextUrl;
       final seen = state.iStores.map((e) => e.id).toSet();
       final merged = [
