@@ -118,7 +118,7 @@
   "please_note_that": "注意",
   "please_note_that_content": "プロキシなしで直接 Pixiv.net にアクセスできる場合にのみ、この項目をオンにしてください",
   "popular_desc": "人気順",
-  "view_desc": "閲覧数にん",
+  "view_desc": "閲覧数順",
   "scanning_popular": "人気作品をスキャン中… {scanned} / {total}",
   "@scanning_popular": { "placeholders": { "scanned": {"type": "int"}, "total": {"type": "int"} } },
   "show_now": "今すぐ表示",
