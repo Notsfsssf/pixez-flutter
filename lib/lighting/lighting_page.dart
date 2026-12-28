@@ -81,12 +81,20 @@ class _LightingListState extends ConsumerState<LightingList> {
   void didUpdateWidget(LightingList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.source != widget.source) {
-      _updateSource();
+      // Defer out of the build phase: riverpod forbids provider writes from
+      // didUpdateWidget (same fix NovelLightingList already applies).
+      Future.microtask(() {
+        if (!mounted) return;
+        _updateSource();
+      });
     }
   }
 
   _updateSource() async {
     await _store.update(widget.source);
+    // The (possibly long) refresh/scan can outlive this widget: do not touch
+    // ref after unmount.
+    if (!mounted) return;
     if (!_isNested &&
         _storeState.errorMessage == null &&
         !_storeState.iStores.isEmpty &&

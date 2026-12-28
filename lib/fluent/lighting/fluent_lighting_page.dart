@@ -17,6 +17,8 @@
 import 'dart:math';
 
 import 'package:easy_refresh/easy_refresh.dart';
+import 'dart:async';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixez_default_header.dart';
@@ -76,12 +78,20 @@ class _LightingListState extends ConsumerState<LightingList> {
   void didUpdateWidget(LightingList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.source != widget.source) {
-      _updateSource();
+      // Defer out of the build phase: riverpod forbids provider writes from
+      // didUpdateWidget (same fix NovelLightingList already applies).
+      Future.microtask(() {
+        if (!mounted) return;
+        _updateSource();
+      });
     }
   }
 
   _updateSource() async {
     await _store.update(widget.source);
+    // The (possibly long) refresh/scan can outlive this widget: do not touch
+    // ref after unmount.
+    if (!mounted) return;
     if (!_isNested &&
         _storeState.errorMessage == null &&
         !_storeState.iStores.isEmpty) {
