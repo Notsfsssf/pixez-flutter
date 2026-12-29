@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:pixez/utils/haptic_util.dart';
 
 /// Top-bar button that jumps to the detail (author info) anchor of the
@@ -21,6 +22,7 @@ class DetailJumpButton extends StatefulWidget {
 class _DetailJumpButtonState extends State<DetailJumpButton> {
   bool _anchorBelow = true;
   double? _screenH;
+  int _gestureRevision = 0;
 
   @override
   void initState() {
@@ -35,12 +37,27 @@ class _DetailJumpButtonState extends State<DetailJumpButton> {
   }
 
   @override
+  void didUpdateWidget(DetailJumpButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController.removeListener(_onScroll);
+      widget.scrollController.addListener(_onScroll);
+      _gestureRevision++;
+    }
+  }
+
+  @override
   void dispose() {
     widget.scrollController.removeListener(_onScroll);
     super.dispose();
   }
 
   void _onScroll() {
+    if (widget.scrollController.hasClients &&
+        widget.scrollController.position.userScrollDirection !=
+            ScrollDirection.idle) {
+      _gestureRevision++;
+    }
     // Notification callbacks run before the frame re-layouts, so geometry
     // read here is stale. Defer the computation to after the next frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -61,7 +78,12 @@ class _DetailJumpButtonState extends State<DetailJumpButton> {
     }
   }
 
-  Future<void> _reveal() async {
+  bool _current(int revision) =>
+      mounted &&
+      revision == _gestureRevision &&
+      widget.scrollController.hasClients;
+
+  Future<void> _reveal(int revision) async {
     final anchorContext = widget.anchorKey.currentContext;
     final ro = anchorContext?.findRenderObject();
     if (anchorContext == null || ro is! RenderBox || !ro.attached) return;
@@ -71,12 +93,13 @@ class _DetailJumpButtonState extends State<DetailJumpButton> {
       curve: Curves.easeInOut,
       alignment: 0.5,
     );
+    if (!_current(revision) || !ro.attached) return;
     // clamped = anchor still below the viewport (related-works grid still
     // loading -> max extent too small). wait once and correct, else stay.
     // note: a successful landing puts the anchor top at ~screenH/2 - h/2.
     if (ro.localToGlobal(Offset.zero).dy > (_screenH ?? 800) - 24) {
       await Future.delayed(const Duration(milliseconds: 600));
-      if (!mounted || !ro.attached) return;
+      if (!_current(revision) || !ro.attached) return;
       await Scrollable.ensureVisible(
         anchorContext,
         duration: const Duration(milliseconds: 300),
@@ -88,10 +111,17 @@ class _DetailJumpButtonState extends State<DetailJumpButton> {
 
   Future<void> _jump() async {
     HapticUtil.selectionClick();
+    if (!widget.scrollController.hasClients) return;
+    final position = widget.scrollController.position;
+    if (position.userScrollDirection != ScrollDirection.idle) {
+      position.jumpTo(position.pixels);
+    }
+    final revision = ++_gestureRevision;
     final anchorContext = widget.anchorKey.currentContext;
     final ro = anchorContext?.findRenderObject();
     if (anchorContext != null && ro != null && ro.attached) {
-      await _reveal();
+      await _reveal(revision);
+      if (!_current(revision)) return;
       _refreshAnchorState();
       return;
     }
@@ -103,8 +133,11 @@ class _DetailJumpButtonState extends State<DetailJumpButton> {
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOut,
     );
+    if (!_current(revision)) return;
     await Future.delayed(const Duration(milliseconds: 100));
-    await _reveal();
+    if (!_current(revision)) return;
+    await _reveal(revision);
+    if (!_current(revision)) return;
     _refreshAnchorState();
   }
 
