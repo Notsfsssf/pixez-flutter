@@ -220,7 +220,16 @@ class _LightingListState extends ConsumerState<LightingList> {
               ),
             ),
             SizedBox(height: 12.0),
-            Text(I18n.of(context).scanning_popular(state.scannedCount, target)),
+            Text(
+              target < 0
+                  ? I18n.of(context).scanning_popular_unlimited(
+                      state.scannedCount,
+                    )
+                  : I18n.of(context).scanning_popular(
+                      state.scannedCount,
+                      target,
+                    ),
+            ),
             SizedBox(height: 12.0),
             Button(
               onPressed: () => _store.finishScan(),

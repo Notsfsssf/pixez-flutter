@@ -179,7 +179,14 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage> {
             ),
             items: [
               for (final (index, target) in popularScanTargetPresets.indexed)
-                ComboBoxItem(child: Text(target.toString()), value: index),
+                ComboBoxItem(
+                  child: Text(
+                    target == popularScanUnlimited
+                    ? I18n.of(context).popular_scan_unlimited
+                    : target.toString(),
+                  ),
+                  value: index,
+                ),
             ],
             onChanged: (index) {
               ref

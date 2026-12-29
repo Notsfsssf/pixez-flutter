@@ -24,6 +24,8 @@ import 'package:pixez/exts.dart';
 import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/store/mute_store.dart';
+import 'package:bot_toast/bot_toast.dart';
+import 'package:pixez/i18n.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'lighting_store.freezed.dart';
@@ -227,19 +229,28 @@ class LightingStore extends _$LightingStore {
     if (state.errorMessage != null) return;
     state = state.copyWith(scanning: true, scannedCount: state.iStores.length);
     final loader = source.nextLoader ?? apiClient.getNext;
+    bool scanAborted() => _scanAbort || _scanGeneration != gen || !ref.mounted;
+    var truncated = false;
+    var stalled = 0;
     while (_scanGeneration == gen &&
         !_scanAbort &&
         nextUrl != null &&
         nextUrl!.isNotEmpty &&
-        state.iStores.length < spec.targetCount) {
-      Response result;
+        (spec.targetCount < 0 || state.iStores.length < spec.targetCount)) {
+      final before = state.iStores.length;
+      Response? result;
       Recommend recommend;
       try {
-        result = await loader(nextUrl!);
+        result = await scanNextPage(loader, nextUrl!, aborted: scanAborted);
+        if (result == null) {
+          truncated = true;
+          break;
+        }
         recommend = Recommend.fromJson(result.data);
       } catch (e) {
         // A failed or corrupt scan page simply cuts the ranking window short.
         print(e);
+        truncated = true;
         break;
       }
       if (!ref.mounted || _scanGeneration != gen) return; // superseded
@@ -251,12 +262,27 @@ class LightingStore extends _$LightingStore {
         ...recommend.illusts.where((e) => seen.add(e.id)),
       ];
       state = state.copyWith(iStores: merged, scannedCount: merged.length);
+      // pixiv throttles repeated searches with empty result pages that still
+      // carry a next_url: stop instead of burning requests on a stalled scan.
+      stalled = merged.length == before ? stalled + 1 : 0;
+      if (stalled >= 2) {
+        truncated = true;
+        break;
+      }
     }
     if (_scanGeneration == gen && ref.mounted) {
       state = state.copyWith(
         iStores: sortIllustsClient(state.iStores, spec.metric),
         scanning: false,
       );
+      if (truncated && !_scanAbort) _notifyScanTruncated();
+    }
+  }
+
+  void _notifyScanTruncated() {
+    final ctx = I18n.context;
+    if (ctx != null) {
+      BotToast.showText(text: I18n.of(ctx).scan_stopped_early);
     }
   }
 

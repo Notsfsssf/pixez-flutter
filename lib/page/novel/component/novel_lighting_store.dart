@@ -14,7 +14,9 @@
  *
  */
 
+import 'package:bot_toast/bot_toast.dart';
 import 'package:dio/dio.dart';
+import 'package:pixez/i18n.dart';
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:pixez/lighting/client_popular_sort.dart';
@@ -114,19 +116,28 @@ class NovelLightingStore extends _$NovelLightingStore {
     if (state.errorMessage != null) return;
     state = state.copyWith(scanning: true, scannedCount: state.novels.length);
     final loader = _nextLoader ?? apiClient.getNext;
+    bool scanAborted() => _scanAbort || _scanGeneration != gen || !ref.mounted;
+    var truncated = false;
+    var stalled = 0;
     while (_scanGeneration == gen &&
         !_scanAbort &&
         nextUrl != null &&
         nextUrl!.isNotEmpty &&
-        state.novels.length < spec.targetCount) {
-      Response result;
+        (spec.targetCount < 0 || state.novels.length < spec.targetCount)) {
+      final before = state.novels.length;
+      Response? result;
       NovelRecomResponse novelRecomResponse;
       try {
-        result = await loader(nextUrl!);
+        result = await scanNextPage(loader, nextUrl!, aborted: scanAborted);
+        if (result == null) {
+          truncated = true;
+          break;
+        }
         novelRecomResponse = NovelRecomResponse.fromJson(result.data);
       } catch (e) {
         // A failed or corrupt scan page simply cuts the ranking window short.
         print(e);
+        truncated = true;
         break;
       }
       if (!ref.mounted || _scanGeneration != gen) return; // superseded
@@ -138,12 +149,27 @@ class NovelLightingStore extends _$NovelLightingStore {
         ...novelRecomResponse.novels.where((e) => seen.add(e.id)),
       ];
       state = state.copyWith(novels: merged, scannedCount: merged.length);
+      // pixiv throttles repeated searches with empty result pages that still
+      // carry a next_url: stop instead of burning requests on a stalled scan.
+      stalled = merged.length == before ? stalled + 1 : 0;
+      if (stalled >= 2) {
+        truncated = true;
+        break;
+      }
     }
     if (_scanGeneration == gen && ref.mounted) {
       state = state.copyWith(
         novels: sortNovelsClient(state.novels, spec.metric),
         scanning: false,
       );
+      if (truncated && !_scanAbort) _notifyScanTruncated();
+    }
+  }
+
+  void _notifyScanTruncated() {
+    final ctx = I18n.context;
+    if (ctx != null) {
+      BotToast.showText(text: I18n.of(ctx).scan_stopped_early);
     }
   }
 

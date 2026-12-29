@@ -69,7 +69,7 @@ abstract class UserSettingState with _$UserSettingState {
     @Default(false) bool isBangs,
     @Default(0) int zoomQuality,
     @Default(0) int feedPreviewQuality,
-    @Default(1000) int popularScanTargetCount,
+    @Default(1200) int popularScanTargetCount,
     @Default(0) int pictureQuality,
     @Default(0) int mangaQuality,
     @Default(0) int languageNum,

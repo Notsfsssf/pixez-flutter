@@ -163,7 +163,9 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage>
                 ),
                 items: [
                   for (final target in popularScanTargetPresets)
-                    target.toString(),
+                    target == popularScanUnlimited
+                    ? I18n.of(context).popular_scan_unlimited
+                    : target.toString(),
                 ],
                 onChange: (index) {
                   ref
