@@ -112,6 +112,10 @@ class _DetailJumpButtonState extends State<DetailJumpButton> {
   Future<void> _jump() async {
     HapticUtil.selectionClick();
     if (!widget.scrollController.hasClients) return;
+    final position = widget.scrollController.position;
+    if (position.userScrollDirection != ScrollDirection.idle) {
+      position.jumpTo(position.pixels);
+    }
     final revision = ++_gestureRevision;
     final anchorContext = widget.anchorKey.currentContext;
     final ro = anchorContext?.findRenderObject();
