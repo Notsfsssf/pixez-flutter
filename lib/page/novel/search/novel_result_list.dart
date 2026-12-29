@@ -1,14 +1,15 @@
-import 'package:bot_toast/bot_toast.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/lighting/client_popular_sort.dart';
 import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/novel/component/novel_lighting_list.dart';
 import 'package:pixez/page/novel/search/novel_search_page.dart';
 import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 enum SearchDatePreset { none, day1, week1, month1, month6, year1, custom }
 
@@ -22,11 +23,17 @@ class NovelResultList extends ConsumerStatefulWidget {
 }
 
 class _NovelResultListState extends ConsumerState<NovelResultList> {
+  late FutureGet _novelLoader;
+
   @override
   void initState() {
     futureGet = ApiForceSource(
       futureGet: (bool e) => apiClient.getSearchNovel(widget.word),
     );
+    // Stable identity across rebuilds (window resizes): NovelLightingList
+    // rebinds — restarting the scan — only when this closure is replaced,
+    // which happens exactly on _changeQueryParams (an applied filter change).
+    _novelLoader = () => futureGet.fetch(false);
     super.initState();
   }
 
@@ -75,7 +82,13 @@ class _NovelResultListState extends ConsumerState<NovelResultList> {
             ],
           ),
           Expanded(
-            child: NovelLightingList(futureGet: () => futureGet.fetch(false)),
+            child: NovelLightingList(
+              futureGet: _novelLoader,
+              clientSort: clientSortSpecFor(
+                selectSort,
+                ref.read(userSettingProvider).popularScanTargetCount,
+              ),
+            ),
           ),
         ],
       ),
@@ -97,7 +110,7 @@ class _NovelResultListState extends ConsumerState<NovelResultList> {
     100000,
   ];
 
-  final sort = ["date_desc", "date_asc", "popular_desc"];
+  final sort = ["date_desc", "date_asc", "popular_desc", clientViewSortKey];
   static List<String> search_target = [
     "partial_match_for_tags",
     "exact_match_for_tags",
@@ -207,7 +220,7 @@ class _NovelResultListState extends ConsumerState<NovelResultList> {
         futureGet: (bool e) => apiClient.getSearchNovel(
           widget.word,
           search_target: searchTarget,
-          sort: selectSort,
+          sort: apiSortParam(selectSort),
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
         ),
@@ -217,11 +230,14 @@ class _NovelResultListState extends ConsumerState<NovelResultList> {
         futureGet: (bool e) => apiClient.getSearchNovel(
           '${widget.word} ${_starValue}users入り',
           search_target: searchTarget,
-          sort: selectSort,
+          sort: apiSortParam(selectSort),
           start_date: _dateTimeRange?.start,
           end_date: _dateTimeRange?.end,
         ),
       );
+    // Replace the loader identity so the list rebinds (and rescans) exactly
+    // when a new query is applied.
+    _novelLoader = () => futureGet.fetch(false);
   }
 
   void _buildShowBottomSheet(BuildContext context) {
@@ -299,20 +315,26 @@ class _NovelResultListState extends ConsumerState<NovelResultList> {
                       child: SizedBox(
                         width: double.infinity,
                         child: CupertinoSlidingSegmentedControl(
-                          groupValue: sort.indexOf(selectSort),
+                          groupValue: selectSort == clientBookmarkSortKey
+                              ? 2
+                              : sort.indexOf(selectSort),
                           children: <int, Widget>{
                             0: Text(I18n.of(context).date_desc, maxLines: 1),
                             1: Text(I18n.of(context).date_asc, maxLines: 1),
                             2: Text(I18n.of(context).popular_desc, maxLines: 1),
+                            3: Text(I18n.of(context).view_desc, maxLines: 1),
                           },
                           onValueChanged: (int? index) {
                             final account = ref.read(accountStoreProvider).now;
-                            if (account != null && index == 2) {
-                              if (account.isPremium == 0) {
-                                BotToast.showText(text: 'not premium');
-                                Navigator.of(context).pop();
-                                return;
-                              }
+                            if (index == 2 &&
+                                account != null &&
+                                account.isPremium == 0) {
+                              // Free account: client-side bookmark ranking
+                              // instead of a premium nag.
+                              setS(() {
+                                selectSort = clientBookmarkSortKey;
+                              });
+                              return;
                             }
                             setS(() {
                               selectSort = sort[index!];

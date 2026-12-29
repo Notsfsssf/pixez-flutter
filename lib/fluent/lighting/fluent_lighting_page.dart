@@ -17,6 +17,8 @@
 import 'dart:math';
 
 import 'package:easy_refresh/easy_refresh.dart';
+import 'dart:async';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixez_default_header.dart';
@@ -76,12 +78,20 @@ class _LightingListState extends ConsumerState<LightingList> {
   void didUpdateWidget(LightingList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.source != widget.source) {
-      _updateSource();
+      // Defer out of the build phase: riverpod forbids provider writes from
+      // didUpdateWidget (same fix NovelLightingList already applies).
+      Future.microtask(() {
+        if (!mounted) return;
+        _updateSource();
+      });
     }
   }
 
   _updateSource() async {
     await _store.update(widget.source);
+    // The (possibly long) refresh/scan can outlive this widget: do not touch
+    // ref after unmount.
+    if (!mounted) return;
     if (!_isNested &&
         _storeState.errorMessage == null &&
         !_storeState.iStores.isEmpty) {
@@ -182,11 +192,53 @@ class _LightingListState extends ConsumerState<LightingList> {
   Widget _buildContent(context, LightingState state) {
     return state.errorMessage != null
         ? _buildErrorContent(context, state)
+        : state.scanning
+        ? _buildScanBanner(context, state)
         : state.iStores.isNotEmpty
         ? (widget.header != null
               ? _buildWithHeader(context, state)
               : _buildWithoutHeader(context, state, _filteredIllusts(state)))
         : Container(child: state.refreshing ? WaterFallLoading() : Container());
+  }
+
+  /// Shown in place of the grid while the store scans the popular-sort window
+  /// (client-side ranking without premium, see LightingStore._runClientSort).
+  Widget _buildScanBanner(BuildContext context, LightingState state) {
+    final target = widget.source.clientSort?.targetCount ?? state.scannedCount;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 240.0,
+              child: ProgressBar(
+                value: target > 0
+                    ? (state.scannedCount / target).clamp(0.0, 1.0)
+                    : null,
+              ),
+            ),
+            SizedBox(height: 12.0),
+            Text(
+              target < 0
+                  ? I18n.of(context).scanning_popular_unlimited(
+                      state.scannedCount,
+                    )
+                  : I18n.of(context).scanning_popular(
+                      state.scannedCount,
+                      target,
+                    ),
+            ),
+            SizedBox(height: 12.0),
+            Button(
+              onPressed: () => _store.finishScan(),
+              child: Text(I18n.of(context).show_now),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Container _buildErrorContent(context, LightingState state) {
