@@ -39,6 +39,7 @@ import 'package:pixez/page/novel/series/novel_series_page.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
 import 'package:pixez/page/novel/viewer/image_text.dart';
 import 'package:pixez/page/novel/viewer/novel_store.dart';
+import 'package:pixez/page/novel/viewer/novel_scroll_indicator.dart';
 import 'package:pixez/store/mute_store.dart';
 import 'package:pixez/store/user_setting.dart';
 import 'package:pixez_saf/pixez_saf.dart';
@@ -180,9 +181,10 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    return ListView.builder(
+    final controller = _controller!;
+    final list = ListView.builder(
       padding: EdgeInsets.all(0),
-      controller: _controller,
+      controller: controller,
       itemBuilder: (context, index) {
         if (index == 0) {
           return _buildHeader(context);
@@ -196,6 +198,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
       },
       itemCount: 3 + _novelState.spans.length,
     );
+    return NovelScrollIndicator(controller: controller, child: list);
   }
 
   AppBar _buildAppbar(BuildContext context) {
